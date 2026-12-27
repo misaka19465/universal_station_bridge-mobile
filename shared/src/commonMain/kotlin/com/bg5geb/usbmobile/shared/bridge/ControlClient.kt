@@ -7,8 +7,6 @@ internal class ControlClient(
     val link: EndpointLink,
     private val state: MutableStateFlow<SessionState>,
 ) {
-    private val session = Any()
-
     suspend fun refresh() = link.use { sync(it, full = true) }
 
     suspend fun sync(peer: SocketPeer, full: Boolean = false): DeviceSnapshot {
@@ -17,10 +15,11 @@ internal class ControlClient(
             val reply = peer.control(Op.STATUS)
             val status = decodeStatus(reply.body)
             val cached = state.value.snapshot
-            val snapshot = if (!full && cached != null && reply.epoch == cached.epoch &&
-                status.slot == cached.status.slot && status.model == cached.status.model
+            val snapshot = if (!full && cached != null && cached.connection === peer.identity &&
+                reply.epoch == cached.epoch && status.slot == cached.status.slot &&
+                status.model == cached.status.model && status.modelMask == cached.status.modelMask
             ) {
-                DeviceSnapshot(session, reply.epoch, status, cached.config, cached.models)
+                cached.copy(status = status)
             } else {
                 val config = peer.control(Op.CONFIG)
                 val directory = peer.control(Op.MODELS)
@@ -34,7 +33,7 @@ internal class ControlClient(
                 if (settings.model != 0) {
                     expectFrame(catalog.models.any { settings.isValidFor(it) })
                 }
-                DeviceSnapshot(session, config.epoch, status, settings, catalog.models)
+                DeviceSnapshot(peer.identity, config.epoch, status, settings, catalog.models)
             }
             if (peer.lost.isCompleted) throw peer.lost.await()
             state.update { it.copy(snapshot = snapshot) }
@@ -70,9 +69,9 @@ internal class ControlClient(
     }
 
     suspend fun select(base: DeviceSnapshot, model: Int): DeviceSnapshot {
-        if (base.models.none { it.id == model }) reject(ResultCode.UNSUPPORTED)
         val snapshot = change(base, Op.SELECT, epochBytes(base.epoch) + byteArrayOf(base.status.slot.toByte(), model.toByte()))
-        if (snapshot.status.slot != base.status.slot || snapshot.status.model != model) reject(ResultCode.STALE)
+        if (snapshot.status.slot != base.status.slot || snapshot.status.model != model || !snapshot.status.txDisabled)
+            reject(ResultCode.STALE)
         return snapshot
     }
 

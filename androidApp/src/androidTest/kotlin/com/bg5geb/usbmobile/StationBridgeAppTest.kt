@@ -20,7 +20,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import com.bg5geb.usbmobile.shared.bridge.Connection
+import com.bg5geb.usbmobile.shared.bridge.Dac
+import com.bg5geb.usbmobile.shared.bridge.RadioModel
+import com.bg5geb.usbmobile.shared.bridge.Rs232
 import com.bg5geb.usbmobile.shared.bridge.SessionState
+import com.bg5geb.usbmobile.shared.bridge.TargetKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Rule
@@ -67,7 +71,7 @@ class StationBridgeAppTest {
             activity.setContent {
                 StationBridgeApp(state.value, preferences, false, connect = {
                     state.value = SessionState(connection = Connection.CONNECTED)
-                }, disconnect = { state.value = SessionState() })
+                }, disconnect = { state.value = SessionState() }, confirmModel = { _, _ -> error("Offline") })
             }
         }
         tab(R.string.decode).performClick()
@@ -82,6 +86,39 @@ class StationBridgeAppTest {
         tab(R.string.device).performClick()
         text(R.string.connect).performScrollTo().performClick()
         tab(R.string.device).assertIsSelected()
+    }
+
+    @Test
+    fun modelPickerOnlyCommitsAConfirmedChangeFromTheDeviceList() {
+        val direct = RadioModel(
+            12, 14, TargetKind.SLOT_UART, TargetKind.NONE, Dac.MIC, 3, Rs232.GENERAL, 2, true, listOf(4800),
+        )
+        val submitted = mutableListOf<Int>()
+        val open = mutableStateOf(true)
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                if (open.value) {
+                    ModelDialog(12, listOf(direct, direct.copy(id = 13)), dismiss = { open.value = false }) {
+                        submitted.add(it)
+                    }
+                }
+            }
+        }
+        text(R.string.switch_notice).assertExists()
+        text(R.string.aux_audio).assertDoesNotExist()
+        text(R.string.ts50_direct).assertIsSelected()
+        text(R.string.apply_model).assertIsNotEnabled()
+        text(R.string.ts50_adapter).performScrollTo().performClick().assertIsSelected()
+        text(R.string.cancel).performClick()
+        compose.runOnIdle {
+            assertEquals(emptyList<Int>(), submitted)
+            assertEquals(false, open.value)
+            open.value = true
+        }
+        text(R.string.ts50_direct).assertIsSelected()
+        text(R.string.ts50_adapter).performScrollTo().performClick()
+        text(R.string.apply_model).performClick()
+        compose.runOnIdle { assertEquals(listOf(13), submitted) }
     }
 
     @Test

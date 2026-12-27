@@ -103,6 +103,32 @@ class FirmwareTest {
     }
 
     @Test
+    fun confirmedModelIsReadBackWithTxInhibitedAndReceptionRestored() = firmware {
+        val initial = refresh()
+        assertFalse(initial.status.txDisabled)
+        assertEquals(4, initial.currentModel?.id)
+        val stream = pcm.first().stream
+        confirmModel(initial, 2)
+        val selected = state.first {
+            it.modelChange != ModelChange.APPLYING && it.connection == Connection.CONNECTED && it.receivingAudio
+        }
+        assertEquals(ModelChange.IDLE, selected.modelChange)
+        val snapshot = requireNotNull(selected.snapshot)
+        assertEquals("FT-450D", snapshot.currentModel?.radioName?.designation)
+        assertEquals(2, snapshot.config.model)
+        assertTrue(snapshot.status.txDisabled)
+        assertEquals(Storage.SAVED, snapshot.status.storage)
+        assertTrue(pcm.first { it.stream != stream }.stream > stream)
+        disconnect()
+        state.first { it.connection == Connection.CLOSED }
+        connect()
+        val restored = state.first { it.connection == Connection.CONNECTED || it.connection == Connection.FAILED }
+        assertEquals(Connection.CONNECTED, restored.connection, restored.toString())
+        assertEquals(snapshot.config, restored.snapshot?.config)
+        assertTrue(restored.snapshot!!.status.txDisabled)
+    }
+
+    @Test
     fun fourLiveEndpointsAndStreaming() = firmware { transport ->
         val snapshot = refresh()
         assertEquals(4, snapshot.status.model)

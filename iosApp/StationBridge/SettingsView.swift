@@ -49,7 +49,7 @@ struct SettingsView: View {
           LabeledContent("App version", value: version)
         }
         DisclosureGroup("Connection help") {
-          Text("Join the USB- Wi-Fi hotspot, allow local network access, then tap Connect in Device. If USB is in use, disconnect the other client first.")
+          Text("Join USB-XXXXXX in Wi-Fi settings and stay connected even without internet. Allow local network access and tap Connect in Device. If USB is in use, disconnect the other client first.")
         }
         DisclosureGroup("No signal") {
           Text("Check the audio cable from the radio to USB. Check the radio output level, RX mute and gain.")

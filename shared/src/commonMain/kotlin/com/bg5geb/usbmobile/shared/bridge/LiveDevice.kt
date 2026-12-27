@@ -36,7 +36,6 @@ internal class LiveDevice(
     fun serial(port: Port) = if (port == Port.A) a else b
 
     suspend fun run() {
-        state.value = SessionState(connection = Connection.CONNECTING)
         val ended = CompletableDeferred<Pair<Endpoint, BridgeException>>()
         // NOTE: 停止发送时仍要借助健在的连接松键和退出 TX，随后统一结束读协程。
         val workers = SupervisorJob()

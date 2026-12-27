@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -15,6 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** 一个接口盒共用一个会话。连接和恢复进度由 [state] 发布，销毁持有者时调用 [close]。 */
 class DeviceSession internal constructor(
@@ -40,17 +43,22 @@ class DeviceSession internal constructor(
     private class Active(val attempt: Long, val device: LiveDevice)
 
     private val runner = scope.launch {
+        var lastClose: TimeMark? = null
         demand.collectLatest { request ->
             if (!request.requested || !request.foreground) {
                 mutableState.value = SessionState()
                 return@collectLatest
             }
+            mutableState.value = SessionState(connection = Connection.CONNECTING)
+            // NOTE: 固件异步释放独占连接，立即重新握手可能收到旧连接的 409 或断连。
+            lastClose?.let { delay(100 - it.elapsedNow().inWholeMilliseconds) }
             val device = LiveDevice(transport, mutableState, audio, serial, streams)
             active.value = Active(request.attempt, device)
             try {
                 device.run()
             } finally {
                 active.value = null
+                lastClose = TimeSource.Monotonic.markNow()
             }
         }
     }.also { it.invokeOnCompletion { transport.close() } }
@@ -109,8 +117,37 @@ class DeviceSession internal constructor(
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun selectModel(base: DeviceSnapshot, model: Int): DeviceSnapshot {
         val device = device()
+        device.control.checkBase(base)
+        if (!base.presetState.selectable) reject(ResultCode.NOT_READY)
+        if (base.models.none { it.id == model }) reject(ResultCode.UNSUPPORTED)
+        if (model == base.status.model) return base
         device.audio.stop()
         return device.control.select(base, model)
+    }
+
+    /** 提交操作者确认时的原始快照。切栏不取消已提交的选型，结果通过 [SessionState.modelChange] 发布。 */
+    fun confirmModel(base: DeviceSnapshot, model: Int) {
+        val owner = active.value ?: return
+        if (model == base.status.model) return
+        mutableState.update {
+            if (active.value !== owner || !it.canChooseModel) return
+            it.copy(modelChange = ModelChange.APPLYING)
+        }
+        scope.launch {
+            val result = try {
+                selectModel(base, model)
+                ModelChange.IDLE
+            } catch (error: BridgeException) {
+                when {
+                    error.code == ResultCode.STALE -> ModelChange.STALE
+                    error.failure == Failure.REJECTED -> ModelChange.REJECTED
+                    else -> ModelChange.UNCONFIRMED
+                }
+            }
+            mutableState.update {
+                if (active.value === owner) it.copy(modelChange = result) else it
+            }
+        }
     }
 
     @Throws(BridgeException::class, CancellationException::class)

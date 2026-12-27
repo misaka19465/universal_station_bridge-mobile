@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		5A7679050DA43EB56BE7D857 /* StationBridgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191D9625EF28894E5B47E53A /* StationBridgeApp.swift */; };
 		9B3484DF89904121955C70C1 /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF41 /* ConnectionView.swift */; };
+		9B3484DF89904121955C70C4 /* ModelPresetSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF44 /* ModelPresetSection.swift */; };
 		9B3484DF89904121955C70C2 /* ReceptionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF42 /* ReceptionViews.swift */; };
 		9B3484DF89904121955C70C3 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF43 /* SettingsView.swift */; };
 		6499AC40BAE2F5DC03C982DF /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23E5F8930E39A4B143FEEE4 /* LocalizationTests.swift */; };
@@ -29,6 +30,7 @@
 /* Begin PBXFileReference section */
 		191D9625EF28894E5B47E53A /* StationBridgeApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StationBridgeApp.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF41 /* ConnectionView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ConnectionView.swift; sourceTree = "<group>"; };
+		8304FD2C57D04121AD2FAF44 /* ModelPresetSection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ModelPresetSection.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF42 /* ReceptionViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReceptionViews.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF43 /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		4F073F2CE0144AE43635BF91 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
@@ -70,6 +72,7 @@
 			children = (
 				191D9625EF28894E5B47E53A /* StationBridgeApp.swift */,
 				8304FD2C57D04121AD2FAF41 /* ConnectionView.swift */,
+				8304FD2C57D04121AD2FAF44 /* ModelPresetSection.swift */,
 				8304FD2C57D04121AD2FAF42 /* ReceptionViews.swift */,
 				8304FD2C57D04121AD2FAF43 /* SettingsView.swift */,
 				4F073F2CE0144AE43635BF91 /* InfoPlist.xcstrings */,
@@ -228,6 +231,7 @@
 			files = (
 				5A7679050DA43EB56BE7D857 /* StationBridgeApp.swift in Sources */,
 				9B3484DF89904121955C70C1 /* ConnectionView.swift in Sources */,
+				9B3484DF89904121955C70C4 /* ModelPresetSection.swift in Sources */,
 				9B3484DF89904121955C70C2 /* ReceptionViews.swift in Sources */,
 				9B3484DF89904121955C70C3 /* SettingsView.swift in Sources */,
 			);

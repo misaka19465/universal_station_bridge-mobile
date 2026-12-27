@@ -19,12 +19,14 @@ class MainActivityTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun startsDisconnectedWithAllFourEndpoints() {
+    fun startsWithHotspotInstructionsAndNoDeviceReadings() {
         compose.onRoot().assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.app_name)).assertIsDisplayed()
-        for (label in listOf(R.string.connect, R.string.control, R.string.audio, R.string.serial_a, R.string.serial_b)) {
+        for (label in listOf(R.string.connect, R.string.join_wifi, R.string.wifi_settings, R.string.wifi_offline)) {
             compose.onNodeWithText(compose.activity.getString(label), useUnmergedTree = true).assertExists()
         }
+        compose.onNodeWithText(compose.activity.getString(R.string.device_status)).assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.model_preset)).assertDoesNotExist()
     }
 
     @Test

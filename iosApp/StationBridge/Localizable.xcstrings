@@ -1,23 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Audio" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音频"
-          }
-        }
-      }
-    },
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31,23 +14,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消"
-          }
-        }
-      }
-    },
-    "Check that you joined the correct USB hotspot and allowed local network access." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check that you joined the correct USB hotspot and allowed local network access."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请确认已连上对应的 USB 热点，并允许访问本地网络。"
           }
         }
       }
@@ -154,40 +120,6 @@
         }
       }
     },
-    "Connections" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connections"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接状态"
-          }
-        }
-      }
-    },
-    "Control" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Control"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "控制"
-          }
-        }
-      }
-    },
     "USB status" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -239,40 +171,6 @@
         }
       }
     },
-    "In use" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In use"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已被占用"
-          }
-        }
-      }
-    },
-    "Join the Wi-Fi network whose name starts with “USB-”." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Join the Wi-Fi network whose name starts with “USB-”."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请先连接以“USB-”开头的 Wi-Fi 热点。"
-          }
-        }
-      }
-    },
     "Keying state unknown. Check the radio and USB." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -286,23 +184,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "键控状态未知，请检查电台和 USB。"
-          }
-        }
-      }
-    },
-    "Silent audio" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Silent audio"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音频无声"
           }
         }
       }
@@ -426,23 +307,6 @@
         }
       }
     },
-    "Save failed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save failed"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保存失败"
-          }
-        }
-      }
-    },
     "Saved" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -460,23 +324,6 @@
         }
       }
     },
-    "Saving…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saving…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在保存…"
-          }
-        }
-      }
-    },
     "Sending" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -490,40 +337,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "发送中"
-          }
-        }
-      }
-    },
-    "Serial A" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Serial A"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "串口 A"
-          }
-        }
-      }
-    },
-    "Serial B" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Serial B"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "串口 B"
           }
         }
       }
@@ -660,23 +473,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "连接 USB 后即可接收电台音频。"
-          }
-        }
-      }
-    },
-    "Waiting for audio" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for audio"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "等待音频"
           }
         }
       }
@@ -1174,23 +970,6 @@
         }
       }
     },
-    "Join the USB- Wi-Fi hotspot, allow local network access, then tap Connect in Device. If USB is in use, disconnect the other client first." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Join the USB- Wi-Fi hotspot, allow local network access, then tap Connect in Device. If USB is in use, disconnect the other client first."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接以“USB-”开头的 Wi-Fi 热点，允许访问本地网络，然后在“设备”中点按“连接”。如果 USB 已被占用，请先断开其他客户端。"
-          }
-        }
-      }
-    },
     "No signal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1289,6 +1068,737 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选填"
+          }
+        }
+      }
+    },
+    "Connect USB to a 5 V supply. In Wi-Fi settings, join USB-XXXXXX. The last six characters vary by device. No password is needed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect USB to a 5 V supply. In Wi-Fi settings, join USB-XXXXXX. The last six characters vary by device. No password is needed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "给 USB 接通 5 V 电源，在 Wi-Fi 设置中加入 USB-XXXXXX 热点。后六位因设备而异，无需密码。"
+          }
+        }
+      }
+    },
+    "If your phone says there’s no internet, stay connected to the hotspot." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If your phone says there’s no internet, stay connected to the hotspot."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果手机提示无法上网，请保持连接。"
+          }
+        }
+      }
+    },
+    "Return here, tap Connect and allow local network access when prompted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return here, tap Connect and allow local network access when prompted."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回此页，点按“连接”，并按提示允许访问本地网络。"
+          }
+        }
+      }
+    },
+    "Join the USB hotspot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join the USB hotspot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接 USB 热点"
+          }
+        }
+      }
+    },
+    "App Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用设置"
+          }
+        }
+      }
+    },
+    "USB didn’t respond. Check the hotspot and local network access, then retry." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB didn’t respond. Check the hotspot and local network access, then retry."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB 未响应。请检查热点连接和本地网络权限，再重试。"
+          }
+        }
+      }
+    },
+    "Phone audio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone audio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手机音频方向"
+          }
+        }
+      }
+    },
+    "Receiving · Silent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receiving · Silent"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接收无声"
+          }
+        }
+      }
+    },
+    "Receiving · Waiting for audio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receiving · Waiting for audio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接收中，等待音频"
+          }
+        }
+      }
+    },
+    "No active preset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No active preset"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂无生效预设"
+          }
+        }
+      }
+    },
+    "Applied · Saving…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applied · Saving…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已生效，正在保存…"
+          }
+        }
+      }
+    },
+    "Applied · Save failed (0x%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applied · Save failed (0x%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已生效，保存失败（0x%@）"
+          }
+        }
+      }
+    },
+    "Storage error (0x%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storage error (0x%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储错误（0x%@）"
+          }
+        }
+      }
+    },
+    "Radio preset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio preset"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "机型预设"
+          }
+        }
+      }
+    },
+    "Daughterboard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daughterboard"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子板"
+          }
+        }
+      }
+    },
+    "Radio model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio model"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电台机型"
+          }
+        }
+      }
+    },
+    "Choose Model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Model"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择机型"
+          }
+        }
+      }
+    },
+    "Not selected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not selected"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未选择"
+          }
+        }
+      }
+    },
+    "Waiting for a stable reading. The list will update automatically." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for a stable reading. The list will update automatically."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子板识别尚未稳定，稳定后会自动更新。"
+          }
+        }
+      }
+    },
+    "Invalid board ID. Power off USB and check the board and isolated power supply." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid board ID. Power off USB and check the board and isolated power supply."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子板 ID 无效。请断电检查子板和隔离侧供电。"
+          }
+        }
+      }
+    },
+    "Board configuration failed. Power off USB and check the board and wiring." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Board configuration failed. Power off USB and check the board and wiring."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子板配置故障。请断电检查子板和接线。"
+          }
+        }
+      }
+    },
+    "USB reported no available presets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB reported no available presets."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB 未返回可用的机型预设。"
+          }
+        }
+      }
+    },
+    "Standard ADC reception works without a preset. You can still choose a mainboard preset." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard ADC reception works without a preset. You can still choose a mainboard preset."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未选机型也可用普通 ADC 接收。空槽仍可选择母板支持的机型。"
+          }
+        }
+      }
+    },
+    "Choose a preset that matches your radio and wiring. The board ID identifies only the board." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a preset that matches your radio and wiring. The board ID identifies only the board."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子板 ID 只能识别子板。请核对电台和接线，再选择机型。"
+          }
+        }
+      }
+    },
+    "Applying preset…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applying preset…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在应用机型预设…"
+          }
+        }
+      }
+    },
+    "USB settings changed. Check the current preset and wiring before choosing again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB settings changed. Check the current preset and wiring before choosing again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB 状态已变化。请核对当前预设和接线后重新选择。"
+          }
+        }
+      }
+    },
+    "USB rejected the change. Check the board and wiring." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB rejected the change. Check the board and wiring."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB 拒绝了选型请求，请核对子板和接线。"
+          }
+        }
+      }
+    },
+    "Couldn’t confirm the change. Check the preset read back from USB before trying again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t confirm the change. Check the preset read back from USB before trying again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未能确认选型结果。请先核对 USB 回读的机型，再决定是否重试。"
+          }
+        }
+      }
+    },
+    "Match the preset to the radio and wiring. Changing presets may interrupt reception. It clears previous serial routes and turns TX inhibit back on, including for the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match the preset to the radio and wiring. Changing presets may interrupt reception. It clears previous serial routes and turns TX inhibit back on, including for the computer."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请核对电台和实际接线。切换机型可能中断接收，会撤销原有串口路由并重新开启全局禁发，电脑也会受到影响。"
+          }
+        }
+      }
+    },
+    "Apply Preset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply Preset"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用预设"
+          }
+        }
+      }
+    },
+    "Yaesu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yaesu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "八重洲"
+          }
+        }
+      }
+    },
+    "Icom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icom"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "艾可慕"
+          }
+        }
+      }
+    },
+    "Kenwood" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kenwood"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "建伍"
+          }
+        }
+      }
+    },
+    "Xiegu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xiegu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "协谷"
+          }
+        }
+      }
+    },
+    "Empty slot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty slot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空槽"
+          }
+        }
+      }
+    },
+    "Detecting…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detecting…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "识别中…"
+          }
+        }
+      }
+    },
+    "Invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invalid"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无效"
+          }
+        }
+      }
+    },
+    "%@ · ID %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · ID %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · ID %lld"
+          }
+        }
+      }
+    },
+    "AUX audio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AUX audio"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AUX 通用音频"
+          }
+        }
+      }
+    },
+    "TS-50S (direct)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TS-50S (direct)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TS-50S 裸接口"
+          }
+        }
+      }
+    },
+    "TS-50S via IF-10D" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TS-50S via IF-10D"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TS-50S 经 IF-10D"
+          }
+        }
+      }
+    },
+    "Preset %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preset %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "机型预设 %lld"
+          }
+        }
+      }
+    },
+    "Join USB-XXXXXX in Wi-Fi settings and stay connected even without internet. Allow local network access and tap Connect in Device. If USB is in use, disconnect the other client first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join USB-XXXXXX in Wi-Fi settings and stay connected even without internet. Allow local network access and tap Connect in Device. If USB is in use, disconnect the other client first."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Wi-Fi 设置中加入 USB-XXXXXX 热点，即使无法上网也要保持连接。允许访问本地网络，在“设备”中点按“连接”。如果 USB 已被占用，请先断开其他客户端。"
           }
         }
       }

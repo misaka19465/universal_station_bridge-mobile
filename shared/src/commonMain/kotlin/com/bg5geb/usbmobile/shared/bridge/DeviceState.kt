@@ -55,6 +55,7 @@ data class DeviceStatus(
     val meters: Meters,
     val storageCode: Long,
 ) {
+    val board get() = Daughterboard.fromSlot(slot)
     val txDisabled get() = flags and 1 != 0
     val webSocketActive get() = flags and 2 != 0
     val usbConnected get() = flags and 4 != 0
@@ -68,6 +69,7 @@ data class DeviceStatus(
         0x10cL -> Storage.SAVING
         else -> Storage.FAILED
     }
+    val storageHex get() = storageCode.toString(16).uppercase()
 
     fun port(port: Port) = if (port == Port.A) a else b
 }
@@ -81,8 +83,20 @@ data class DeviceSnapshot internal constructor(
     val config: DeviceConfig,
     val models: List<RadioModel>,
 ) {
+    val currentModel get() = models.firstOrNull { it.id == status.model }
+    val presetState get() = when {
+        status.board == Daughterboard.UNSTABLE -> PresetState.UNSTABLE
+        status.board == Daughterboard.INVALID -> PresetState.INVALID
+        status.slotFault -> PresetState.FAULT
+        models.isEmpty() -> PresetState.UNAVAILABLE
+        status.model != 0 -> PresetState.SELECTED
+        status.board == Daughterboard.EMPTY -> PresetState.OPTIONAL
+        else -> PresetState.REQUIRED
+    }
+
     internal fun matches(other: DeviceSnapshot) =
-        connection === other.connection && epoch == other.epoch && config == other.config
+        connection === other.connection && epoch == other.epoch && config == other.config &&
+            models == other.models && status.slotFault == other.status.slotFault
 }
 
 enum class Connection { CLOSED, CONNECTING, CONNECTED, RETRYING, FAILED }
@@ -106,6 +120,7 @@ data class SessionState(
     val direction: Direction = Direction.OFF,
     val reception: Reception = Reception.IDLE,
     val transmitting: Boolean = false,
+    val modelChange: ModelChange = ModelChange.IDLE,
 ) {
     /** 静音和全零样本仍是接收中的音频流。仅确认 RX 方向、尚未收到样本时不计入。 */
     val receivingAudio get() = audio.connection == Connection.CONNECTED && direction == Direction.RX &&
@@ -113,6 +128,8 @@ data class SessionState(
 
     val outputs: Int? get() = snapshot?.status?.outputs
     val canConnect get() = connection == Connection.CLOSED || connection == Connection.FAILED
+    val canChooseModel get() = connection == Connection.CONNECTED && modelChange != ModelChange.APPLYING &&
+        snapshot?.presetState?.selectable == true
     val occupied get() = listOf(control, audio, a, b).any { it.failure == Failure.OCCUPIED }
 }
 

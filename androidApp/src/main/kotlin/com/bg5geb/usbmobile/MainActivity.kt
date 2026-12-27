@@ -73,7 +73,10 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = colors) {
                 val state by device.session.state.collectAsState()
-                StationBridgeApp(state, preferences, device.permissionDenied, ::connect, device.session::disconnect)
+                StationBridgeApp(
+                    state, preferences, device.permissionDenied,
+                    ::connect, device.session::disconnect, device.session::confirmModel,
+                )
             }
         }
     }

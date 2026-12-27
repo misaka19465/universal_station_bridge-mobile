@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
@@ -29,6 +30,7 @@ class RecoveryTest {
         var noReply = false
         var epoch = 7L
         var pressed = false
+        var selectionResult = ResultCode.STALE
 
         init {
             if (id == Endpoint.AUDIO) messages.trySend(Frame.Text("direction rx 0"))
@@ -54,6 +56,11 @@ class RecoveryTest {
             val reply = when (id) {
                 Endpoint.CONTROL -> {
                     val op = frame.data.u8(0)
+                    if (op == Op.SELECT.id) {
+                        epoch++
+                        messages.send(Frame.Binary(true, byteArrayOf(0xc1.toByte(), selectionResult.ordinal.toByte()) + epochBytes(epoch)))
+                        return
+                    }
                     val body = when (op) {
                         2 -> statusBytes.copyOf().apply { this[9] = if (pressed) 1 else 0 }
                         3 -> configBytes
@@ -194,6 +201,57 @@ class RecoveryTest {
             advanceTimeBy(2000)
             assertEquals(Connection.CLOSED, session.currentState.connection)
             assertEquals(8, network.attempts.size)
+        }
+    }
+
+    @Test
+    fun modelConfirmationUsesTheOriginalCatalogAndDoesNotReplayOnStaleOrRejection() = runTest {
+        device { session, network ->
+            val control = network.sockets.getValue(Endpoint.CONTROL)
+            val base = session.refresh()
+            assertTrue(session.currentState.canChooseModel)
+            session.confirmModel(base, 4)
+            assertEquals(ModelChange.IDLE, session.currentState.modelChange)
+            assertEquals(ResultCode.UNSUPPORTED, assertFailsWith<BridgeException> { session.selectModel(base, 8) }.code)
+            assertTrue(control.sent.none { it.data.u8(0) == Op.SELECT.id })
+
+            session.confirmModel(base, 2)
+            session.confirmModel(base, 3)
+            assertEquals(ModelChange.APPLYING, session.currentState.modelChange)
+            assertFalse(session.currentState.canChooseModel)
+            val stale = session.state.first { it.modelChange == ModelChange.STALE }
+            val latest = requireNotNull(stale.snapshot)
+            assertEquals(8L, latest.epoch)
+            assertEquals(4, latest.status.model)
+            assertContentEquals("41070000000702".hexToByteArray(), control.sent.single { it.data.u8(0) == Op.SELECT.id }.data)
+            assertEquals(ResultCode.STALE, assertFailsWith<BridgeException> { session.selectModel(base, 2) }.code)
+
+            control.selectionResult = ResultCode.NOT_READY
+            session.confirmModel(latest, 2)
+            val rejected = session.state.first { it.modelChange == ModelChange.REJECTED }
+            assertEquals(9L, rejected.snapshot?.epoch)
+            assertEquals(4, rejected.snapshot?.currentModel?.id)
+            assertEquals(2, control.sent.count { it.data.u8(0) == Op.SELECT.id })
+            assertTrue(control.sent.none { it.data.u8(0) in 4..6 })
+        }
+    }
+
+    @Test
+    fun selectionTimeoutAndSameEpochReconnectRequireNewConfirmation() = runTest {
+        device { session, network ->
+            val first = network.sockets.getValue(Endpoint.CONTROL)
+            val base = session.refresh()
+            first.noReply = true
+            session.confirmModel(base, 2)
+            session.state.first { it.control.connection == Connection.RETRYING }
+            session.state.first { it.modelChange == ModelChange.UNCONFIRMED && it.connection == Connection.CONNECTED }
+            val second = network.sockets.getValue(Endpoint.CONTROL)
+            assertTrue(second !== first)
+            assertEquals(base.epoch, session.currentState.snapshot?.epoch)
+            session.confirmModel(base, 2)
+            session.state.first { it.modelChange == ModelChange.STALE }
+            assertEquals(1, first.sent.count { it.data.u8(0) == Op.SELECT.id })
+            assertTrue(second.sent.none { it.data.u8(0) == Op.SELECT.id })
         }
     }
 

@@ -1,22 +1,38 @@
 package com.bg5geb.usbmobile
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.bg5geb.usbmobile.shared.bridge.Connection
+import com.bg5geb.usbmobile.shared.bridge.DeviceSnapshot
+import com.bg5geb.usbmobile.shared.bridge.DeviceStatus
 import com.bg5geb.usbmobile.shared.bridge.Direction
-import com.bg5geb.usbmobile.shared.bridge.EndpointState
-import com.bg5geb.usbmobile.shared.bridge.Failure
 import com.bg5geb.usbmobile.shared.bridge.Reception
 import com.bg5geb.usbmobile.shared.bridge.SessionState
 import com.bg5geb.usbmobile.shared.bridge.Storage
@@ -26,8 +42,30 @@ internal fun ConnectionScreen(
     state: SessionState,
     permissionDenied: Boolean,
     connect: () -> Unit,
+    confirmModel: (DeviceSnapshot, Int) -> Unit,
     disconnect: () -> Unit,
 ) {
+    Page(R.string.app_name) {
+        ConnectionPanel(state, permissionDenied, connect, disconnect)
+        if (state.canConnect) {
+            HotspotGuide()
+        } else if (state.connection != Connection.CONNECTING) {
+            state.snapshot?.let { snapshot ->
+                ModelPresetSection(snapshot, state.canChooseModel, state.modelChange, confirmModel)
+                val status = snapshot.status
+                Section(R.string.device_status) {
+                    StatusRow(R.string.usb, stringResource(if (status.usbConnected) R.string.connected else R.string.offline))
+                    StatusRow(R.string.audio_direction, stringResource(state.audioLabel()))
+                    StatusRow(R.string.tx_lock, stringResource(if (status.txDisabled) R.string.enabled else R.string.disabled))
+                    StatusRow(R.string.storage, status.storageLabel())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionPanel(state: SessionState, denied: Boolean, connect: () -> Unit, disconnect: () -> Unit) {
     val action = when (state.connection) {
         Connection.CLOSED -> R.string.connect
         Connection.FAILED -> R.string.retry
@@ -35,48 +73,90 @@ internal fun ConnectionScreen(
         else -> R.string.disconnect
     }
     val help = when {
-        permissionDenied -> R.string.access_denied
-        state.connection == Connection.CLOSED -> R.string.join_wifi
-        state.connection == Connection.FAILED -> if (state.occupied) R.string.port_busy else R.string.check_network
+        denied -> R.string.access_denied
         state.control.connection == Connection.RETRYING -> R.string.key_unknown
+        state.occupied -> R.string.port_busy
+        state.connection == Connection.FAILED -> R.string.check_network
         else -> null
     }
-    Page(R.string.app_name) {
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = MaterialTheme.shapes.extraLarge,
-        ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(state.connection.label()), style = MaterialTheme.typography.titleLarge)
-                if (help != null) Text(stringResource(help))
-                Button(onClick = if (state.canConnect) connect else disconnect, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(action))
+    Surface(
+        color = if (help == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(state.connection.label()), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.titleLarge)
+                if (state.canConnect) {
+                    Button(onClick = connect) { Text(stringResource(action)) }
+                } else {
+                    OutlinedButton(
+                        onClick = disconnect,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current),
+                        border = BorderStroke(1.dp, LocalContentColor.current),
+                    ) { Text(stringResource(action)) }
                 }
             }
-        }
-        state.snapshot?.status?.let {
-            Section(R.string.device_status) {
-                StatusRow(R.string.usb, if (it.usbConnected) R.string.connected else R.string.offline)
-                StatusRow(R.string.tx_lock, if (it.txDisabled) R.string.enabled else R.string.disabled)
-                StatusRow(R.string.storage, when (it.storage) {
-                    Storage.SAVED -> R.string.saved
-                    Storage.SAVING -> R.string.saving
-                    Storage.FAILED -> R.string.save_failed
-                })
-            }
-        }
-        Section(R.string.endpoints) {
-            StatusRow(R.string.control, state.control.label())
-            StatusRow(R.string.audio, state.audioLabel())
-            StatusRow(R.string.serial_a, state.a.label())
-            StatusRow(R.string.serial_b, state.b.label())
+            if (help != null) Text(stringResource(help))
+            if (denied) SettingsButton(appSettings = true)
         }
     }
 }
 
 @Composable
-private fun StatusRow(label: Int, value: Int) {
-    PreferenceRow(label, Modifier.semantics(mergeDescendants = true) {}, stringResource(value))
+private fun HotspotGuide() {
+    Section(R.string.hotspot_guide) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            GuideStep(1, R.string.join_wifi) { SettingsButton(appSettings = false) }
+            GuideStep(2, R.string.wifi_offline)
+            GuideStep(3, R.string.return_connect)
+        }
+    }
+}
+
+@Composable
+private fun GuideStep(number: Int, body: Int, action: @Composable () -> Unit = {}) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Box(Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp), contentAlignment = Alignment.Center) {
+                Text(number.toString(), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(body))
+            action()
+        }
+    }
+}
+
+@Composable
+private fun SettingsButton(appSettings: Boolean) {
+    val context = LocalContext.current
+    TextButton(onClick = {
+        val intent = if (appSettings) {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        } else Intent(Settings.ACTION_WIFI_SETTINGS)
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }) { Text(stringResource(if (appSettings) R.string.app_settings else R.string.wifi_settings)) }
+}
+
+@Composable
+internal fun StatusRow(label: Int, value: String) {
+    PreferenceRow(label, Modifier.semantics(mergeDescendants = true) {}, value)
+}
+
+@Composable
+private fun DeviceStatus.storageLabel() = when (storage) {
+    Storage.SAVED -> stringResource(if (model == 0) R.string.no_preset else R.string.saved)
+    Storage.SAVING -> stringResource(R.string.saving)
+    Storage.FAILED -> stringResource(if (model == 0) R.string.storage_error else R.string.save_failed, storageHex)
 }
 
 internal fun Connection.label() = when (this) {
@@ -87,13 +167,13 @@ internal fun Connection.label() = when (this) {
     Connection.FAILED -> R.string.failed
 }
 
-private fun EndpointState.label() = if (failure == Failure.OCCUPIED) R.string.occupied else connection.label()
-
-internal fun SessionState.audioLabel() = when {
-    direction == Direction.TX -> R.string.tx
-    reception == Reception.WAITING -> R.string.waiting_audio
-    reception == Reception.MUTED -> R.string.muted
-    reception == Reception.SILENT -> R.string.silent
-    reception == Reception.RECEIVING -> R.string.rx
-    else -> audio.label()
+internal fun SessionState.audioLabel() = when (direction) {
+    Direction.OFF -> R.string.audio_off
+    Direction.TX -> R.string.tx
+    Direction.RX -> when (reception) {
+        Reception.MUTED -> R.string.muted
+        Reception.SILENT -> R.string.rx_silent
+        Reception.WAITING -> R.string.rx_waiting
+        else -> R.string.rx
+    }
 }

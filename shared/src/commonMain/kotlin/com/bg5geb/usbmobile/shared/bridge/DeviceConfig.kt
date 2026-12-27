@@ -51,6 +51,8 @@ data class RadioModel(
     val handshake: Boolean,
     val baudRates: List<Int>,
 ) {
+    val radioName get() = RadioName.entries.getOrElse(id) { RadioName.UNKNOWN }
+
     fun supports(kind: TargetKind) = kind == TargetKind.NONE || targetMask and (1 shl kind.ordinal) != 0
 }
 

@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bg5geb.usbmobile.shared.bridge.Connection
+import com.bg5geb.usbmobile.shared.bridge.DeviceSnapshot
 import com.bg5geb.usbmobile.shared.bridge.SessionState
 
 private enum class Tab(val title: Int, val icon: Int) {
@@ -54,6 +55,7 @@ internal fun StationBridgeApp(
     permissionDenied: Boolean,
     connect: () -> Unit,
     disconnect: () -> Unit,
+    confirmModel: (DeviceSnapshot, Int) -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.DEVICE) }
     var source by rememberSaveable { mutableStateOf<Tab?>(null) }
@@ -100,7 +102,7 @@ internal fun StationBridgeApp(
         ) {
             pages.SaveableStateProvider(tab.name) {
                 when (tab) {
-                    Tab.DEVICE -> ConnectionScreen(state, permissionDenied, connect) {
+                    Tab.DEVICE -> ConnectionScreen(state, permissionDenied, connect, confirmModel) {
                         source = null
                         disconnect()
                     }

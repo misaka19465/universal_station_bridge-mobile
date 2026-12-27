@@ -22,6 +22,8 @@ internal fun Frame.text(): String {
 
 /** 一个握手周期内每次只允许一条待确认命令。回执不带序号，超时后必须丢弃整个连接。 */
 internal class SocketPeer(private val socket: Socket, private val endpoint: Endpoint) {
+    // NOTE: 重连到其他 USB 时可能读到相同的代次和配置，旧确认不能在新连接上生效。
+    val identity = Any()
     private val commands = Mutex()
     private val pending = MutableStateFlow<CompletableDeferred<Frame>?>(null)
     val lost = CompletableDeferred<BridgeException>()
