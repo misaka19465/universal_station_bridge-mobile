@@ -1,0 +1,89 @@
+package com.bg5geb.usbmobile.shared.bridge
+
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+// NOTE: ESP-IDF Linux test_bridge.elf 默认配置，去掉控制头的固定测试向量。
+internal val configBytes = "01070401010403040304050014000000b4001e0000000000000000000000040000c41070ea040001c41070ea".hexToByteArray()
+internal val statusBytes = "07049e1e000000030300000101000080008000000000000000000000000000000000040000c41070ea040001c41070ea0703000000000000".hexToByteArray()
+internal val catalogBytes = ("07049e04010a000000030000000000000000000000020a010001030100000000000000000000" +
+    "030a010001030200000000000000000000041a040401030000000000000000000000").hexToByteArray()
+
+class ProtocolTest {
+    @Test
+    fun unsignedEpochAndCountersSignedPeaksAndStorage() {
+        val data = statusBytes.copyOf()
+        data.put16(14, -245)
+        data.fill(-1, 18, 22)
+        data.put16(52, 0x10c)
+        val reply = Op.STATUS.reply("8200785634fe".hexToByteArray() + data)
+        assertEquals(0xfe345678L, reply.epoch)
+        assertContentEquals("785634fe".hexToByteArray(), epochBytes(reply.epoch))
+        val status = decodeStatus(reply.body)
+        assertEquals(-245, status.meters.rxPeakDb10)
+        assertNull(status.meters.txPeakDb10)
+        assertEquals(0xffffffffL, status.meters.rxClips)
+        assertEquals(Storage.SAVING, status.storage)
+        data.fill(-1, 52)
+        assertEquals(Storage.FAILED, decodeStatus(data).storage)
+        assertEquals(0xffffffffL, decodeStatus(data).storageCode)
+        assertTrue(status.audioActive && status.usbConnected && status.keyPlugged)
+        assertEquals(7, status.a.capabilities)
+        assertEquals(1, status.b.routing.target.interfaceNumber)
+    }
+
+    @Test
+    fun completeConfigRoundTripAndHardwareConstraints() {
+        val catalog = decodeCatalog(catalogBytes)
+        val model = catalog.models.last()
+        assertEquals(4, model.id)
+        assertEquals(Rs232.FT450D, catalog.models[1].rs232)
+        val config = decodeConfig(configBytes)
+        assertContentEquals(configBytes, config.encode())
+        assertTrue(config.isValidFor(model))
+        val edited = config.copy(
+            digital = Gain(-900, 240, true, false), preset = Preset.DIGITAL,
+            cw = config.cw.copy(usage = 0xe7, limitSeconds = 3600), swap = true, wpm = 60,
+        )
+        assertEquals(edited, decodeConfig(edited.encode()))
+        assertFalse(edited.copy(ptt = edited.ptt.copy(usb = Mapping.A_RTS)).isValidFor(model))
+        assertFalse(edited.copy(a = edited.b.copy(target = edited.b.target.copy(hubPort = 2))).isValidFor(model))
+        assertFalse(edited.copy(ptt = edited.cw).isValidFor(model))
+        assertFalse(edited.copy(wpm = 61).isValidFor(model))
+        assertFalse(edited.copy(digital = edited.digital.copy(txDb10 = 241)).isValidFor(model))
+        assertFalse(edited.copy(a = Routing(SerialTarget(TargetKind.NONE), Writer.WEBSOCKET)).isValidFor(model))
+    }
+
+    @Test
+    fun errorsAndMalformedFramesStayDistinct() {
+        fun malformed(block: () -> Unit) = assertEquals(Failure.MALFORMED, assertFailsWith<BridgeException> { block() }.failure)
+        malformed { Op.CONFIG.reply("820000000000".hexToByteArray()) }
+        malformed { Op.STATUS.reply("8200".hexToByteArray()) }
+        malformed { Op.KEYS.reply("86000000000002".hexToByteArray()) }
+        malformed { decodeConfig(configBytes.copyOf(43)) }
+        malformed { decodeConfig(configBytes.copyOf().apply { this[0] = 2 }) }
+        malformed { decodeCatalog(catalogBytes.copyOf(catalogBytes.size - 1)) }
+        malformed { decodeStatus(statusBytes.copyOf(55)) }
+        malformed { decodePcm(ByteArray(958)) }
+        malformed { serialReply("lines 0 9600 8 0 1 0 0 0 0 124", "lines") }
+        malformed { serialReply("write 0 2", "write", 3) }
+        malformed { serialReply("write 6 4", "write", 3) }
+        malformed { audioReply("direction RX 0") }
+        assertEquals(ResultCode.STALE, assertFailsWith<BridgeException> {
+            Op.APPLY.reply("840300000000".hexToByteArray())
+        }.code)
+        val busy = assertFailsWith<BridgeException> { serialReply("write 6 123", "write", 300) }
+        assertEquals(123, busy.confirmedBytes)
+        assertEquals(ResultCode.BUSY, busy.code)
+        assertEquals(ResultCode.NOT_READY, assertFailsWith<BridgeException> { audioReply("direction off 5") }.code)
+        assertEquals(ResultCode.DENIED, assertFailsWith<BridgeException> { audioReply("pcm 4") }.code)
+        assertNull(serialReply("lines 0 0 0 0 0 0 0 0 0 0", "lines")!!.coding)
+        val samples = ShortArray(480) { if (it % 2 == 0) -32768 else 32767 }
+        assertContentEquals(samples, decodePcm(encodePcm(samples, 0)))
+    }
+}

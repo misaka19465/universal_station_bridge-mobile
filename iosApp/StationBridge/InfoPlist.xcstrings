@@ -7,13 +7,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Station Bridge"
+            "value" : "USB Mobile"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "电台接口盒"
+            "value" : "USB Mobile"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This app uses the local network to connect to USB and read its settings, audio, and serial data."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此应用需要通过本地网络连接 USB，读取配置、音频和串口数据。"
           }
         }
       }

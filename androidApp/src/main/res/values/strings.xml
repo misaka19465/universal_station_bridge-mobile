@@ -1,4 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Station Bridge</string>
+    <string name="app_name">USB Mobile</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="retry">Retry</string>
+    <string name="cancel">Cancel</string>
+    <string name="offline">Not connected</string>
+    <string name="connecting">Connecting…</string>
+    <string name="connected">Connected</string>
+    <string name="retrying">Reconnecting…</string>
+    <string name="failed">Connection failed</string>
+    <string name="occupied">In use</string>
+    <string name="join_wifi">Join the Wi-Fi network whose name starts with “USB-”.</string>
+    <string name="access_denied">Allow local network access in Settings to connect to USB.</string>
+    <string name="check_network">Check that you joined the correct USB hotspot and allowed local network access.</string>
+    <string name="port_busy">Disconnect the other client from USB, then try again.</string>
+    <string name="endpoints">Connections</string>
+    <string name="control">Control</string>
+    <string name="audio">Audio</string>
+    <string name="serial_a">Serial A</string>
+    <string name="serial_b">Serial B</string>
+    <string name="device_status">USB status</string>
+    <string name="usb">Computer USB link</string>
+    <string name="tx_lock">TX inhibit</string>
+    <string name="enabled">On</string>
+    <string name="disabled">Off</string>
+    <string name="storage">Configuration</string>
+    <string name="saved">Saved</string>
+    <string name="saving">Saving…</string>
+    <string name="save_failed">Save failed</string>
+    <string name="key_unknown">Keying state unknown. Check the radio and USB.</string>
+    <string name="rx">Receiving</string>
+    <string name="muted">RX muted</string>
+    <string name="silent">Silent audio</string>
+    <string name="tx">Sending</string>
 </resources>

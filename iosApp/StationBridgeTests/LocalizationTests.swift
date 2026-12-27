@@ -14,8 +14,7 @@ final class LocalizationTests: XCTestCase {
       let bundle = try XCTUnwrap(Bundle(url: url))
       let key = "CFBundleDisplayName"
       let name = bundle.localizedString(forKey: key, value: nil, table: "InfoPlist")
-      XCTAssertNotEqual(name, key, tag)
-      XCTAssertFalse(name.isEmpty, tag)
+      XCTAssertEqual(name, "USB Mobile", tag)
     }
   }
 }

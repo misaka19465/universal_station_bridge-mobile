@@ -1,0 +1,192 @@
+package com.bg5geb.usbmobile.shared.bridge
+
+import io.ktor.websocket.Frame
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
+import kotlin.time.Clock
+import kotlin.time.TimeSource
+
+/** stream 变化或 index 不连续时，消费者须舍弃不完整时隙。索引只反映手机实际收到的包。 */
+class AudioBlock internal constructor(
+    val stream: Long,
+    val index: Long,
+    val receivedAtMillis: Long,
+    val samples: ShortArray,
+)
+
+internal class AudioClient(
+    val link: EndpointLink,
+    private val control: ControlClient,
+    private val state: MutableStateFlow<SessionState>,
+    private val incoming: MutableSharedFlow<AudioBlock>,
+    private val nextStream: () -> Long,
+) {
+    private val tx = MutableStateFlow<Job?>(null)
+    private var stream = 0L
+    private var index = 0L
+    private var start = TimeSource.Monotonic.markNow()
+    private var utc = 0L
+    private var zeroFrames = 0
+
+    fun direction(direction: Direction) {
+        state.update {
+            it.copy(direction = direction, reception = if (direction == Direction.RX) Reception.WAITING else Reception.IDLE)
+        }
+    }
+
+    fun receive(data: ByteArray) {
+        if (state.value.direction != Direction.RX) return
+        val samples = decodePcm(data)
+        val now = Clock.System.now().toEpochMilliseconds()
+        val elapsed = start.elapsedNow().inWholeMilliseconds
+        // NOTE: 固件没有序号或采集时间戳。按样本数和两种时钟划分明显中断，不估算精确丢包位置。
+        if (state.value.reception == Reception.WAITING || elapsed - index * 10 !in -200..200 ||
+            now - utc - elapsed !in -250..250
+        ) {
+            stream = nextStream()
+            index = 0
+            start = TimeSource.Monotonic.markNow()
+            utc = now
+            zeroFrames = 0
+        }
+        zeroFrames = if (samples.any { it != 0.toShort() }) 0 else (zeroFrames + 1).coerceAtMost(50)
+        state.update {
+            val reception = when {
+                zeroFrames < 50 -> Reception.RECEIVING
+                it.snapshot?.config?.gain?.rxMuted == true -> Reception.MUTED
+                else -> Reception.SILENT
+            }
+            if (it.direction == Direction.RX && it.reception != reception) it.copy(reception = reception) else it
+        }
+        incoming.tryEmit(AudioBlock(stream, index++, now, samples))
+    }
+
+    suspend fun setReceiving(enabled: Boolean) {
+        stop()
+        link.use { peer ->
+            val target = if (enabled) Direction.RX else Direction.OFF
+            peer.changeDirection(target)
+            direction(target)
+        }
+    }
+
+    suspend fun query(): Direction = link.use { peer ->
+        audioReply(peer.request(Frame.Text("direction")).text())
+    }
+
+    fun interrupt() = tx.value?.cancel()
+
+    suspend fun stop() {
+        tx.value?.cancelAndJoin()
+    }
+
+    suspend fun transmit(base: DeviceSnapshot, samples: ShortArray) = supervisorScope {
+        if (samples.isEmpty()) reject(ResultCode.INVALID)
+        val waveform = samples.copyOf()
+        val job = async(start = CoroutineStart.LAZY) {
+            // NOTE: 等待控制口恢复时不能占用在线音频口，进入 TX 前还会回读并复核配置。
+            if (control.link.current == null) control.link.use { control.checkBase(base) }
+            link.use { audio -> play(audio, base, waveform) }
+        }
+        if (!tx.compareAndSet(null, job)) {
+            job.cancel()
+            reject(ResultCode.BUSY)
+        }
+        try {
+            job.await()
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            currentCoroutineContext().ensureActive()
+            throw BridgeException(Failure.INTERRUPTED)
+        } finally {
+            tx.compareAndSet(job, null)
+        }
+    }
+
+    private fun checkReady(snapshot: DeviceSnapshot, sampleCount: Int) {
+        val status = snapshot.status
+        if (status.txDisabled || snapshot.config.gain.txMuted || status.playingTx || status.outputs != 0)
+            reject(ResultCode.DENIED)
+        if (status.model == 0 || status.readyKeys and PTT == 0 || status.timedOut and PTT != 0 ||
+            sampleCount.toLong() + SAMPLE_RATE / 10 >= snapshot.config.ptt.limitSeconds.toLong() * SAMPLE_RATE
+        ) reject(ResultCode.NOT_READY)
+    }
+
+    private suspend fun play(audio: SocketPeer, base: DeviceSnapshot, samples: ShortArray) {
+        var keys: SocketPeer? = null
+        var changed = false
+        try {
+            control.link.use { peer ->
+                val fresh = control.sync(peer, full = true)
+                control.checkBase(base)
+                checkReady(fresh, samples.size)
+                val released = control.release(peer)
+                control.checkBase(base)
+                checkReady(released, samples.size)
+                changed = true
+                direction(Direction.OFF)
+                audio.changeDirection(Direction.TX)
+                direction(Direction.TX)
+                if (audio.lost.isCompleted) throw audio.lost.await()
+                keys = peer
+                peer.keys(PTT)
+                val pressed = control.sync(peer)
+                control.checkBase(base)
+                if (pressed.status.outputs != PTT || pressed.status.timedOut != 0) reject(ResultCode.NOT_READY)
+                state.update { it.copy(transmitting = true) }
+            }
+            val start = TimeSource.Monotonic.markNow()
+            val utc = Clock.System.now().toEpochMilliseconds()
+            val blocks = maxOf(2, (samples.size - 1) / BLOCK_SAMPLES + 1)
+            repeat(blocks) { i ->
+                delay(i * 10L - start.elapsedNow().inWholeMilliseconds)
+                currentCoroutineContext().ensureActive()
+                val elapsed = start.elapsedNow().inWholeMilliseconds
+                if (Clock.System.now().toEpochMilliseconds() - utc - elapsed !in -250..250)
+                    throw BridgeException(Failure.CLOCK_CHANGED)
+                if (elapsed - i * 10L > 60) throw BridgeException(Failure.TIMEOUT)
+                control.checkBase(base)
+                if (control.link.current !== keys) throw BridgeException(Failure.DISCONNECTED)
+                audio.pcm(encodePcm(samples, i * BLOCK_SAMPLES))
+            }
+            // NOTE: 固件预缓冲 20 ms，FIFO 最多 60 ms。结束时给尾音留出整个 FIFO 的播放时间。
+            delay(60)
+        } finally {
+            withContext(NonCancellable) {
+                state.update { it.copy(transmitting = false) }
+                try {
+                    val peer = keys
+                    if (peer != null && !peer.lost.isCompleted) {
+                        try {
+                            peer.transaction { control.release(peer) }
+                        } catch (error: BridgeException) {
+                            // NOTE: 无法确认松开时必须让固件撤销此连接的直控来源。
+                            peer.close(error)
+                            throw error
+                        }
+                    }
+                } finally {
+                    if (changed && !audio.lost.isCompleted) {
+                        try {
+                            audio.changeDirection(Direction.RX)
+                            direction(Direction.RX)
+                        } catch (error: BridgeException) {
+                            audio.close(error)
+                            throw error
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

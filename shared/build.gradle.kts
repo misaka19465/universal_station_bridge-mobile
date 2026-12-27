@@ -24,8 +24,25 @@ kotlin {
     }
 
     sourceSets {
+        commonMain.dependencies {
+            api(libs.kotlinx.coroutines.core)
+            implementation(libs.ktor.client.cio)
+            implementation(libs.ktor.client.websockets)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
         }
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    val firmware = providers.environmentVariable("BRIDGE_ELF")
+    if (firmware.isPresent) {
+        inputs.file(firmware)
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("Local firmware process") { true }
+        systemProperty("bridge.fixtures", providers.environmentVariable("BRIDGE_FIXTURES")
+            .getOrElse(rootDir.resolve("../universal_station_bridge-firmware/tests/esp32").absolutePath))
     }
 }

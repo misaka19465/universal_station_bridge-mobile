@@ -4,6 +4,7 @@ import android.app.LocaleConfig
 import android.content.res.Configuration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.test.filters.SdkSuppress
 import java.util.Locale
@@ -18,8 +19,12 @@ class MainActivityTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun launchesComposeRoot() {
+    fun startsDisconnectedWithAllFourEndpoints() {
         compose.onRoot().assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.app_name)).assertIsDisplayed()
+        for (label in listOf(R.string.connect, R.string.control, R.string.audio, R.string.serial_a, R.string.serial_b)) {
+            compose.onNodeWithText(compose.activity.getString(label), useUnmergedTree = true).assertExists()
+        }
     }
 
     @Test
@@ -31,17 +36,19 @@ class MainActivityTest {
 
     @Test
     fun resolvesSimplifiedChineseAndFallsBackToDefault() {
-        val defaultName = appName(AppLocales.fallback)
-        assertNotEquals(defaultName, appName("zh-CN"))
-        assertEquals(appName("zh-Hans"), appName("zh-CN"))
-        assertEquals(defaultName, appName("fr-FR"))
+        val defaultHelp = connectionHelp(AppLocales.fallback)
+        assertNotEquals(defaultHelp, connectionHelp("zh-CN"))
+        assertEquals(connectionHelp("zh-Hans"), connectionHelp("zh-CN"))
+        assertEquals(defaultHelp, connectionHelp("fr-FR"))
     }
 
-    private fun appName(tag: String): String {
+    private fun connectionHelp(tag: String): String {
         val activity = compose.activity
         val config = Configuration(activity.resources.configuration).apply {
             setLocale(Locale.forLanguageTag(tag))
         }
-        return activity.createConfigurationContext(config).getString(activity.applicationInfo.labelRes)
+        val context = activity.createConfigurationContext(config)
+        assertEquals("USB Mobile", context.getString(activity.applicationInfo.labelRes))
+        return context.getString(R.string.join_wifi)
     }
 }
