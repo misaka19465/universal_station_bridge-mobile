@@ -107,6 +107,10 @@ data class SessionState(
     val reception: Reception = Reception.IDLE,
     val transmitting: Boolean = false,
 ) {
+    /** 静音和全零样本仍是接收中的音频流。仅确认 RX 方向、尚未收到样本时不计入。 */
+    val receivingAudio get() = audio.connection == Connection.CONNECTED && direction == Direction.RX &&
+        (reception == Reception.RECEIVING || reception == Reception.MUTED || reception == Reception.SILENT)
+
     val outputs: Int? get() = snapshot?.status?.outputs
     val canConnect get() = connection == Connection.CLOSED || connection == Connection.FAILED
     val occupied get() = listOf(control, audio, a, b).any { it.failure == Failure.OCCUPIED }

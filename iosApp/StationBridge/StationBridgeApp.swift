@@ -8,7 +8,7 @@ struct StationBridgeApp: App {
 
   var body: some Scene {
     WindowGroup {
-      ConnectionView(session: session)
+      StationTabs(session: session)
     }
     .onChange(of: scenePhase) { phase in
       if phase != .inactive {
@@ -18,115 +18,80 @@ struct StationBridgeApp: App {
   }
 }
 
-private struct ConnectionView: View {
+private enum StationTab: String {
+  case device, spectrum, decode, settings
+}
+
+private struct StationTabs: View {
   let session: DeviceSession
   @State private var state: SessionState
   @State private var observation: Shared.Subscription?
+  @SceneStorage("selectedTab") private var tab = StationTab.device
+  @State private var source: StationTab?
+  @AppStorage("theme") private var theme = ThemeChoice.system
+  @AppStorage("keepAwake") private var keepAwake = false
+  @Environment(\.scenePhase) private var scenePhase
 
   init(session: DeviceSession) {
     self.session = session
     _state = State(initialValue: session.currentState)
   }
 
+  private var preventSleep: Bool {
+    scenePhase == .active && keepAwake && state.receivingAudio
+  }
+
   var body: some View {
-    NavigationStack {
-      List {
-        Section {
-          VStack(alignment: .leading, spacing: 8) {
-            Text(state.connection.label).font(.headline)
-            if let help {
-              Text(help).foregroundStyle(.secondary)
-            }
-          }
-          Button(actionTitle) {
-            if state.canConnect {
-              session.connect()
-            } else {
-              session.disconnect()
-            }
-          }
-        }
-        Section("Connections") {
-          LabeledContent("Control") { Text(state.control.label) }
-          LabeledContent("Audio") { Text(audioLabel) }
-          LabeledContent("Serial A") { Text(state.a.label) }
-          LabeledContent("Serial B") { Text(state.b.label) }
-        }
-        if let status = state.snapshot?.status {
-          Section("USB status") {
-            LabeledContent("Computer USB link") {
-              Text(status.usbConnected ? LocalizedStringKey("Connected") : "Not connected")
-            }
-            LabeledContent("TX inhibit") {
-              Text(status.txDisabled ? LocalizedStringKey("On") : "Off")
-            }
-            LabeledContent("Configuration") {
-              switch status.storage {
-              case .saved: Text("Saved")
-              case .saving: Text("Saving…")
-              default: Text("Save failed")
-              }
-            }
-          }
-        }
+    TabView(selection: Binding(get: { tab }, set: select)) {
+      NavigationStack {
+        ConnectionView(state: state, session: session) { source = nil }
       }
-      .navigationTitle("USB Mobile")
+      .tabItem { Label("Device", systemImage: "radio") }
+      .tag(StationTab.device)
+
+      NavigationStack {
+        SpectrumView(state: state, openDevice: openDevice)
+      }
+      .tabItem { Label("Spectrum", systemImage: "waveform") }
+      .tag(StationTab.spectrum)
+
+      NavigationStack {
+        DecodeView(state: state, openDevice: openDevice)
+      }
+      .tabItem { Label("Decode", systemImage: "text.bubble") }
+      .tag(StationTab.decode)
+
+      NavigationStack {
+        SettingsView(theme: $theme, keepAwake: $keepAwake)
+      }
+      .tabItem { Label("Settings", systemImage: "gearshape") }
+      .tag(StationTab.settings)
     }
+    .preferredColorScheme(theme.colorScheme)
     .onAppear {
       observation = session.observe { state = $0 }
+      UIApplication.shared.isIdleTimerDisabled = preventSleep
+    }
+    .onChange(of: preventSleep) { UIApplication.shared.isIdleTimerDisabled = $0 }
+    .onChange(of: state.connection) { connection in
+      if connection == .connected, let source {
+        select(source)
+      }
     }
     .onDisappear {
       observation?.cancel()
       observation = nil
+      UIApplication.shared.isIdleTimerDisabled = false
     }
   }
 
-  private var help: LocalizedStringKey? {
-    switch state.connection {
-    case .closed: return "Join the Wi-Fi network whose name starts with “USB-”."
-    case .failed:
-      return state.occupied
-        ? "Disconnect the other client from USB, then try again."
-        : "Check that you joined the correct USB hotspot and allowed local network access."
-    default:
-      return state.control.connection == .retrying ? "Keying state unknown. Check the radio and USB." : nil
-    }
+  private func select(_ destination: StationTab) {
+    source = nil
+    tab = destination
   }
 
-  private var actionTitle: LocalizedStringKey {
-    switch state.connection {
-    case .closed: return "Connect"
-    case .failed: return "Retry"
-    case .connecting: return "Cancel"
-    default: return "Disconnect"
-    }
-  }
-
-  private var audioLabel: LocalizedStringKey {
-    if state.direction == .tx { return "Sending" }
-    switch state.reception {
-    case .muted: return "RX muted"
-    case .silent: return "Silent audio"
-    case .receiving: return "Receiving"
-    default: return state.audio.label
-    }
-  }
-}
-
-private extension EndpointState {
-  var label: LocalizedStringKey {
-    failure == .occupied ? "In use" : connection.label
-  }
-}
-
-private extension Connection {
-  var label: LocalizedStringKey {
-    switch self {
-    case .closed: return "Not connected"
-    case .connecting: return "Connecting…"
-    case .connected: return "Connected"
-    case .retrying: return "Reconnecting…"
-    default: return "Connection failed"
-    }
+  private func openDevice() {
+    source = tab
+    tab = .device
   }
 }

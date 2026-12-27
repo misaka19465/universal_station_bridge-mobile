@@ -10,17 +10,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
 import com.bg5geb.usbmobile.shared.bridge.DeviceSession
 
@@ -53,7 +53,29 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { StationBridgeApp(device, ::connect) }
+        val preferences = AppPreferences(getSharedPreferences("settings", MODE_PRIVATE))
+        setContent {
+            val dark = when (preferences.theme) {
+                ThemeChoice.SYSTEM -> isSystemInDarkTheme()
+                ThemeChoice.LIGHT -> false
+                ThemeChoice.DARK -> true
+            }
+            LaunchedEffect(dark) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            val colors = if (Build.VERSION.SDK_INT >= 31) {
+                if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+            } else {
+                if (dark) darkColorScheme() else lightColorScheme()
+            }
+            MaterialTheme(colorScheme = colors) {
+                val state by device.session.state.collectAsState()
+                StationBridgeApp(state, preferences, device.permissionDenied, ::connect, device.session::disconnect)
+            }
+        }
     }
 
     override fun onStart() {
@@ -66,15 +88,5 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         if (!isChangingConfigurations) device.session.setForeground(false)
         super.onStop()
-    }
-}
-
-@Composable
-private fun StationBridgeApp(device: DeviceViewModel, connect: () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            val state by device.session.state.collectAsState()
-            ConnectionScreen(state, device.permissionDenied, connect, device.session::disconnect)
-        }
     }
 }

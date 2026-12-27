@@ -1,0 +1,141 @@
+package com.bg5geb.usbmobile
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.bg5geb.usbmobile.shared.bridge.Connection
+import com.bg5geb.usbmobile.shared.bridge.SessionState
+
+private enum class Tab(val title: Int, val icon: Int) {
+    DEVICE(R.string.device, R.drawable.ic_device),
+    SPECTRUM(R.string.spectrum, R.drawable.ic_spectrum),
+    DECODE(R.string.decode, R.drawable.ic_decode),
+    SETTINGS(R.string.settings, R.drawable.ic_settings),
+}
+
+@Composable
+internal fun StationBridgeApp(
+    state: SessionState,
+    preferences: AppPreferences,
+    permissionDenied: Boolean,
+    connect: () -> Unit,
+    disconnect: () -> Unit,
+) {
+    var tab by rememberSaveable { mutableStateOf(Tab.DEVICE) }
+    var source by rememberSaveable { mutableStateOf<Tab?>(null) }
+    val pages = rememberSaveableStateHolder()
+    fun select(destination: Tab) {
+        source = null
+        tab = destination
+    }
+    fun openDevice() {
+        source = tab
+        tab = Tab.DEVICE
+    }
+
+    // NOTE: 只有从接收页主动前往连接时才返回。手动选栏或取消连接即撤销此次跳转。
+    LaunchedEffect(state.connection, source) {
+        if (state.connection == Connection.CONNECTED) source?.let(::select)
+    }
+    BackHandler(tab != Tab.DEVICE || source != null) { select(source ?: Tab.DEVICE) }
+
+    Scaffold(
+        modifier = if (preferences.keepAwake && state.receivingAudio) Modifier.keepScreenOn() else Modifier,
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { item ->
+                    NavigationBarItem(
+                        selected = tab == item,
+                        onClick = { select(item) },
+                        icon = { Icon(painterResource(item.icon), contentDescription = null) },
+                        label = {
+                            Text(
+                                stringResource(item.title),
+                                maxLines = 1,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 12.sp),
+                            )
+                        },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        Box(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            pages.SaveableStateProvider(tab.name) {
+                when (tab) {
+                    Tab.DEVICE -> ConnectionScreen(state, permissionDenied, connect) {
+                        source = null
+                        disconnect()
+                    }
+                    Tab.SPECTRUM -> SpectrumScreen(state, ::openDevice)
+                    Tab.DECODE -> DecodeScreen(state, ::openDevice)
+                    Tab.SETTINGS -> SettingsScreen(preferences)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Page(title: Int, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        content()
+    }
+}
+
+@Composable
+internal fun Section(title: Int, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(title),
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
+            Column(Modifier.padding(vertical = 4.dp), content = content)
+        }
+    }
+}

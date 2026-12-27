@@ -1,0 +1,128 @@
+import Shared
+import SwiftUI
+
+enum ThemeChoice: String {
+  case system, light, dark
+
+  var colorScheme: ColorScheme? {
+    switch self {
+    case .system: return nil
+    case .light: return .light
+    case .dark: return .dark
+    }
+  }
+}
+
+struct SettingsView: View {
+  @Binding var theme: ThemeChoice
+  @Binding var keepAwake: Bool
+  @AppStorage("callsign") private var callsign = ""
+  @AppStorage("grid") private var grid = ""
+  @AppStorage("sameFrequency") private var sameFrequency = false
+  @AppStorage("holdTx") private var holdTx = false
+
+  var body: some View {
+    Form {
+      Section {
+        stationField("Call sign", text: $callsign)
+        stationField("Grid locator", text: $grid)
+      } header: {
+        Text("My station")
+      } footer: {
+        Text("Optional for setup and reception. Used when composing messages.")
+      }
+      Section("Display") {
+        Picker("Theme", selection: $theme) {
+          Text("Follow system").tag(ThemeChoice.system)
+          Text("Light").tag(ThemeChoice.light)
+          Text("Dark").tag(ThemeChoice.dark)
+        }
+        Toggle("Keep screen on while receiving", isOn: $keepAwake)
+      }
+      SpectrumSettings()
+      Section("Digital modes") {
+        Toggle("Reply on the same frequency", isOn: $sameFrequency)
+        Toggle("Hold TX frequency", isOn: $holdTx)
+      }
+      Section("About and help") {
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+          LabeledContent("App version", value: version)
+        }
+        DisclosureGroup("Connection help") {
+          Text("Join the USB- Wi-Fi hotspot, allow local network access, then tap Connect in Device. If USB is in use, disconnect the other client first.")
+        }
+        DisclosureGroup("No signal") {
+          Text("Check the audio cable from the radio to USB. Check the radio output level, RX mute and gain.")
+        }
+        DisclosureGroup("Open source components") {
+          Text("Kotlin, kotlinx.coroutines and Ktor are licensed under the Apache License 2.0.")
+        }
+      }
+    }
+    .scrollDismissesKeyboard(.interactively)
+    .navigationTitle("Settings")
+  }
+
+  private func stationField(_ label: LocalizedStringKey, text: Binding<String>) -> some View {
+    VStack(alignment: .leading) {
+      Text(label).font(.subheadline).foregroundStyle(.secondary).accessibilityHidden(true)
+      TextField(label, text: text, prompt: Text("Optional"))
+        .textInputAutocapitalization(.characters)
+        .autocorrectionDisabled()
+    }
+  }
+}
+
+private struct SpectrumSettings: View {
+  @AppStorage("spectrumWidth") private var width = Int(SpectrumWidth.shared.defaultHz)
+  @AppStorage("noiseReduction") private var noiseReduction = false
+  @AppStorage("markMessages") private var markMessages = true
+
+  var body: some View {
+    Section("Spectrum preferences") {
+      NavigationLink {
+        WidthEditor(width: $width)
+      } label: {
+        LabeledContent("Spectrum width") { Text("\(width) Hz") }
+      }
+      Toggle("Noise reduction", isOn: $noiseReduction)
+      Toggle("Message labels", isOn: $markMessages)
+    }
+  }
+}
+
+private struct WidthEditor: View {
+  @Environment(\.dismiss) private var dismiss
+  @Binding var width: Int
+  @State private var draft: String
+  private let limits = SpectrumWidth.shared
+
+  init(width: Binding<Int>) {
+    _width = width
+    _draft = State(initialValue: String(width.wrappedValue))
+  }
+
+  var body: some View {
+    let parsed = limits.parseHz(input: draft)
+    Form {
+      Section {
+        TextField("Spectrum width", text: $draft).keyboardType(.numberPad)
+      } footer: {
+        Text("\(Int(limits.minimumHz))–\(Int(limits.maximumHz)) Hz")
+      }
+    }
+    .navigationTitle("Spectrum width")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .confirmationAction) {
+        Button("Save") {
+          if let parsed {
+            width = parsed.intValue
+            dismiss()
+          }
+        }
+        .disabled(parsed == nil)
+      }
+    }
+  }
+}
