@@ -5,11 +5,7 @@ import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -23,90 +19,6 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecoveryTest {
-    private class Wire(val id: Endpoint) : Socket {
-        val messages = Channel<Frame>(Channel.UNLIMITED)
-        val sent = mutableListOf<Frame>()
-        var closed = false
-        var noReply = false
-        var epoch = 7L
-        var pressed = false
-        var selectionResult = ResultCode.STALE
-
-        init {
-            if (id == Endpoint.AUDIO) messages.trySend(Frame.Text("direction rx 0"))
-        }
-
-        override suspend fun receive(): Frame {
-            if (id == Endpoint.AUDIO && messages.isEmpty) {
-                delay(10)
-                if (!closed && messages.isEmpty) return Frame.Binary(true, ByteArray(960))
-            }
-            return messages.receive()
-        }
-
-        override fun close() {
-            closed = true
-            messages.close()
-        }
-
-        override suspend fun send(frame: Frame) {
-            check(!closed)
-            sent.add(frame)
-            if (noReply) return
-            val reply = when (id) {
-                Endpoint.CONTROL -> {
-                    val op = frame.data.u8(0)
-                    if (op == Op.SELECT.id) {
-                        epoch++
-                        messages.send(Frame.Binary(true, byteArrayOf(0xc1.toByte(), selectionResult.ordinal.toByte()) + epochBytes(epoch)))
-                        return
-                    }
-                    val body = when (op) {
-                        2 -> statusBytes.copyOf().apply { this[9] = if (pressed) 1 else 0 }
-                        3 -> configBytes
-                        64 -> catalogBytes
-                        6 -> { pressed = frame.data.u8(1) != 0; byteArrayOf() }
-                        else -> error("unexpected control write")
-                    }
-                    Frame.Binary(true, byteArrayOf((op or 128).toByte(), 0) + epochBytes(epoch) + body)
-                }
-                Endpoint.AUDIO -> when (frame) {
-                    is Frame.Text -> Frame.Text(if (frame.readText() == "direction") "direction rx 0" else frame.readText() + " 0")
-                    else -> return
-                }
-                else -> if (frame is Frame.Binary) Frame.Text("write 0 ${frame.data.size}") else Frame.Text("lines 0 9600 8 0 1 0 0 0 0 123")
-            }
-            messages.send(reply)
-        }
-    }
-
-    private class Network : Transport {
-        val sockets = mutableMapOf<Endpoint, Wire>()
-        val attempts = mutableListOf<Endpoint>()
-        val blocked = mutableSetOf<Endpoint>()
-        override suspend fun withSocket(endpoint: Endpoint, block: suspend (Socket) -> Unit) {
-            attempts.add(endpoint)
-            if (endpoint in blocked) throw BridgeException(Failure.UNREACHABLE)
-            block(Wire(endpoint).also { sockets[endpoint] = it })
-        }
-        override fun close() = Unit
-    }
-
-    private suspend fun TestScope.device(block: suspend (DeviceSession, Network) -> Unit) {
-        val network = Network()
-        val session = DeviceSession(network, StandardTestDispatcher(testScheduler))
-        try {
-            session.connect()
-            session.state.first { it.connection == Connection.CONNECTED }
-            assertEquals(Endpoint.entries.toSet(), network.sockets.keys)
-            block(session, network)
-        } finally {
-            session.close()
-            session.awaitClosed()
-            assertTrue(network.sockets.values.all { it.closed })
-        }
-    }
-
     @Test
     fun onlyFailedEndpointQueuesAndDrainsInOrder() = runTest {
         device { session, network ->
@@ -200,7 +112,7 @@ class RecoveryTest {
             session.setForeground(true)
             advanceTimeBy(2000)
             assertEquals(Connection.CLOSED, session.currentState.connection)
-            assertEquals(8, network.attempts.size)
+            assertEquals(Endpoint.entries.size + 1, network.attempts.size)
         }
     }
 
@@ -211,15 +123,15 @@ class RecoveryTest {
             val base = session.refresh()
             assertTrue(session.currentState.canChooseModel)
             session.confirmModel(base, 4)
-            assertEquals(ModelChange.IDLE, session.currentState.modelChange)
+            assertEquals(ChangeState.IDLE, session.currentState.modelChange)
             assertEquals(ResultCode.UNSUPPORTED, assertFailsWith<BridgeException> { session.selectModel(base, 8) }.code)
             assertTrue(control.sent.none { it.data.u8(0) == Op.SELECT.id })
 
             session.confirmModel(base, 2)
             session.confirmModel(base, 3)
-            assertEquals(ModelChange.APPLYING, session.currentState.modelChange)
+            assertEquals(ChangeState.APPLYING, session.currentState.modelChange)
             assertFalse(session.currentState.canChooseModel)
-            val stale = session.state.first { it.modelChange == ModelChange.STALE }
+            val stale = session.state.first { it.modelChange == ChangeState.STALE }
             val latest = requireNotNull(stale.snapshot)
             assertEquals(8L, latest.epoch)
             assertEquals(4, latest.status.model)
@@ -228,7 +140,7 @@ class RecoveryTest {
 
             control.selectionResult = ResultCode.NOT_READY
             session.confirmModel(latest, 2)
-            val rejected = session.state.first { it.modelChange == ModelChange.REJECTED }
+            val rejected = session.state.first { it.modelChange == ChangeState.REJECTED }
             assertEquals(9L, rejected.snapshot?.epoch)
             assertEquals(4, rejected.snapshot?.currentModel?.id)
             assertEquals(2, control.sent.count { it.data.u8(0) == Op.SELECT.id })
@@ -244,12 +156,12 @@ class RecoveryTest {
             first.noReply = true
             session.confirmModel(base, 2)
             session.state.first { it.control.connection == Connection.RETRYING }
-            session.state.first { it.modelChange == ModelChange.UNCONFIRMED && it.connection == Connection.CONNECTED }
+            session.state.first { it.modelChange == ChangeState.UNCONFIRMED && it.connection == Connection.CONNECTED }
             val second = network.sockets.getValue(Endpoint.CONTROL)
             assertTrue(second !== first)
             assertEquals(base.epoch, session.currentState.snapshot?.epoch)
             session.confirmModel(base, 2)
-            session.state.first { it.modelChange == ModelChange.STALE }
+            session.state.first { it.modelChange == ChangeState.STALE }
             assertEquals(1, first.sent.count { it.data.u8(0) == Op.SELECT.id })
             assertTrue(second.sent.none { it.data.u8(0) == Op.SELECT.id })
         }
@@ -343,7 +255,7 @@ class RecoveryTest {
                     assertEquals("direction rx", (audio.sent.last() as Frame.Text).readText())
                     assertNull(session.currentState.outputs)
                 }
-                session.state.first { it.connection == Connection.CONNECTED }
+                session.state.first { it.connection == Connection.CONNECTED && it.audio.connection == Connection.CONNECTED }
                 assertFalse(session.currentState.transmitting)
                 assertFalse(network.sockets.getValue(Endpoint.CONTROL).pressed)
             }

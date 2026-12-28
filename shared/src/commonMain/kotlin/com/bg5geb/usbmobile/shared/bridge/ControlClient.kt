@@ -36,7 +36,11 @@ internal class ControlClient(
                 DeviceSnapshot(peer.identity, config.epoch, status, settings, catalog.models)
             }
             if (peer.lost.isCompleted) throw peer.lost.await()
-            state.update { it.copy(snapshot = snapshot) }
+            state.update {
+                val failed = status.storage == Storage.FAILED && it.configChange != ChangeState.APPLYING &&
+                    it.snapshot?.status?.storageCode != status.storageCode
+                it.copy(snapshot = snapshot, saveNotice = if (failed) SaveNotice(storageFailed = true) else it.saveNotice).syncEdits()
+            }
             return snapshot
         }
         reject(ResultCode.STALE)
@@ -66,6 +70,28 @@ internal class ControlClient(
         val snapshot = change(base, Op.APPLY, epochBytes(base.epoch) + config.encode())
         if (snapshot.config != config) reject(ResultCode.STALE)
         return snapshot
+    }
+
+    /** 在同一连接中处理保存与轮询的竞争。只有固件明确拒绝过期代次时才重试写入。 */
+    suspend fun submit(draft: ConfigDraft): DeviceSnapshot = link.use { peer ->
+        if (peer.identity !== draft.base.connection) throw BridgeException(Failure.DISCONNECTED)
+        var latest = state.value.snapshot ?: throw BridgeException(Failure.DISCONNECTED)
+        repeat(3) {
+            if (!draft.samePreset(latest) || latest.presetState != PresetState.SELECTED) reject(ResultCode.STALE)
+            val merged = draft.merged(latest)
+            if (merged.problem != null) reject(ResultCode.INVALID)
+            if (merged.config == latest.config && latest.status.storage != Storage.FAILED) return@use latest
+            try {
+                peer.control(Op.APPLY, epochBytes(latest.epoch) + merged.config.encode())
+            } catch (error: BridgeException) {
+                if (error.failure != Failure.REJECTED) throw error
+                latest = sync(peer, full = true)
+                if (error.code != ResultCode.STALE) throw error
+                return@repeat
+            }
+            return@use sync(peer, full = true)
+        }
+        reject(ResultCode.STALE)
     }
 
     suspend fun select(base: DeviceSnapshot, model: Int): DeviceSnapshot {

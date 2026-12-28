@@ -65,8 +65,10 @@ data class Gain(val rxDb10: Int, val txDb10: Int, val rxMuted: Boolean, val txMu
     internal fun valid() = rxDb10 in -900..240 && txDb10 in -900..240
 }
 
+internal fun validUsage(usage: Int) = usage == 0 || usage in 4..0x65 || usage in 0xe0..0xe7
+
 data class KeyBinding(val usb: Mapping, val webSocket: Mapping, val usage: Int, val limitSeconds: Int) {
-    internal fun valid() = limitSeconds in 1..3600 && (usage == 0 || usage in 4..0x65 || usage in 0xe0..0xe7)
+    internal fun valid() = limitSeconds in 1..3600 && validUsage(usage)
     internal val enabled get() = usb != Mapping.OFF || webSocket != Mapping.OFF || usage != 0
 }
 
@@ -100,15 +102,15 @@ data class DeviceConfig(
             !profile.supports(a.target.kind) || !profile.supports(b.target.kind) ||
             (ptt.enabled && profile.contacts and PTT == 0) || (cw.enabled && profile.contacts and CW == 0)
         ) return false
-        return listOf(ptt.usb, ptt.webSocket, cw.usb, cw.webSocket).all { line ->
-            // NOTE: 固件允许盒内 DTR 键控，即使物理串口没有 DTR 引脚。
-            when (line) {
-                Mapping.OFF -> true
-                Mapping.A_DTR -> a.target.kind != TargetKind.NONE
-                Mapping.A_RTS -> a.target.kind != TargetKind.NONE && !a.target.handshake(profile)
-                Mapping.B_DTR -> b.target.kind != TargetKind.NONE
-                Mapping.B_RTS -> b.target.kind != TargetKind.NONE && !b.target.handshake(profile)
-            }
-        }
+        return listOf(ptt.usb, ptt.webSocket, cw.usb, cw.webSocket).all { supports(it, profile) }
+    }
+
+    // NOTE: 固件允许盒内 DTR 键控，即使物理串口没有 DTR 引脚。
+    internal fun supports(line: Mapping, profile: RadioModel) = when (line) {
+        Mapping.OFF -> true
+        Mapping.A_DTR -> a.target.kind != TargetKind.NONE
+        Mapping.A_RTS -> a.target.kind != TargetKind.NONE && !a.target.handshake(profile)
+        Mapping.B_DTR -> b.target.kind != TargetKind.NONE
+        Mapping.B_RTS -> b.target.kind != TargetKind.NONE && !b.target.handshake(profile)
     }
 }

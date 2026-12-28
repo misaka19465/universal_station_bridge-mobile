@@ -24,7 +24,16 @@ internal fun expectFrame(valid: Boolean) {
     if (!valid) throw BridgeException(Failure.MALFORMED)
 }
 
+/** 控制请求的确认结果。预设的异步保存结果由 [DeviceStatus.storage] 单独报告。 */
+enum class ChangeState { IDLE, APPLYING, STALE, REJECTED, UNCONFIRMED }
 enum class Storage { SAVED, SAVING, FAILED }
+
+/** 同一存储错误会随每次轮询返回。只在新失败或操作者再次尝试时通知一次。 */
+class SaveNotice internal constructor(
+    val storageFailed: Boolean = false,
+    val problem: ConfigProblem? = null,
+    val change: ChangeState = ChangeState.IDLE,
+)
 
 data class PortStatus(
     val routing: Routing,
@@ -69,7 +78,6 @@ data class DeviceStatus(
         0x10cL -> Storage.SAVING
         else -> Storage.FAILED
     }
-    val storageHex get() = storageCode.toString(16).uppercase()
 
     fun port(port: Port) = if (port == Port.A) a else b
 }
@@ -94,9 +102,11 @@ data class DeviceSnapshot internal constructor(
         else -> PresetState.REQUIRED
     }
 
+    val settings get() = ConfigDraft(this)
+
     internal fun matches(other: DeviceSnapshot) =
         connection === other.connection && epoch == other.epoch && config == other.config &&
-            models == other.models && status.slotFault == other.status.slotFault
+            models == other.models && status.txDisabled == other.status.txDisabled && status.slotFault == other.status.slotFault
 }
 
 enum class Connection { CLOSED, CONNECTING, CONNECTED, RETRYING, FAILED }
@@ -120,7 +130,11 @@ data class SessionState(
     val direction: Direction = Direction.OFF,
     val reception: Reception = Reception.IDLE,
     val transmitting: Boolean = false,
-    val modelChange: ModelChange = ModelChange.IDLE,
+    val modelChange: ChangeState = ChangeState.IDLE,
+    val draft: ConfigDraft? = null,
+    val configChange: ChangeState = ChangeState.IDLE,
+    val txChange: ChangeState = ChangeState.IDLE,
+    val saveNotice: SaveNotice? = null,
 ) {
     /** 静音和全零样本仍是接收中的音频流。仅确认 RX 方向、尚未收到样本时不计入。 */
     val receivingAudio get() = audio.connection == Connection.CONNECTED && direction == Direction.RX &&
@@ -128,10 +142,37 @@ data class SessionState(
 
     val outputs: Int? get() = snapshot?.status?.outputs
     val canConnect get() = connection == Connection.CLOSED || connection == Connection.FAILED
-    val canChooseModel get() = connection == Connection.CONNECTED && modelChange != ModelChange.APPLYING &&
-        snapshot?.presetState?.selectable == true
-    val occupied get() = listOf(control, audio, a, b).any { it.failure == Failure.OCCUPIED }
+    val saving get() = configChange == ChangeState.APPLYING || snapshot?.status?.storage == Storage.SAVING
+    val showSaveActions get() = saving || draft != null || canRetrySave
+    private val canChange get() = control.connection == Connection.CONNECTED && modelChange != ChangeState.APPLYING &&
+        !saving && txChange != ChangeState.APPLYING
+    val canChooseModel get() = canChange && draft == null && snapshot?.presetState?.selectable == true
+    val canEnableTx get() = canChange && snapshot?.presetState == PresetState.SELECTED && snapshot.status.txDisabled
+    val canEdit get() = canChange && snapshot?.presetState == PresetState.SELECTED && draft?.samePreset(snapshot) != false
+    val settings get() = snapshot?.let { latest -> draft?.takeIf { it.samePreset(latest) } ?: latest.settings }
+    val canApply get() = canEdit && draft != null && draft.problem == null
+    val canRetrySave get() = canEdit && draft == null && snapshot?.status?.storage == Storage.FAILED
+    val occupied get() = listOf(control, a, b).any { it.failure == Failure.OCCUPIED }
 }
+
+// NOTE: 提交期间保留原修改，直到异步存储结束。换子板或机型时暂存修改，不能套用到其他接线。
+internal fun SessionState.syncEdits(): SessionState {
+    val latest = snapshot ?: return this
+    val local = draft ?: return this
+    if (configChange == ChangeState.APPLYING || !local.samePreset(latest)) return this
+    val merged = local.merged(latest)
+    val pending = merged.takeIf { it.config != latest.config || latest.status.storage == Storage.FAILED }
+    return if (pending === draft) this else copy(draft = pending)
+}
+
+// NOTE: 重连后仅恢复编辑，旧连接上的保存和解除禁发不能重放。
+internal fun SessionState.reset(connection: Connection = Connection.CLOSED) = SessionState(
+    connection = connection,
+    draft = draft,
+    configChange = if (configChange == ChangeState.APPLYING) ChangeState.UNCONFIRMED else configChange,
+    txChange = if (txChange == ChangeState.APPLYING) ChangeState.UNCONFIRMED else txChange,
+    saveNotice = if (configChange == ChangeState.APPLYING) SaveNotice(change = ChangeState.UNCONFIRMED) else saveNotice,
+)
 
 internal fun SessionState.withEndpoint(id: Endpoint, value: EndpointState): SessionState {
     val changed = when (id) {
@@ -140,11 +181,11 @@ internal fun SessionState.withEndpoint(id: Endpoint, value: EndpointState): Sess
         Endpoint.A -> copy(a = value)
         Endpoint.B -> copy(b = value)
     }
-    val connections = listOf(changed.control, changed.audio, changed.a, changed.b)
+    val connections = listOf(changed.control, changed.a, changed.b)
     val status = when {
         connections.any { it.connection == Connection.FAILED } -> Connection.FAILED
         connections.any { it.connection == Connection.RETRYING } -> Connection.RETRYING
-        connections.all { it.connection == Connection.CONNECTED } -> Connection.CONNECTED
+        changed.control.connection == Connection.CONNECTED -> Connection.CONNECTED
         else -> Connection.CONNECTING
     }
     return changed.copy(connection = status)

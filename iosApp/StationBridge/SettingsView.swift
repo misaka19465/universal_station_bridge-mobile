@@ -37,6 +37,7 @@ struct SettingsView: View {
           Text("Light").tag(ThemeChoice.light)
           Text("Dark").tag(ThemeChoice.dark)
         }
+        .pickerStyle(.navigationLink)
         Toggle("Keep screen on while receiving", isOn: $keepAwake)
       }
       SpectrumSettings()
@@ -49,7 +50,7 @@ struct SettingsView: View {
           LabeledContent("App version", value: version)
         }
         DisclosureGroup("Connection help") {
-          Text("Join USB-XXXXXX in Wi-Fi settings and stay connected even without internet. Allow local network access and tap Connect in Device. If USB is in use, disconnect the other client first.")
+          Text("Join USB-XXXXXX in Wi-Fi settings and stay connected even without internet. Tap the link icon in Device and allow local network access. If USB is in use, disconnect the other client first.")
         }
         DisclosureGroup("No signal") {
           Text("Check the audio cable from the radio to USB. Check the radio output level, RX mute and gain.")

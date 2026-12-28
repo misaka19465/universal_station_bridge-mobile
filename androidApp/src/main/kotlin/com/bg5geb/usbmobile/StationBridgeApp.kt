@@ -1,10 +1,12 @@
 package com.bg5geb.usbmobile
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -30,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,7 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bg5geb.usbmobile.shared.bridge.Connection
-import com.bg5geb.usbmobile.shared.bridge.DeviceSnapshot
+import com.bg5geb.usbmobile.shared.bridge.DeviceSession
 import com.bg5geb.usbmobile.shared.bridge.SessionState
 
 private enum class Tab(val title: Int, val icon: Int) {
@@ -55,7 +59,7 @@ internal fun StationBridgeApp(
     permissionDenied: Boolean,
     connect: () -> Unit,
     disconnect: () -> Unit,
-    confirmModel: (DeviceSnapshot, Int) -> Unit,
+    session: DeviceSession,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.DEVICE) }
     var source by rememberSaveable { mutableStateOf<Tab?>(null) }
@@ -73,9 +77,16 @@ internal fun StationBridgeApp(
     LaunchedEffect(state.connection, source) {
         if (state.connection == Connection.CONNECTED) source?.let(::select)
     }
+    LaunchedEffect(tab, state.control.connection) {
+        if ((tab == Tab.SPECTRUM || tab == Tab.DECODE) &&
+            state.control.connection == Connection.CONNECTED && state.audio.connection == Connection.CLOSED
+        ) session.requestReception()
+    }
     BackHandler(tab != Tab.DEVICE || source != null) { select(source ?: Tab.DEVICE) }
 
+    SaveFeedback(state, session)
     Scaffold(
+        floatingActionButton = { if (tab == Tab.DEVICE) ConfigActions(state, session) },
         modifier = if (preferences.keepAwake && state.receivingAudio) Modifier.keepScreenOn() else Modifier,
         bottomBar = {
             NavigationBar {
@@ -102,12 +113,12 @@ internal fun StationBridgeApp(
         ) {
             pages.SaveableStateProvider(tab.name) {
                 when (tab) {
-                    Tab.DEVICE -> ConnectionScreen(state, permissionDenied, connect, confirmModel) {
+                    Tab.DEVICE -> ConnectionScreen(state, permissionDenied, connect, session) {
                         source = null
                         disconnect()
                     }
-                    Tab.SPECTRUM -> SpectrumScreen(state, ::openDevice)
-                    Tab.DECODE -> DecodeScreen(state, ::openDevice)
+                    Tab.SPECTRUM -> SpectrumScreen(state, ::openDevice, session::requestReception)
+                    Tab.DECODE -> DecodeScreen(state, ::openDevice, session::requestReception)
                     Tab.SETTINGS -> SettingsScreen(preferences)
                 }
             }
@@ -116,21 +127,35 @@ internal fun StationBridgeApp(
 }
 
 @Composable
-internal fun Page(title: Int, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(
+    title: Int,
+    back: (() -> Unit)? = null,
+    floating: Boolean = false,
+    scroll: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
-        Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+        Modifier.widthIn(max = 600.dp).fillMaxWidth()
+            .padding(bottom = if (floating) 84.dp else 0.dp)
+            .verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (back != null) {
+                IconButton(onClick = back) {
+                    Icon(painterResource(R.drawable.ic_chevron), stringResource(R.string.device), Modifier.rotate(180f))
+                }
+            }
+            Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        }
         content()
     }
 }
 
 @Composable
-internal fun Section(title: Int, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: Int? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
+        if (title != null) Text(
             stringResource(title),
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleSmall,

@@ -7,18 +7,19 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
+import com.bg5geb.usbmobile.shared.bridge.ConfigNumber
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.Dac
 import com.bg5geb.usbmobile.shared.bridge.RadioModel
@@ -35,6 +36,7 @@ class StationBridgeAppTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     private fun tab(title: Int) = compose.onNode(hasText(compose.activity.getString(title)) and isSelectable())
+    private fun icon(id: Int) = compose.onNodeWithContentDescription(compose.activity.getString(id))
     private fun text(id: Int) = compose.onNodeWithText(compose.activity.getString(id))
 
     @Test
@@ -68,57 +70,76 @@ class StationBridgeAppTest {
         val state = mutableStateOf(SessionState())
         compose.activityRule.scenario.onActivity { activity ->
             val preferences = AppPreferences(activity.getSharedPreferences("test", Context.MODE_PRIVATE))
+            val session = ViewModelProvider(activity)[DeviceViewModel::class.java].session
             activity.setContent {
                 StationBridgeApp(state.value, preferences, false, connect = {
                     state.value = SessionState(connection = Connection.CONNECTED)
-                }, disconnect = { state.value = SessionState() }, confirmModel = { _, _ -> error("Offline") })
+                }, disconnect = { state.value = SessionState() }, session = session)
             }
         }
         tab(R.string.decode).performClick()
         text(R.string.go_device).performScrollTo().performClick()
-        text(R.string.connect).performScrollTo().performClick()
+        icon(R.string.connect).performScrollTo().performClick()
         tab(R.string.decode).assertIsSelected()
         tab(R.string.device).performClick()
-        text(R.string.disconnect).performScrollTo().performClick()
+        icon(R.string.disconnect).performScrollTo().performClick()
         tab(R.string.spectrum).performClick()
         text(R.string.go_device).performScrollTo().performClick()
         tab(R.string.settings).performClick()
         tab(R.string.device).performClick()
-        text(R.string.connect).performScrollTo().performClick()
+        icon(R.string.connect).performScrollTo().performClick()
         tab(R.string.device).assertIsSelected()
     }
 
     @Test
-    fun modelPickerOnlyCommitsAConfirmedChangeFromTheDeviceList() {
+    fun modelChoiceIsInlineAndOnlySendsChangesFromTheDeviceList() {
         val direct = RadioModel(
             12, 14, TargetKind.SLOT_UART, TargetKind.NONE, Dac.MIC, 3, Rs232.GENERAL, 2, true, listOf(4800),
         )
         val submitted = mutableListOf<Int>()
-        val open = mutableStateOf(true)
         compose.activityRule.scenario.onActivity { activity ->
             activity.setContent {
-                if (open.value) {
-                    ModelDialog(12, listOf(direct, direct.copy(id = 13)), dismiss = { open.value = false }) {
-                        submitted.add(it)
-                    }
-                }
+                ModelChoice(direct, listOf(direct, direct.copy(id = 13))) { submitted.add(it) }
             }
         }
+        text(R.string.switch_notice).assertDoesNotExist()
+        text(R.string.radio_model).performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
         text(R.string.switch_notice).assertExists()
         text(R.string.aux_audio).assertDoesNotExist()
-        text(R.string.ts50_direct).assertIsSelected()
-        text(R.string.apply_model).assertIsNotEnabled()
-        text(R.string.ts50_adapter).performScrollTo().performClick().assertIsSelected()
-        text(R.string.cancel).performClick()
-        compose.runOnIdle {
-            assertEquals(emptyList<Int>(), submitted)
-            assertEquals(false, open.value)
-            open.value = true
-        }
-        text(R.string.ts50_direct).assertIsSelected()
-        text(R.string.ts50_adapter).performScrollTo().performClick()
-        text(R.string.apply_model).performClick()
+        compose.onNode(hasText(compose.activity.getString(R.string.ts50_direct)) and isSelectable())
+            .assertIsSelected().performClick()
+        compose.runOnIdle { assertEquals(emptyList<Int>(), submitted) }
+        text(R.string.radio_model).performClick()
+        text(R.string.ts50_adapter).performClick()
+        text(R.string.switch_notice).assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(13), submitted) }
+    }
+
+    @Test
+    fun inlineNumbersDropIncompleteInputAndReflectDiscardedEdits() {
+        val speed = mutableStateOf(20)
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                val value = speed.value.toString()
+                InlineNumber(R.string.speed, value, value, activity.getString(R.string.speed_help),
+                    parse = ConfigNumber.WPM::parse) { speed.value = it }
+            }
+        }
+        text(R.string.speed).performClick()
+        val editor = compose.onNode(hasSetTextAction())
+        editor.performTextReplacement("6")
+        compose.runOnIdle { assertEquals(6, speed.value) }
+        editor.performTextReplacement("61")
+        text(R.string.done).assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(20, speed.value) }
+        editor.performTextReplacement("26")
+        compose.runOnIdle {
+            assertEquals(26, speed.value)
+            speed.value = 20
+        }
+        editor.assertDoesNotExist()
+        compose.onNodeWithText("20").assertExists()
     }
 
     @Test
@@ -136,11 +157,12 @@ class StationBridgeAppTest {
             if (!original.noiseReduction) text(R.string.reduce_noise).performScrollTo().performClick()
             text(R.string.mark_messages).assertExists()
             text(R.string.spectrum_width).performScrollTo().performClick()
-            val width = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            compose.onNode(isDialog()).assertDoesNotExist()
+            val width = compose.onNode(hasSetTextAction() and hasText(compose.activity.getString(R.string.spectrum_width)))
             width.performTextReplacement("5001")
-            text(R.string.save).assertIsNotEnabled()
+            text(R.string.done).assertIsNotEnabled()
             width.performTextReplacement("3160")
-            text(R.string.save).performClick()
+            text(R.string.done).performClick()
             tab(R.string.spectrum).performClick()
             text(R.string.spectrum_preferences).assertDoesNotExist()
             text(R.string.spectrum_width).assertDoesNotExist()

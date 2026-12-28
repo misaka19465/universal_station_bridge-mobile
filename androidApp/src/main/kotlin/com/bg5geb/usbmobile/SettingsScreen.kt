@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +22,6 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.bg5geb.usbmobile.shared.SpectrumWidth
 
@@ -92,36 +89,13 @@ private fun SpectrumSettings(preferences: AppPreferences) {
 
 @Composable
 private fun WidthRow(preferences: AppPreferences) {
-    var draft by rememberSaveable { mutableStateOf<String?>(null) }
-    PreferenceRow(
-        R.string.spectrum_width,
-        Modifier.clickable(role = Role.Button) { draft = preferences.spectrumWidth.toString() },
-        stringResource(R.string.width_hz, preferences.spectrumWidth),
-    ) { Chevron() }
-
-    val input = draft ?: return
-    val width = SpectrumWidth.parseHz(input)
-    AlertDialog(
-        onDismissRequest = { draft = null },
-        title = { Text(stringResource(R.string.spectrum_width)) },
-        text = {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { draft = it },
-                label = { Text(stringResource(R.string.width_range, SpectrumWidth.minimumHz, SpectrumWidth.maximumHz)) },
-                isError = width == null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            TextButton(enabled = width != null, onClick = {
-                if (width != null) preferences.spectrumWidth = width
-                draft = null
-            }) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClick = { draft = null }) { Text(stringResource(R.string.cancel)) } },
-    )
+    InlineNumber(
+        label = R.string.spectrum_width,
+        display = stringResource(R.string.width_hz, preferences.spectrumWidth),
+        initial = preferences.spectrumWidth.toString(),
+        hint = stringResource(R.string.width_range, SpectrumWidth.minimumHz, SpectrumWidth.maximumHz),
+        parse = SpectrumWidth::parseHz,
+    ) { preferences.spectrumWidth = it }
 }
 
 @Composable

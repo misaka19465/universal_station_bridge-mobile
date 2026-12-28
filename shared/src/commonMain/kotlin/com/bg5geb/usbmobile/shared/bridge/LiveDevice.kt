@@ -16,7 +16,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 从首次四路握手到整机断联。重连只替换各自的 SocketPeer。 */
+/** 控制口持有会话，音频和串口按需握手。重连只替换各自的 SocketPeer。 */
 internal class LiveDevice(
     transport: Transport,
     private val state: MutableStateFlow<SessionState>,
@@ -45,7 +45,6 @@ internal class LiveDevice(
             for ((id, link) in links) scope.launch {
                 try {
                     link.run(
-                        established = { state.value.connection in listOf(Connection.CONNECTED, Connection.RETRYING) },
                         initialize = { peer ->
                             when (id) {
                                 Endpoint.CONTROL -> control.sync(peer, full = true)
@@ -83,9 +82,11 @@ internal class LiveDevice(
                 audio.stop()
                 links.values.forEach { it.close() }
                 workers.cancelAndJoin()
-                state.value = if (failure == null) SessionState() else {
-                    val (id, error) = failure
-                    SessionState().withEndpoint(id, EndpointState(Connection.FAILED, error.failure, error.code))
+                state.update {
+                    if (failure == null) it.reset() else {
+                        val (id, error) = failure
+                        it.reset().withEndpoint(id, EndpointState(Connection.FAILED, error.failure, error.code))
+                    }
                 }
             }
         }

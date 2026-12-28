@@ -30,6 +30,3 @@ enum class PresetState(val selectable: Boolean) {
     UNSTABLE(false), INVALID(false), FAULT(false), UNAVAILABLE(false),
     OPTIONAL(true), REQUIRED(true), SELECTED(true),
 }
-
-/** 选型确认和预设持久化相互独立，保存结果见 [DeviceStatus.storage]。 */
-enum class ModelChange { IDLE, APPLYING, STALE, REJECTED, UNCONFIRMED }

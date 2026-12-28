@@ -46,6 +46,7 @@ class FirmwareTest {
     private fun firmware(
         fault: String = "",
         busy: Boolean = false,
+        streaming: Boolean = true,
         test: suspend DeviceSession.(Connections) -> Unit,
     ) {
         val elf = System.getenv("BRIDGE_ELF")
@@ -64,7 +65,11 @@ class FirmwareTest {
                     withTimeout(15_000) {
                         session.connect()
                         val result = session.state.first { it.connection == Connection.CONNECTED || it.connection == Connection.FAILED }
-                        if (!busy) assertEquals(Connection.CONNECTED, result.connection, result.toString())
+                        assertEquals(Connection.CONNECTED, result.connection, result.toString())
+                        if (streaming) {
+                            session.audioDirection()
+                            for (id in Port.entries) session.lines(id)
+                        }
                         session.test(transport)
                     }
                 } finally {
@@ -80,7 +85,7 @@ class FirmwareTest {
     }
 
     @Test
-    fun coldStartSelectApplyAndReadBack() = firmware("factory") {
+    fun coldStartSelectApplyAndReadBack() = firmware("factory", streaming = false) { network ->
         val initial = refresh()
         assertEquals(0, initial.status.model)
         assertEquals(7, initial.status.slot)
@@ -97,9 +102,33 @@ class FirmwareTest {
         assertEquals(Storage.SAVED, applied.status.storage)
         assertEquals(ResultCode.STALE, assertFailsWith<BridgeException> { applyConfig(selected, selected.config) }.code)
         assertEquals(edited, refresh().config)
+        assertEquals(setOf(Endpoint.CONTROL), network.sockets.keys)
+        requestReception()
         state.first { it.connection == Connection.CONNECTED && it.reception == Reception.RECEIVING }
         assertEquals(Direction.RX, audioDirection())
         assertEquals(ResultCode.DENIED, assertFailsWith<BridgeException> { write(Port.A, byteArrayOf(1)) }.code)
+    }
+
+    @Test
+    fun settingsRoundTripAfterReconnectWithoutOpeningStreamEndpoints() = firmware(streaming = false) { network ->
+        val snapshot = refresh()
+        val edit = snapshot.settings.withPreset(Preset.DIGITAL).withAdc(Adc.HIGH)
+            .withDb10(Preset.DIGITAL, false, -123).withMute(Preset.VOICE, true, true)
+            .withWriter(Port.A, Writer.USB).withMapping(Contact.CW, Writer.USB, Mapping.A_DTR)
+            .withUsage(Contact.CW, 0xe3).withLimit(Contact.PTT, 90)
+            .withMode(KeyMode.IAMBIC_B).withSpeed(24).withSwap(true)
+        editConfig(edit)
+        submitConfig(edit)
+        val applied = state.first { !it.saving }
+        assertFalse(applied.showSaveActions)
+        assertEquals(edit.config, applied.snapshot?.config)
+        assertEquals(snapshot.status.txDisabled, applied.snapshot?.status?.txDisabled)
+        disconnect()
+        state.first { it.connection == Connection.CLOSED }
+        connect()
+        val restored = state.first { it.connection == Connection.CONNECTED || it.connection == Connection.FAILED }
+        assertEquals(edit.config, restored.snapshot?.config)
+        assertEquals(setOf(Endpoint.CONTROL), network.sockets.keys)
     }
 
     @Test
@@ -110,9 +139,9 @@ class FirmwareTest {
         val stream = pcm.first().stream
         confirmModel(initial, 2)
         val selected = state.first {
-            it.modelChange != ModelChange.APPLYING && it.connection == Connection.CONNECTED && it.receivingAudio
+            it.modelChange != ChangeState.APPLYING && it.connection == Connection.CONNECTED && it.receivingAudio
         }
-        assertEquals(ModelChange.IDLE, selected.modelChange)
+        assertEquals(ChangeState.IDLE, selected.modelChange)
         val snapshot = requireNotNull(selected.snapshot)
         assertEquals("FT-450D", snapshot.currentModel?.radioName?.designation)
         assertEquals(2, snapshot.config.model)
@@ -175,7 +204,14 @@ class FirmwareTest {
     }
 
     @Test
-    fun occupiedPortRejectsEntireSession() = firmware(busy = true) { network ->
+    fun occupiedPortAllowsConfigurationUntilSerialIsRequested() = firmware(busy = true, streaming = false) { network ->
+        val base = refresh()
+        editConfig(base.settings.withSpeed(25))
+        submitConfig(requireNotNull(currentState.draft))
+        val applied = state.first { it.configChange != ChangeState.APPLYING }
+        assertEquals(25, applied.snapshot?.config?.wpm)
+        assertEquals(setOf(Endpoint.CONTROL), network.sockets.keys)
+        assertFailsWith<BridgeException> { lines(Port.A) }
         val result = state.first { it.connection == Connection.FAILED && it.control.connection == Connection.CLOSED }
         assertEquals(Failure.OCCUPIED, result.a.failure)
         assertEquals(null, result.snapshot)
@@ -245,7 +281,7 @@ class FirmwareTest {
                 }
                 state.first { it.transmitting && it.outputs == PTT }
                 network.drop(id)
-                state.first { it.connection == Connection.RETRYING }
+                state.first { (if (id == Endpoint.AUDIO) it.audio else it.control).connection == Connection.RETRYING }
                 send.await()
                 if (id == Endpoint.CONTROL) assertEquals(Direction.RX, audioDirection())
                 else assertEquals(0, refresh().status.outputs)

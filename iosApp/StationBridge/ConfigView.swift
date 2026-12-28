@@ -1,0 +1,145 @@
+import Shared
+import SwiftUI
+
+extension ConfigGroup {
+  var title: LocalizedStringKey {
+    switch self {
+    case .audio: return "Audio"
+    case .serial: return "Serial ports"
+    case .keying: return "Keying"
+    default: return "CW keyer"
+    }
+  }
+}
+
+struct ConfigView: View {
+  let group: ConfigGroup
+  let state: SessionState
+  let session: DeviceSession
+
+  var body: some View {
+    Form {
+      if let snapshot = state.snapshot, snapshot.presetState == .selected, let settings = state.settings {
+        if group == .audio { AudioMeters(meters: snapshot.status.meters) }
+        ConfigFields(group: group, draft: settings, edit: session.editConfig, status: snapshot.status)
+          .disabled(!state.canEdit)
+        if (group == .serial || group == .keying) && snapshot.status.usbConnected && settings.affectsComputer {
+          Text("This change may interrupt control over the USB port.")
+            .font(.footnote).foregroundStyle(.secondary)
+        }
+      } else if state.snapshot == nil {
+        LabeledContent {
+          if state.canConnect {
+            ConnectionButton(connection: state.connection) { session.connect() }
+          }
+        } label: { Text(state.connection.label) }
+      } else {
+        Text("Choose a preset that matches your radio and wiring.")
+      }
+    }
+    .scrollDismissesKeyboard(.interactively)
+    .safeAreaInset(edge: .bottom, alignment: .trailing) {
+      ConfigActions(state: state, session: session)
+    }
+    .navigationTitle(group.title)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+struct AudioMeters: View {
+  let meters: Meters
+
+  var body: some View {
+    if meters.rxPeakDb10 != nil || meters.txPeakDb10 != nil || meters.rxClips > 0 || meters.txClips > 0 {
+      Section("Audio levels") {
+        LabeledContent("RX peak") { peak(meters.rxPeakDb10) }
+        if meters.rxClips > 0 { Text("RX clipping detected. Lower the input level.").foregroundStyle(.red) }
+        LabeledContent("TX peak") { peak(meters.txPeakDb10) }
+        if meters.txClips > 0 { Text("TX clipping detected. Lower the TX gain.").foregroundStyle(.red) }
+      }
+    }
+  }
+
+  @ViewBuilder private func peak(_ reading: KotlinInt?) -> some View {
+    if let reading {
+      Text("\(reading.doubleValue / 10, specifier: "%.1f") dBFS").monospacedDigit()
+    } else {
+      Text("No reading")
+    }
+  }
+}
+
+struct ConfigNumberRow: View {
+  let label: LocalizedStringKey
+  let value: Int32
+  let type: ConfigNumber
+  let update: (Int32) -> Void
+  @State private var input = ""
+  @State private var editing = false
+  @State private var original: Int32 = 0
+  @Environment(\.isEnabled) private var enabled
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    if editing {
+      let valid = type.parse(input: input) != nil
+      LabeledContent(label) {
+        HStack {
+          TextField(label, text: $input)
+            .keyboardType(type.radix == 16 || type == .gain ? .asciiCapable : .numberPad)
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled()
+            .multilineTextAlignment(.trailing)
+            .focused($focused)
+            .onAppear { focused = true }
+            .onChange(of: input) { text in
+              update(type.parse(input: text)?.int32Value ?? original)
+            }
+            .onSubmit { if valid { editing = false } }
+          Button("Done") { editing = false }
+            .buttonStyle(.borderless)
+            .disabled(!valid)
+        }
+      }
+      .onChange(of: value) { current in
+        if let parsed = type.parse(input: input), parsed.int32Value != current { editing = false }
+      }
+      .onChange(of: enabled) { if !$0 { editing = false } }
+      .onChange(of: focused) { if !$0 { editing = false } }
+      if !valid { Text(type.hint).font(.footnote).foregroundStyle(.red) }
+    } else {
+      Button {
+        original = value
+        input = type.format(value: value)
+        editing = true
+      } label: {
+        LabeledContent(label) { display.foregroundStyle(.tint) }
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
+  @ViewBuilder private var display: some View {
+    if type == .gain {
+      Text("\(Double(value) / 10, specifier: "%.1f") dB").monospacedDigit()
+    } else if type == .usage && value == 0 {
+      Text("Unmapped")
+    } else {
+      Text(verbatim: type.format(value: value)).monospacedDigit()
+    }
+  }
+}
+
+private extension ConfigNumber {
+  var hint: LocalizedStringKey {
+    switch self {
+    case .usage: return "Hexadecimal · 00 to disable, 04–65 or E0–E7"
+    case .interface: return "0–255"
+    case .vid: return "Hexadecimal · 0001–FFFE"
+    case .pid: return "Hexadecimal · 0000–FFFF"
+    case .seconds: return "1–3600 seconds"
+    case .wpm: return "5–60 WPM"
+    default: return "−90.0 to +24.0 dB in 0.1 dB steps"
+    }
+  }
+}

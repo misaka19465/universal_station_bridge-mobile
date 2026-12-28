@@ -50,13 +50,13 @@ private struct StationTabs: View {
       .tag(StationTab.device)
 
       NavigationStack {
-        SpectrumView(state: state, openDevice: openDevice)
+        SpectrumView(state: state, openDevice: openDevice, retry: session.requestReception)
       }
       .tabItem { Label("Spectrum", systemImage: "waveform") }
       .tag(StationTab.spectrum)
 
       NavigationStack {
-        DecodeView(state: state, openDevice: openDevice)
+        DecodeView(state: state, openDevice: openDevice, retry: session.requestReception)
       }
       .tabItem { Label("Decode", systemImage: "text.bubble") }
       .tag(StationTab.decode)
@@ -67,12 +67,17 @@ private struct StationTabs: View {
       .tabItem { Label("Settings", systemImage: "gearshape") }
       .tag(StationTab.settings)
     }
+    .overlay(alignment: .top) {
+      SaveFeedback(state: state, session: session)
+    }
     .preferredColorScheme(theme.colorScheme)
     .onAppear {
       observation = session.observe { state = $0 }
       UIApplication.shared.isIdleTimerDisabled = preventSleep
     }
     .onChange(of: preventSleep) { UIApplication.shared.isIdleTimerDisabled = $0 }
+    .onChange(of: tab) { _ in requestReception() }
+    .onChange(of: state.control.connection) { _ in requestReception() }
     .onChange(of: state.connection) { connection in
       if connection == .connected, let source {
         select(source)
@@ -82,6 +87,12 @@ private struct StationTabs: View {
       observation?.cancel()
       observation = nil
       UIApplication.shared.isIdleTimerDisabled = false
+    }
+  }
+
+  private func requestReception() {
+    if (tab == .spectrum || tab == .decode) && state.control.connection == .connected && state.audio.connection == .closed {
+      session.requestReception()
     }
   }
 

@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
                 val state by device.session.state.collectAsState()
                 StationBridgeApp(
                     state, preferences, device.permissionDenied,
-                    ::connect, device.session::disconnect, device.session::confirmModel,
+                    ::connect, device.session::disconnect, device.session,
                 )
             }
         }

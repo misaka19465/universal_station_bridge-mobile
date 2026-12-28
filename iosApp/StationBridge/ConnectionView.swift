@@ -11,7 +11,7 @@ struct ConnectionView: View {
     List {
       Section {
         LabeledContent {
-          Button(actionTitle) {
+          ConnectionButton(connection: state.connection) {
             if state.canConnect {
               session.connect()
             } else {
@@ -19,7 +19,6 @@ struct ConnectionView: View {
               session.disconnect()
             }
           }
-          .buttonStyle(.borderedProminent)
         } label: {
           Text(state.connection.label).font(.headline)
         }
@@ -36,7 +35,7 @@ struct ConnectionView: View {
         Section("Join the USB hotspot") {
           Label("Connect USB to a 5 V supply. In Wi-Fi settings, join USB-XXXXXX. The last six characters vary by device. No password is needed.", systemImage: "1.circle")
           Label("If your phone says there’s no internet, stay connected to the hotspot.", systemImage: "2.circle")
-          Label("Return here, tap Connect and allow local network access when prompted.", systemImage: "3.circle")
+          Label("Tap the link icon above. Allow local network access if prompted.", systemImage: "3.circle")
         }
       } else if state.connection != .connecting, let snapshot = state.snapshot {
         ModelPresetSection(
@@ -45,18 +44,30 @@ struct ConnectionView: View {
         )
         let status = snapshot.status
         Section("USB status") {
-          LabeledContent("Computer USB link") {
+          LabeledContent("USB port") {
             Text(status.usbConnected ? LocalizedStringKey("Connected") : "Not connected")
           }
-          LabeledContent("Phone audio") { Text(state.audioLabel) }
-          LabeledContent("TX inhibit") {
-            Text(status.txDisabled ? LocalizedStringKey("On") : "Off")
+          if state.audio.connection != .closed { LabeledContent("Phone audio") { Text(state.audioLabel) } }
+          InhibitControl(state: state, snapshot: snapshot, session: session)
+        }
+        if snapshot.presetState == .selected {
+          Section("Device settings") {
+            ForEach([ConfigGroup.audio, .serial, .keying, .keyer], id: \.self) { group in
+              NavigationLink(group.title, value: group)
+            }
           }
-          LabeledContent("Configuration") { status.storageLabel }
+        } else if snapshot.presetState == .optional {
+          AudioMeters(meters: status.meters)
         }
       }
     }
+    .safeAreaInset(edge: .bottom, alignment: .trailing) {
+      ConfigActions(state: state, session: session)
+    }
     .navigationTitle("Device")
+    .navigationDestination(for: ConfigGroup.self) { group in
+      ConfigView(group: group, state: state, session: session)
+    }
   }
 
   private var help: LocalizedStringKey? {
@@ -67,9 +78,38 @@ struct ConnectionView: View {
     }
     return nil
   }
+}
+
+struct ConnectionButton: View {
+  let connection: Connection
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Group {
+        switch connection {
+        case .failed: Image(systemName: "arrow.clockwise")
+        case .connecting: Image(systemName: "xmark")
+        case .closed: Image(systemName: "link")
+        default:
+          Image(systemName: "link")
+            .overlay {
+              Capsule().frame(width: 25, height: 2)
+                .background { Capsule().fill(Color.accentColor).frame(width: 28, height: 5) }
+                .rotationEffect(.degrees(45))
+            }
+        }
+      }
+      .frame(width: 44, height: 44)
+      .foregroundStyle(.white)
+      .background(Color.accentColor, in: Circle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(actionTitle)
+  }
 
   private var actionTitle: LocalizedStringKey {
-    switch state.connection {
+    switch connection {
     case .closed: return "Connect"
     case .failed: return "Retry"
     case .connecting: return "Cancel"
@@ -78,23 +118,9 @@ struct ConnectionView: View {
   }
 }
 
-private extension DeviceStatus {
-  @ViewBuilder var storageLabel: some View {
-    switch storage {
-    case .saved: Text(model == 0 ? LocalizedStringKey("No active preset") : "Saved")
-    case .saving: Text("Applied · Saving…")
-    default:
-      if model == 0 {
-        Text("Storage error (0x\(storageHex))")
-      } else {
-        Text("Applied · Save failed (0x\(storageHex))")
-      }
-    }
-  }
-}
-
 extension SessionState {
   var audioLabel: LocalizedStringKey {
+    if audio.connection != .connected && audio.connection != .closed { return audio.connection.label }
     switch direction {
     case .tx: return "Sending"
     case .rx:

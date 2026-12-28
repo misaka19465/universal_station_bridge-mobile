@@ -2,15 +2,15 @@ package com.bg5geb.usbmobile
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -27,8 +27,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -52,9 +50,9 @@ internal fun PreferenceRow(
 }
 
 @Composable
-internal fun SwitchRow(label: Int, checked: Boolean, update: (Boolean) -> Unit) {
-    PreferenceRow(label, Modifier.toggleable(checked, role = Role.Switch, onValueChange = update)) {
-        Switch(checked = checked, onCheckedChange = null)
+internal fun SwitchRow(label: Int, checked: Boolean, enabled: Boolean = true, update: (Boolean) -> Unit) {
+    PreferenceRow(label, Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = update)) {
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -69,30 +67,37 @@ internal fun Chevron(expanded: Boolean = false) {
 }
 
 @Composable
-internal fun <T> ChoiceRow(
+internal fun <T : Any> ChoiceRow(
     label: Int,
-    current: T,
+    current: T?,
     choices: List<T>,
     title: @Composable (T) -> String,
+    enabled: Boolean = true,
+    note: Int? = null,
     choose: (T) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    PreferenceRow(label, Modifier.clickable(role = Role.DropdownList) { expanded = true }, title(current)) {
-        Box {
-            Chevron(expanded)
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                choices.forEach { option ->
-                    val checked = current == option
-                    DropdownMenuItem(
-                        modifier = Modifier.semantics { selected = checked },
-                        text = { Text(title(option)) },
-                        leadingIcon = { RadioButton(selected = checked, onClick = null) },
-                        onClick = {
-                            expanded = false
-                            if (!checked) choose(option)
-                        },
-                    )
-                }
+    var expanded by remember(enabled) { mutableStateOf(false) }
+    PreferenceRow(
+        label,
+        Modifier.clickable(enabled = enabled, role = Role.Button) { expanded = !expanded },
+        if (current == null) stringResource(R.string.choose_model) else title(current),
+    ) { Chevron(expanded) }
+    if (!expanded) return
+    if (note != null) ConfigNote(note)
+    Column(Modifier.selectableGroup()) {
+        choices.forEach { option ->
+            val checked = current == option
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .selectable(checked, role = Role.RadioButton) {
+                        expanded = false
+                        if (!checked) choose(option)
+                    }.padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                RadioButton(checked, onClick = null)
+                Text(title(option))
             }
         }
     }

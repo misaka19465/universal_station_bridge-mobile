@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -46,10 +48,10 @@ class DeviceSession internal constructor(
         var lastClose: TimeMark? = null
         demand.collectLatest { request ->
             if (!request.requested || !request.foreground) {
-                mutableState.value = SessionState()
+                mutableState.update { it.reset() }
                 return@collectLatest
             }
-            mutableState.value = SessionState(connection = Connection.CONNECTING)
+            mutableState.update { it.reset(Connection.CONNECTING) }
             // NOTE: 固件异步释放独占连接，立即重新握手可能收到旧连接的 409 或断连。
             lastClose?.let { delay(100 - it.elapsedNow().inWholeMilliseconds) }
             val device = LiveDevice(transport, mutableState, audio, serial, streams)
@@ -63,7 +65,7 @@ class DeviceSession internal constructor(
         }
     }.also { it.invokeOnCompletion { transport.close() } }
 
-    /** 四个端点均建立后才可提交操作。自动恢复耗尽后可再次显式连接。 */
+    /** 配置只需要控制口。音频和各串口在首次使用时才连接。 */
     fun connect() {
         demand.update {
             if (it.requested && state.value.connection != Connection.FAILED) it
@@ -73,6 +75,11 @@ class DeviceSession internal constructor(
 
     fun disconnect() {
         demand.update { it.copy(requested = false) }
+    }
+
+    /** 接收页首次打开或用户重试时调用。切栏保持已建立的音频连接。 */
+    fun requestReception() {
+        if (state.value.control.connection == Connection.CONNECTED) active.value?.device?.audio?.link?.request()
     }
 
     /** 挂起时放弃旧请求，回到前台仅重建先前主动连接的会话。 */
@@ -131,22 +138,124 @@ class DeviceSession internal constructor(
         if (model == base.status.model) return
         mutableState.update {
             if (active.value !== owner || !it.canChooseModel) return
-            it.copy(modelChange = ModelChange.APPLYING)
+            it.copy(modelChange = ChangeState.APPLYING)
         }
         scope.launch {
-            val result = try {
-                selectModel(base, model)
-                ModelChange.IDLE
-            } catch (error: BridgeException) {
-                when {
-                    error.code == ResultCode.STALE -> ModelChange.STALE
-                    error.failure == Failure.REJECTED -> ModelChange.REJECTED
-                    else -> ModelChange.UNCONFIRMED
-                }
-            }
+            val result = changeResult { selectModel(base, model) }
             mutableState.update {
                 if (active.value === owner) it.copy(modelChange = result) else it
             }
+        }
+    }
+
+    /** 编辑不写设备。界面响应与轮询交错时，使用最新回读补齐未改字段。 */
+    fun editConfig(draft: ConfigDraft) {
+        mutableState.update {
+            val latest = it.snapshot ?: return
+            if (!it.canEdit || latest.connection !== draft.base.connection || !draft.samePreset(latest)) return
+            val edited = draft.merged(latest).takeIf { d -> d.config != latest.config }
+            it.copy(draft = edited, configChange = ChangeState.IDLE)
+        }
+    }
+
+    fun discardConfig(draft: ConfigDraft) {
+        mutableState.update {
+            if (it.draft != draft || it.configChange == ChangeState.APPLYING) return
+            it.copy(draft = null, configChange = ChangeState.IDLE)
+        }
+    }
+
+    fun dismissNotice(notice: SaveNotice) {
+        mutableState.update { if (it.saveNotice === notice) it.copy(saveNotice = null) else it }
+    }
+
+    /** 对同一预设合并未修改的字段，等应用回执和异步存储都成功后再清除编辑。 */
+    fun submitConfig(draft: ConfigDraft) {
+        val owner = active.value ?: return
+        val submitted = mutableState.updateAndGet {
+            val latest = it.snapshot ?: return
+            if (active.value !== owner || !it.canEdit || latest.connection !== draft.base.connection ||
+                !draft.samePreset(latest) || it.draft == null && !it.canRetrySave
+            ) return
+            val current = it.draft ?: latest.settings
+            if (draft.merged(latest).config != current.config) return
+            val problem = current.problem
+            if (problem != null) return@updateAndGet it.copy(saveNotice = SaveNotice(problem = problem))
+            it.copy(configChange = ChangeState.APPLYING, saveNotice = null)
+        }
+        if (submitted.configChange != ChangeState.APPLYING) return
+        val edits = requireNotNull(submitted.settings)
+        scope.launch {
+            val result = changeResult {
+                if (device() !== owner.device) throw BridgeException(Failure.DISCONNECTED)
+                owner.device.audio.stop()
+                val applied = owner.device.control.submit(edits)
+                if (applied.status.storage == Storage.SAVING) {
+                    state.first {
+                        val latest = it.snapshot
+                        latest == null || latest.connection !== applied.connection ||
+                            !edits.samePreset(latest) || latest.status.storage != Storage.SAVING
+                    }
+                }
+            }
+            mutableState.update {
+                if (active.value !== owner || it.configChange != ChangeState.APPLYING) return@update it
+                val latest = it.snapshot
+                val change = when {
+                    result != ChangeState.IDLE -> result
+                    latest == null || latest.connection !== edits.base.connection -> ChangeState.UNCONFIRMED
+                    !edits.samePreset(latest) || edits.merged(latest).config != latest.config -> ChangeState.STALE
+                    else -> ChangeState.IDLE
+                }
+                when {
+                    change != ChangeState.IDLE -> it.copy(configChange = change, saveNotice = SaveNotice(change = change)).syncEdits()
+                    latest?.status?.storage == Storage.FAILED -> it.copy(
+                        configChange = ChangeState.IDLE, saveNotice = SaveNotice(storageFailed = true),
+                        // NOTE: 值已生效，重试必须带回读的新代次，丢弃也不能把旧值写回设备。
+                        draft = it.draft?.let { latest.settings },
+                    )
+                    else -> it.copy(configChange = ChangeState.IDLE, draft = null)
+                }
+            }
+        }
+    }
+
+    /** 启用和禁用全局禁发均立即执行，禁用只作用于点击时的连接和预设。 */
+    fun inhibitTx() = changeInhibit(null)
+
+    fun confirmTxAllowed(base: DeviceSnapshot) = changeInhibit(base)
+
+    private fun changeInhibit(base: DeviceSnapshot?) {
+        val owner = active.value ?: return
+        mutableState.update {
+            if (active.value !== owner || it.control.connection != Connection.CONNECTED ||
+                it.txChange == ChangeState.APPLYING || it.snapshot == null
+            ) return
+            if (base != null && !it.canEnableTx) return
+            it.copy(txChange = ChangeState.APPLYING)
+        }
+        scope.launch {
+            val result = changeResult {
+                if (device() !== owner.device) reject(ResultCode.STALE)
+                if (base == null) {
+                    owner.device.audio.interrupt()
+                    owner.device.control.disable(null)
+                } else owner.device.control.disable(base)
+            }
+            mutableState.update {
+                if (active.value === owner && it.txChange == ChangeState.APPLYING) it.copy(txChange = result) else it
+            }
+        }
+    }
+
+    private suspend fun changeResult(block: suspend () -> Unit) = try {
+        block()
+        ChangeState.IDLE
+    } catch (error: BridgeException) {
+        when {
+            error.code == ResultCode.STALE -> ChangeState.STALE
+            error.failure == Failure.REJECTED -> ChangeState.REJECTED
+            else -> ChangeState.UNCONFIRMED
         }
     }
 
