@@ -50,6 +50,7 @@ private struct StationTabs: View {
   @AppStorage("keepAwake") private var keepAwake = false
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("noiseReduction") private var noiseReduction = false
+  @AppStorage("decodeDepth") private var decodeDepthRaw = "DEEP"
   @AppStorage("txFreqHz") private var txFreqHz = 1500
   @State private var localNotice: LocalNotice?
   @Environment(\.scenePhase) private var scenePhase
@@ -118,6 +119,7 @@ private struct StationTabs: View {
     .onChange(of: tab) { activateIfNeeded($0) }
     .onChange(of: callsign) { _ in syncPreferences() }
     .onChange(of: noiseReduction) { _ in syncPreferences() }
+    .onChange(of: decodeDepthRaw) { _ in syncPreferences() }
     .onChange(of: txFreqHz) { reception.setTxFreqHz(freqHz: Int32($0)) }
     .onChange(of: preventSleep) { UIApplication.shared.isIdleTimerDisabled = $0 }
     .onChange(of: state.connection) { connection in
@@ -144,7 +146,7 @@ private struct StationTabs: View {
     reception.updatePreferences(
       ownCallsign: callsign,
       noiseReduction: noiseReduction,
-      decodeDepth: .deep
+      decodeDepth: DecodeMath.shared.parseDecodeDepth(name: decodeDepthRaw)
     )
   }
 

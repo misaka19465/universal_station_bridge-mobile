@@ -32,6 +32,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.bg5geb.usbmobile.shared.OpenSourceLicenses
 import com.bg5geb.usbmobile.shared.SpectrumWidth
+import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
+import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 
 @Composable
 internal fun SettingsScreen(preferences: AppPreferences) {
@@ -65,6 +67,20 @@ internal fun SettingsScreen(preferences: AppPreferences) {
         }
         SpectrumSettings(preferences)
         Section(R.string.digital_modes) {
+            ChoiceRow(
+                label = R.string.decode_depth,
+                current = preferences.decodeDepth,
+                choices = Ft8DecodeDepth.entries,
+                title = { stringResource(it.label()) },
+                note = R.string.decode_depth_note,
+            ) { preferences.decodeDepth = it }
+            ChoiceRow(
+                label = R.string.message_order,
+                current = preferences.decodeSortOrder,
+                choices = DecodeSortOrder.entries,
+                title = { stringResource(it.label()) },
+            ) { preferences.decodeSortOrder = it }
+            SwitchRow(R.string.show_weak_prefix, preferences.showWeakPrefix) { preferences.showWeakPrefix = it }
             SwitchRow(R.string.same_frequency, preferences.sameFrequency) { preferences.sameFrequency = it }
             SwitchRow(R.string.hold_tx, preferences.holdTx) { preferences.holdTx = it }
         }

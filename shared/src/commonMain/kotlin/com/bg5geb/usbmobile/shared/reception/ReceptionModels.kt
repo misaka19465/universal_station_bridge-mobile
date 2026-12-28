@@ -63,8 +63,15 @@ data class SlotSyncState(
     val remainingMillis: Long = 0L,
     val progress: Float = 0f,
     val isEvenSlot: Boolean = true,
+    val explicitPeriodMillis: Long = -1L,
 ) {
-    val periodMillis: Long get() = periodSeconds.coerceAtLeast(1) * 1000L
+    val periodMillis: Long
+        get() = when {
+            explicitPeriodMillis >= 0L -> explicitPeriodMillis
+            periodSeconds > 0 -> periodSeconds * 1000L
+            else -> 0L
+        }
+    val hasFixedPeriod: Boolean get() = periodMillis > 0L
     val formattedUtc: String get() = formatUtcTime(utcMillis)
 }
 
@@ -100,14 +107,25 @@ data class ReceptionModeDescriptor(
     val periodSeconds: Int,
     val resultKind: ModeResultKind,
     val supportsTransmit: Boolean,
-)
+    val periodMillis: Long = periodSeconds.coerceAtLeast(0) * 1000L,
+) {
+    val hasFixedPeriod: Boolean get() = periodMillis > 0L
+    val formattedPeriodSeconds: String get() = DecodeMath.formatPeriodSeconds(periodMillis)
+}
 
 data class TextDecodeItem(
     val slotUtcMillis: Long,
     val text: String,
     val freqHz: Float = 0f,
     val snr: Int = Ft8Constants.SNR_UNKNOWN,
-)
+    val timeSec: Float = Float.NaN,
+    val isCq: Boolean = false,
+    val callsignFrom: String = "",
+    val callsignTo: String = "",
+) {
+    val hasSnr: Boolean get() = snr != Ft8Constants.SNR_UNKNOWN
+    val hasTimeOffset: Boolean get() = timeSec.isFinite()
+}
 
 sealed interface ModeOutput {
     data class Ft8Output(
@@ -127,7 +145,41 @@ sealed interface ModeOutput {
         val totalLines: Int = 0,
         val complete: Boolean = false,
         val revision: Long = 0L,
-    ) : ModeOutput
+        val pixelsArgb: IntArray? = null,
+    ) : ModeOutput {
+        val progress: Float
+            get() = when {
+                totalLines > 0 -> (completedLines.toFloat() / totalLines.toFloat()).coerceIn(0f, 1f)
+                complete -> 1f
+                else -> 0f
+            }
+
+        val hasImage: Boolean
+            get() = width > 0 && height > 0 && (completedLines > 0 || complete)
+
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is ImageOutput) return false
+            return width == other.width &&
+                height == other.height &&
+                completedLines == other.completedLines &&
+                totalLines == other.totalLines &&
+                complete == other.complete &&
+                revision == other.revision &&
+                pixelsArgb.contentEquals(other.pixelsArgb)
+        }
+
+        override fun hashCode(): Int {
+            var result = width
+            result = 31 * result + height
+            result = 31 * result + completedLines
+            result = 31 * result + totalLines
+            result = 31 * result + complete.hashCode()
+            result = 31 * result + revision.hashCode()
+            result = 31 * result + (pixelsArgb?.contentHashCode() ?: 0)
+            return result
+        }
+    }
 }
 
 /** 接收偏好设置；变更时在线生效，不打断当前时隙采集。 */
@@ -203,6 +255,29 @@ data class ReceptionState(
     val totalFt8Messages: Int get() = ft8Slots.sumOf { it.messages.size }
     val activeMode: ReceptionModeDescriptor
         get() = availableModes.firstOrNull { it.id == activeModeId } ?: FT8_MODE_DESCRIPTOR
+    val activeOutput: ModeOutput?
+        get() = modeOutputs[activeModeId] ?: if (activeModeId == ReceptionModeId.FT8) {
+            ModeOutput.Ft8Output(ft8Slots)
+        } else {
+            null
+        }
+    val activeIsFt8: Boolean
+        get() = activeModeId == ReceptionModeId.FT8 || activeOutput is ModeOutput.Ft8Output
+    val activeFt8Slots: List<Ft8SlotRecord>
+        get() = when (val out = activeOutput) {
+            is ModeOutput.Ft8Output -> out.slots
+            else -> if (activeModeId == ReceptionModeId.FT8) ft8Slots else emptyList()
+        }
+    val activeTextItems: List<TextDecodeItem>
+        get() = (activeOutput as? ModeOutput.TextOutput)?.items.orEmpty()
+    val activeImageOutput: ModeOutput.ImageOutput?
+        get() = activeOutput as? ModeOutput.ImageOutput
+    val activeModeHasResults: Boolean
+        get() = when {
+            activeMode.resultKind == ModeResultKind.IMAGE -> activeImageOutput?.hasImage == true
+            activeIsFt8 -> activeFt8Slots.any { it.messages.isNotEmpty() }
+            else -> activeTextItems.isNotEmpty()
+        }
 }
 
 val FT8_MODE_DESCRIPTOR = ReceptionModeDescriptor(
@@ -229,21 +304,38 @@ fun formatUtcTime(utcMillis: Long): String {
 
 private fun twoDigits(value: Int): String = if (value < 10) "0$value" else value.toString()
 
-internal fun computeSlotSync(utcMillis: Long, periodSeconds: Int): SlotSyncState {
-    val periodMs = periodSeconds.coerceAtLeast(1) * 1000L
-    val elapsed = utcMillis.mod(periodMs)
+internal fun computeSlotSync(utcMillis: Long, periodSeconds: Int): SlotSyncState =
+    computeSlotSyncMillis(utcMillis, periodSeconds.coerceAtLeast(0) * 1000L)
+
+internal fun computeSlotSyncMillis(utcMillis: Long, periodMillis: Long): SlotSyncState {
+    if (periodMillis <= 0L) {
+        return SlotSyncState(
+            utcMillis = utcMillis,
+            periodSeconds = 0,
+            aligned = false,
+            currentSlotUtcMillis = null,
+            nextBoundaryUtcMillis = null,
+            elapsedMillis = 0L,
+            remainingMillis = 0L,
+            progress = 0f,
+            isEvenSlot = true,
+            explicitPeriodMillis = 0L,
+        )
+    }
+    val elapsed = utcMillis.mod(periodMillis)
     val slotStart = utcMillis - elapsed
-    val remaining = periodMs - elapsed
-    val isEven = ((slotStart / periodMs) and 1L) == 0L
+    val remaining = periodMillis - elapsed
+    val isEven = ((slotStart / periodMillis) and 1L) == 0L
     return SlotSyncState(
         utcMillis = utcMillis,
-        periodSeconds = periodSeconds,
+        periodSeconds = ((periodMillis + 500L) / 1000L).toInt().coerceAtLeast(1),
         aligned = false,
         currentSlotUtcMillis = slotStart,
-        nextBoundaryUtcMillis = slotStart + periodMs,
+        nextBoundaryUtcMillis = slotStart + periodMillis,
         elapsedMillis = elapsed,
         remainingMillis = remaining,
-        progress = (elapsed.toFloat() / periodMs.toFloat()).coerceIn(0f, 1f),
+        progress = (elapsed.toFloat() / periodMillis.toFloat()).coerceIn(0f, 1f),
         isEvenSlot = isEven,
+        explicitPeriodMillis = periodMillis,
     )
 }

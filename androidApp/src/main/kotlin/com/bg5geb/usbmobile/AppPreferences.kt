@@ -6,7 +6,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import com.bg5geb.usbmobile.shared.SpectrumWidth
+import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.reception.DEFAULT_TX_FREQ_HZ
+import com.bg5geb.usbmobile.shared.reception.DecodeMath
+import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
+import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 import kotlin.reflect.KProperty
 
 internal enum class ThemeChoice(val label: Int) {
@@ -28,6 +32,16 @@ internal class AppPreferences(private val store: SharedPreferences) {
     }
     var noiseReduction by flag("noiseReduction")
     var markMessages by flag("markMessages", true)
+    var decodeDepth by Preference(DecodeMath.parseDecodeDepth(store.getString("decodeDepth", null))) {
+        store.edit { putString("decodeDepth", it.name) }
+    }
+    var decodeFilter by Preference(DecodeMath.parseMessageFilter(store.getString("decodeFilter", null))) {
+        store.edit { putString("decodeFilter", it.name) }
+    }
+    var decodeSortOrder by Preference(DecodeMath.parseSortOrder(store.getString("decodeSortOrder", null))) {
+        store.edit { putString("decodeSortOrder", it.name) }
+    }
+    var showWeakPrefix by flag("showWeakPrefix")
     var sameFrequency by flag("sameFrequency")
     var holdTx by flag("holdTx")
     var txFreqHz by Preference(store.getInt("txFreqHz", DEFAULT_TX_FREQ_HZ)) {

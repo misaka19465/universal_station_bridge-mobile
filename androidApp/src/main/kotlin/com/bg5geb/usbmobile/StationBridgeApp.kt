@@ -85,10 +85,11 @@ internal fun StationBridgeApp(
     LaunchedEffect(tab, reception) {
         if (tab == Tab.SPECTRUM || tab == Tab.DECODE) reception?.activate()
     }
-    LaunchedEffect(preferences.callsign, preferences.noiseReduction, reception) {
+    LaunchedEffect(preferences.callsign, preferences.noiseReduction, preferences.decodeDepth, reception) {
         reception?.updatePreferences(
             ownCallsign = preferences.callsign,
             noiseReduction = preferences.noiseReduction,
+            decodeDepth = preferences.decodeDepth,
         )
     }
     LaunchedEffect(preferences.txFreqHz, reception) {
@@ -137,7 +138,7 @@ internal fun StationBridgeApp(
                         disconnect()
                     }
                     Tab.SPECTRUM -> SpectrumScreen(state, receptionState, preferences, reception, ::openDevice)
-                    Tab.DECODE -> DecodeScreen(state, receptionState, reception, ::openDevice)
+                    Tab.DECODE -> DecodeScreen(state, receptionState, preferences, reception, ::openDevice)
                     Tab.SETTINGS -> SettingsScreen(preferences)
                 }
             }

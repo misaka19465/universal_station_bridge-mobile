@@ -1,6 +1,7 @@
 package com.bg5geb.usbmobile.shared.reception
 
 import com.bg5geb.usbmobile.shared.ft8.Ft8Constants
+import com.bg5geb.usbmobile.shared.ft8.Ft8EchoFilter
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import kotlin.math.abs
 import kotlin.math.log10
@@ -252,13 +253,13 @@ object SpectrumMath {
     fun stepTxFreqHz(currentFreqHz: Int, deltaHz: Int, spectrumWidthHz: Int): Int =
         clampTxFreqHz(currentFreqHz + deltaHz, spectrumWidthHz)
 
-    /** 判定报文在瀑布图上的标注类别（含本台呼号 > CQ > 普通）。 */
+    /** 判定报文在瀑布图上的标注类别（含本台呼号 > CQ > 普通，含 DXpedition 第二接收方呼号）。 */
     fun classifyMessage(message: Ft8Message, ownCallsign: String): WaterfallMessageKind {
-        val my = ownCallsign.trim().uppercase()
-        if (my.isNotEmpty()) {
-            val from = message.plainCallsignFrom.trim().uppercase()
-            val to = message.plainCallsignTo.trim().uppercase()
-            if (from == my || to == my) return WaterfallMessageKind.TO_ME
+        if (Ft8EchoFilter.matchesOwnCallsign(message.plainCallsignFrom, ownCallsign) ||
+            Ft8EchoFilter.matchesOwnCallsign(message.plainCallsignTo, ownCallsign) ||
+            Ft8EchoFilter.matchesOwnCallsign(message.plainDxCallTo2, ownCallsign)
+        ) {
+            return WaterfallMessageKind.TO_ME
         }
         return if (message.isCq) WaterfallMessageKind.CQ else WaterfallMessageKind.NORMAL
     }

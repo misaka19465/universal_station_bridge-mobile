@@ -134,6 +134,9 @@ data class Ft8Message(
             return callsignTo.replace("<", "").replace(">", "")
         }
 
+    val plainDxCallTo2: String
+        get() = dxCallTo2.replace("<", "").replace(">", "")
+
     /** 偶数时隙（00s / 30s）返回 true，奇数时隙（15s / 45s）返回 false。 */
     val isEvenSlot: Boolean
         get() = ((utcMillis / Ft8Constants.SLOT_MILLIS) and 1L) == 0L

@@ -138,11 +138,13 @@ class SpectrumModelsTest {
         val cq = Ft8Message(callsignTo = "CQ", callsignFrom = "K1ABC", extraInfo = "FN42")
         val cqFromMe = Ft8Message(callsignTo = "CQ", callsignFrom = "<BG5GEB>", extraInfo = "OM89")
         val toMe = Ft8Message(callsignTo = "BG5GEB", callsignFrom = "JA1XYZ", extraInfo = "-08")
+        val dxToMe = Ft8Message(i3 = 0, n3 = 1, callsignTo = "K1ABC", dxCallTo2 = "BG5GEB", report = -5)
         val normal = Ft8Message(callsignTo = "K6ABC", callsignFrom = "K7XYZ", extraInfo = "RR73")
 
         assertEquals(WaterfallMessageKind.CQ, SpectrumMath.classifyMessage(cq, "bg5geb"))
         assertEquals(WaterfallMessageKind.TO_ME, SpectrumMath.classifyMessage(cqFromMe, "bg5geb"))
         assertEquals(WaterfallMessageKind.TO_ME, SpectrumMath.classifyMessage(toMe, "BG5GEB"))
+        assertEquals(WaterfallMessageKind.TO_ME, SpectrumMath.classifyMessage(dxToMe, "bg5geb"))
         assertEquals(WaterfallMessageKind.NORMAL, SpectrumMath.classifyMessage(normal, "BG5GEB"))
         assertEquals(WaterfallMessageKind.NORMAL, SpectrumMath.classifyMessage(toMe, ""))
     }

@@ -136,7 +136,9 @@ object Ft8EchoFilter {
                 echoes += msg.copy(isOwnEcho = true)
                 continue
             }
-            if (matchesOwnCallsign(msg.plainCallsignTo, ownCallsign)) {
+            if (matchesOwnCallsign(msg.plainCallsignTo, ownCallsign) ||
+                matchesOwnCallsign(msg.plainDxCallTo2, ownCallsign)
+            ) {
                 replyToMe = true
             }
             kept += msg

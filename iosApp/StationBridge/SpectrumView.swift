@@ -598,20 +598,20 @@ private struct InputLevelMeter: View {
 
   private func levelColor(_ status: AudioLevelStatus) -> Color {
     switch status {
-    case .silent: return palette.textMuted
     case .low: return statusLowColor
     case .good: return statusGoodColor
     case .high: return statusWarnColor
     case .clipping: return statusBadColor
+    default: return palette.textMuted
     }
   }
 
   private func statusText(_ status: AudioLevelStatus) -> LocalizedStringKey {
     switch status {
-    case .silent, .low: return "Low"
     case .good: return "Good"
     case .high: return "High"
     case .clipping: return "Clip"
+    default: return "Low"
     }
   }
 }
@@ -884,7 +884,7 @@ private struct WaterfallCanvasView: View {
                 switch kind {
                 case .toMe: color = msgColorToMe
                 case .cq: color = msgColorCq
-                case .normal: color = msgColorNormal
+                default: color = msgColorNormal
                 }
                 var rotated = layer
                 rotated.translateBy(x: x, y: centerY)

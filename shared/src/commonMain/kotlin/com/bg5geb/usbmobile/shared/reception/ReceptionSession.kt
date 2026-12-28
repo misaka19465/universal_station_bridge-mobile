@@ -204,6 +204,8 @@ class ReceptionSession internal constructor(
 
     fun selectMode(mode: DigitalMode) = selectMode(ReceptionModeId(mode.name))
 
+    fun selectModeById(modeId: String) = selectMode(ReceptionModeId(modeId))
+
     fun selectMode(modeId: ReceptionModeId) {
         if (!closed) events.trySend(Event.ModeSelected(modeId))
     }
@@ -315,7 +317,7 @@ class ReceptionSession internal constructor(
             it.copy(
                 active = true,
                 status = resolveStatus(lastDeviceState, aligned = false),
-                sync = computeSlotSync(clock(), activePeriodSeconds()),
+                sync = computeSlotSyncMillis(clock(), activePeriodMillis()),
             )
         }
     }
@@ -374,7 +376,7 @@ class ReceptionSession internal constructor(
             audioLevelAccumulator.reset()
             mutableState.update {
                 it.copy(
-                    sync = computeSlotSync(now, activePeriodSeconds()),
+                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
                     audioPeakDbfs = null,
                     audioLevel = null,
                 )
@@ -417,7 +419,7 @@ class ReceptionSession internal constructor(
             mutableState.update {
                 it.copy(
                     status = resolveStatus(lastDeviceState, aligned = false),
-                    sync = computeSlotSync(now, activePeriodSeconds()),
+                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
                 )
             }
         }
@@ -452,7 +454,7 @@ class ReceptionSession internal constructor(
             mutableState.update {
                 it.copy(
                     status = resolveStatus(sessionState, aligned = false),
-                    sync = computeSlotSync(now, activePeriodSeconds()),
+                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
                     audioPeakDbfs = null,
                     audioLevel = null,
                     noDecodesAfterCompleteSlot = false,
@@ -472,7 +474,7 @@ class ReceptionSession internal constructor(
             mutableState.update {
                 it.copy(
                     status = ReceptionStatus.TRANSMITTING,
-                    sync = computeSlotSync(now, activePeriodSeconds()),
+                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
                     audioPeakDbfs = null,
                     audioLevel = null,
                 )
@@ -502,7 +504,7 @@ class ReceptionSession internal constructor(
             mutableState.update {
                 it.copy(
                     status = resolveStatus(sessionState, aligned = false),
-                    sync = computeSlotSync(now, activePeriodSeconds()),
+                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
                     audioPeakDbfs = null,
                     audioLevel = null,
                 )
@@ -694,8 +696,8 @@ class ReceptionSession internal constructor(
         for (frame in step.spectrumFrames) {
             publishSpectrumFrame(frame)
         }
-        val periodSec = engine.descriptor.periodSeconds
-        val periodMs = periodSec.coerceAtLeast(1) * 1000L
+        val periodMs = engine.descriptor.periodMillis.coerceAtLeast(0L)
+        val periodSec = if (periodMs > 0L) ((periodMs + 500L) / 1000L).toInt().coerceAtLeast(1) else 0
         val sync = SlotSyncState(
             utcMillis = block.receivedAtMillis,
             periodSeconds = periodSec,
@@ -704,8 +706,13 @@ class ReceptionSession internal constructor(
             nextBoundaryUtcMillis = step.nextBoundaryUtcMillis,
             elapsedMillis = step.elapsedMillis,
             remainingMillis = step.remainingMillis,
-            progress = (step.elapsedMillis.toFloat() / periodMs.toFloat()).coerceIn(0f, 1f),
-            isEvenSlot = step.currentSlotUtcMillis?.let { ((it / periodMs) and 1L) == 0L } ?: true,
+            progress = if (periodMs > 0L) (step.elapsedMillis.toFloat() / periodMs.toFloat()).coerceIn(0f, 1f) else 0f,
+            isEvenSlot = if (periodMs > 0L) {
+                step.currentSlotUtcMillis?.let { ((it / periodMs) and 1L) == 0L } ?: true
+            } else {
+                true
+            },
+            explicitPeriodMillis = periodMs,
         )
         val output = step.output ?: engine.currentOutput()
         mutableState.update {
@@ -755,7 +762,7 @@ class ReceptionSession internal constructor(
             it.copy(
                 activeModeId = target,
                 status = if (activated) resolveStatus(lastDeviceState, aligned = false) else it.status,
-                sync = computeSlotSync(now, activePeriodSeconds()),
+                sync = computeSlotSyncMillis(now, activePeriodMillis()),
                 noDecodesAfterCompleteSlot = false,
                 modeOutputs = if (targetOutput != null) it.modeOutputs + (target to targetOutput) else it.modeOutputs,
             )
@@ -800,20 +807,23 @@ class ReceptionSession internal constructor(
             return
         }
         val now = clock()
-        val periodSec = activePeriodSeconds()
-        val sync = computeSlotSync(now, periodSec)
+        val periodMs = activePeriodMillis()
+        val sync = computeSlotSyncMillis(now, periodMs)
         mutableState.update { current ->
             // 若已有精确样本对齐信息且最近收过包，仅刷新时钟显示而不破坏对齐标记。
             val updatedSync = if (current.sync.aligned && current.status == ReceptionStatus.RECEIVING) {
-                val periodMs = periodSec.coerceAtLeast(1) * 1000L
-                val slotStart = current.sync.currentSlotUtcMillis ?: sync.currentSlotUtcMillis ?: 0L
-                val elapsed = (now - slotStart).coerceIn(0L, periodMs)
-                current.sync.copy(
-                    utcMillis = now,
-                    elapsedMillis = elapsed,
-                    remainingMillis = (periodMs - elapsed).coerceIn(0L, periodMs),
-                    progress = (elapsed.toFloat() / periodMs.toFloat()).coerceIn(0f, 1f),
-                )
+                if (periodMs > 0L) {
+                    val slotStart = current.sync.currentSlotUtcMillis ?: sync.currentSlotUtcMillis ?: 0L
+                    val elapsed = (now - slotStart).coerceIn(0L, periodMs)
+                    current.sync.copy(
+                        utcMillis = now,
+                        elapsedMillis = elapsed,
+                        remainingMillis = (periodMs - elapsed).coerceIn(0L, periodMs),
+                        progress = (elapsed.toFloat() / periodMs.toFloat()).coerceIn(0f, 1f),
+                    )
+                } else {
+                    current.sync.copy(utcMillis = now)
+                }
             } else {
                 sync
             }
@@ -858,7 +868,7 @@ class ReceptionSession internal constructor(
         mutableState.update {
             it.copy(
                 status = ReceptionStatus.CLOCK_JUMPED,
-                sync = computeSlotSync(nowUtc, activePeriodSeconds()),
+                sync = computeSlotSyncMillis(nowUtc, activePeriodMillis()),
                 noDecodesAfterCompleteSlot = false,
             )
         }
@@ -1020,9 +1030,9 @@ class ReceptionSession internal constructor(
         mutableState.update { it.copy(spectrumFrameCount = seq) }
     }
 
-    private fun activePeriodSeconds(): Int =
-        if (activeModeId == ReceptionModeId.FT8) Ft8Constants.SLOT_SECONDS
-        else customEngines[activeModeId]?.descriptor?.periodSeconds ?: Ft8Constants.SLOT_SECONDS
+    private fun activePeriodMillis(): Long =
+        if (activeModeId == ReceptionModeId.FT8) Ft8Constants.SLOT_MILLIS
+        else customEngines[activeModeId]?.descriptor?.periodMillis?.coerceAtLeast(0L) ?: Ft8Constants.SLOT_MILLIS
 
     private fun resolveStatus(
         sessionState: SessionState,

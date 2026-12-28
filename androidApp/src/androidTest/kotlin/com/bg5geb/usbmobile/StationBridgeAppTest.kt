@@ -13,6 +13,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -26,6 +27,20 @@ import com.bg5geb.usbmobile.shared.bridge.RadioModel
 import com.bg5geb.usbmobile.shared.bridge.Rs232
 import com.bg5geb.usbmobile.shared.bridge.SessionState
 import com.bg5geb.usbmobile.shared.bridge.TargetKind
+import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
+import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
+import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
+import com.bg5geb.usbmobile.shared.reception.FT8_MODE_DESCRIPTOR
+import com.bg5geb.usbmobile.shared.reception.Ft8SlotRecord
+import com.bg5geb.usbmobile.shared.reception.ModeOutput
+import com.bg5geb.usbmobile.shared.reception.ModeResultKind
+import com.bg5geb.usbmobile.shared.reception.ReceptionModeDescriptor
+import com.bg5geb.usbmobile.shared.reception.ReceptionModeId
+import com.bg5geb.usbmobile.shared.reception.ReceptionState
+import com.bg5geb.usbmobile.shared.reception.ReceptionStatus
+import com.bg5geb.usbmobile.shared.reception.SlotSyncState
+import com.bg5geb.usbmobile.shared.reception.TextDecodeItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Rule
@@ -248,5 +263,155 @@ class StationBridgeAppTest {
         text(R.string.open_source_components).assertIsDisplayed()
         icon(R.string.settings).performClick()
         text(R.string.about).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun decodeScreenFiltersMessagesAndSupportsExtendedModes() {
+        val ft4Id = ReceptionModeId("FT4")
+        val sstvId = ReceptionModeId("SSTV")
+        val ft4Mode = ReceptionModeDescriptor(
+            id = ft4Id,
+            name = "FT4",
+            periodSeconds = 8,
+            resultKind = ModeResultKind.TEXT_MESSAGES,
+            supportsTransmit = true,
+            periodMillis = 7_500L,
+        )
+        val sstvMode = ReceptionModeDescriptor(
+            id = sstvId,
+            name = "SSTV",
+            periodSeconds = 0,
+            resultKind = ModeResultKind.IMAGE,
+            supportsTransmit = false,
+            periodMillis = 0L,
+        )
+        val ft8Slots = listOf(
+            Ft8SlotRecord(
+                slotUtcMillis = 15_000L,
+                sequenceId = 1L,
+                messages = listOf(
+                    Ft8Message(
+                        utcMillis = 15_000L,
+                        callsignTo = "CQ",
+                        callsignFrom = "JA1ABC",
+                        extraInfo = "PM95",
+                        maidenGrid = "PM95",
+                        snr = -5,
+                        timeSec = 0.2f,
+                        freqHz = 1200f,
+                    ),
+                    Ft8Message(
+                        utcMillis = 15_000L,
+                        callsignTo = "BG5GEB",
+                        callsignFrom = "K1XYZ",
+                        extraInfo = "-10",
+                        snr = -10,
+                        timeSec = -0.1f,
+                        freqHz = 1500f,
+                    ),
+                    Ft8Message(
+                        utcMillis = 15_000L,
+                        i3 = 0,
+                        n3 = 1,
+                        callsignTo = "W1AW",
+                        dxCallTo2 = "BG5GEB",
+                        report = -7,
+                        snr = -8,
+                        timeSec = 0.0f,
+                        freqHz = 780f,
+                    ),
+                ),
+            ),
+        )
+        val receptionState = mutableStateOf(
+            ReceptionState(
+                active = true,
+                status = ReceptionStatus.RECEIVING,
+                activeModeId = ReceptionModeId.FT8,
+                availableModes = listOf(FT8_MODE_DESCRIPTOR, ft4Mode, sstvMode),
+                sync = SlotSyncState(
+                    utcMillis = 15_000L,
+                    periodSeconds = 15,
+                    aligned = true,
+                    isEvenSlot = true,
+                    explicitPeriodMillis = 15_000L,
+                ),
+                ft8Slots = ft8Slots,
+                modeOutputs = mapOf(
+                    ReceptionModeId.FT8 to ModeOutput.Ft8Output(ft8Slots, 1),
+                    ft4Id to ModeOutput.TextOutput(
+                        items = listOf(TextDecodeItem(7_500L, "CQ FT4 VK2ZZZ QF56", freqHz = 1400f, snr = -3)),
+                        completedSlots = 1,
+                    ),
+                    sstvId to ModeOutput.ImageOutput(
+                        width = 320,
+                        height = 256,
+                        completedLines = 128,
+                        totalLines = 256,
+                        complete = false,
+                        revision = 1L,
+                    ),
+                ),
+            ),
+        )
+        compose.activityRule.scenario.onActivity { activity ->
+            val store = activity.getSharedPreferences("decode_test", Context.MODE_PRIVATE)
+            store.edit().clear().commit()
+            val prefs = AppPreferences(store).apply {
+                callsign = "BG5GEB"
+                decodeFilter = DecodeMessageFilter.ALL
+                decodeSortOrder = DecodeSortOrder.NEWEST_FIRST
+                decodeDepth = Ft8DecodeDepth.DEEP
+            }
+            activity.setContent {
+                DecodeScreen(
+                    state = SessionState(connection = Connection.CONNECTED),
+                    receptionState = receptionState.value,
+                    preferences = prefs,
+                    reception = null,
+                    openDevice = {},
+                )
+            }
+        }
+
+        // FT8 all messages visible
+        compose.onNodeWithText("CQ JA1ABC PM95").assertIsDisplayed()
+        compose.onNodeWithText("BG5GEB K1XYZ -10").assertIsDisplayed()
+        compose.onNodeWithText("W1AW RR73; BG5GEB <...> -7").assertIsDisplayed()
+
+        // Filter to CQ only via unique filter chip tag
+        compose.onNodeWithTag("decode_filter_CQ").performClick()
+        compose.onNodeWithText("CQ JA1ABC PM95").assertIsDisplayed()
+        compose.onNodeWithText("BG5GEB K1XYZ -10").assertDoesNotExist()
+        compose.onNodeWithText("W1AW RR73; BG5GEB <...> -7").assertDoesNotExist()
+
+        // Filter to Mine (includes DXpedition second recipient)
+        compose.onNodeWithTag("decode_filter_TO_ME").performClick()
+        compose.onNodeWithText("BG5GEB K1XYZ -10").assertIsDisplayed()
+        compose.onNodeWithText("W1AW RR73; BG5GEB <...> -7").assertIsDisplayed()
+        compose.onNodeWithText("CQ JA1ABC PM95").assertDoesNotExist()
+
+        // Reset to All and switch state to FT4 text mode; verify separate result & generic even/odd badge
+        compose.onNodeWithTag("decode_filter_ALL").performClick()
+        compose.runOnIdle {
+            receptionState.value = receptionState.value.copy(
+                activeModeId = ft4Id,
+                sync = SlotSyncState(
+                    utcMillis = 7_500L,
+                    periodSeconds = 8,
+                    aligned = true,
+                    isEvenSlot = true,
+                    explicitPeriodMillis = 7_500L,
+                ),
+            )
+        }
+        compose.onNodeWithText("CQ FT4 VK2ZZZ QF56").assertIsDisplayed()
+        text(R.string.slot_even_generic).assertIsDisplayed()
+
+        // Switch state to SSTV image mode and verify image progress without FT8 filters
+        compose.runOnIdle {
+            receptionState.value = receptionState.value.copy(activeModeId = sstvId)
+        }
+        compose.onNodeWithText("320 × 256").assertIsDisplayed()
     }
 }

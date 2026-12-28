@@ -18,6 +18,9 @@ struct SettingsView: View {
   @Binding var keepAwake: Bool
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("grid") private var grid = ""
+  @AppStorage("decodeDepth") private var decodeDepthRaw = "DEEP"
+  @AppStorage("decodeSortOrder") private var decodeSortOrderRaw = "NEWEST_FIRST"
+  @AppStorage("showWeakPrefix") private var showWeakPrefix = false
   @AppStorage("sameFrequency") private var sameFrequency = false
   @AppStorage("holdTx") private var holdTx = false
 
@@ -41,9 +44,25 @@ struct SettingsView: View {
         Toggle("Keep screen on while receiving", isOn: $keepAwake)
       }
       SpectrumSettings()
-      Section("Digital modes") {
+      Section {
+        Picker("Decode depth", selection: $decodeDepthRaw) {
+          Text("Fast").tag("FAST")
+          Text("Balanced").tag("BALANCED")
+          Text("Deep").tag("DEEP")
+        }
+        .pickerStyle(.navigationLink)
+        Picker("Message order", selection: $decodeSortOrderRaw) {
+          Text("Newest first").tag("NEWEST_FIRST")
+          Text("Oldest first").tag("OLDEST_FIRST")
+        }
+        .pickerStyle(.navigationLink)
+        Toggle("Mark weak signals (*)", isOn: $showWeakPrefix)
         Toggle("Reply on the same frequency", isOn: $sameFrequency)
         Toggle("Hold TX frequency", isOn: $holdTx)
+      } header: {
+        Text("Digital modes")
+      } footer: {
+        Text("Deep runs multi-pass subtraction for weak signals and uses more CPU.")
       }
       Section("About and help") {
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
