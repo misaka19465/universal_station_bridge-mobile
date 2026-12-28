@@ -91,6 +91,9 @@ internal fun StationBridgeApp(
             noiseReduction = preferences.noiseReduction,
         )
     }
+    LaunchedEffect(preferences.txFreqHz, reception) {
+        reception?.setTxFreqHz(preferences.txFreqHz)
+    }
 
     // NOTE: 只有从接收页主动前往连接时才返回。手动选栏或取消连接即撤销此次跳转。
     LaunchedEffect(state.connection, source) {
@@ -133,7 +136,7 @@ internal fun StationBridgeApp(
                         source = null
                         disconnect()
                     }
-                    Tab.SPECTRUM -> SpectrumScreen(state, receptionState, ::openDevice)
+                    Tab.SPECTRUM -> SpectrumScreen(state, receptionState, preferences, reception, ::openDevice)
                     Tab.DECODE -> DecodeScreen(state, receptionState, reception, ::openDevice)
                     Tab.SETTINGS -> SettingsScreen(preferences)
                 }

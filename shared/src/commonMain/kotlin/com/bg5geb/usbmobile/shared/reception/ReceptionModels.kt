@@ -186,7 +186,9 @@ data class ReceptionState(
     val isDecoding: Boolean = false,
     val decodingSlotUtcMillis: Long? = null,
     val audioPeakDbfs: Float? = null,
+    val audioLevel: AudioInputLevel? = null,
     val totalPackets: Long = 0L,
+    val spectrumFrameCount: Long = 0L,
     val droppedDecodeJobs: Long = 0L,
     val txFreqHz: Int = DEFAULT_TX_FREQ_HZ,
     val ft8Slots: List<Ft8SlotRecord> = emptyList(),
@@ -214,7 +216,7 @@ val FT8_MODE_DESCRIPTOR = ReceptionModeDescriptor(
 const val DEFAULT_TX_FREQ_HZ = 1500
 internal const val MAX_FT8_SLOT_HISTORY = 60
 internal const val MAX_INTERRUPTION_HISTORY = 30
-internal const val MAX_SPECTRUM_HISTORY = 120
+internal const val MAX_SPECTRUM_HISTORY = 240
 
 /** 将 UTC 毫秒格式化为 HH:mm:ss，供两端展示时隙与当前 UTC。 */
 fun formatUtcTime(utcMillis: Long): String {

@@ -50,6 +50,7 @@ private struct StationTabs: View {
   @AppStorage("keepAwake") private var keepAwake = false
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("noiseReduction") private var noiseReduction = false
+  @AppStorage("txFreqHz") private var txFreqHz = 1500
   @State private var localNotice: LocalNotice?
   @Environment(\.scenePhase) private var scenePhase
 
@@ -75,7 +76,12 @@ private struct StationTabs: View {
       .tag(StationTab.device)
 
       NavigationStack {
-        SpectrumView(state: state, receptionState: receptionState, openDevice: openDevice)
+        SpectrumView(
+          state: state,
+          receptionState: receptionState,
+          reception: reception,
+          openDevice: openDevice
+        )
       }
       .tabItem { Label("Spectrum", systemImage: "waveform") }
       .tag(StationTab.spectrum)
@@ -105,12 +111,14 @@ private struct StationTabs: View {
       observation = session.observe { state = $0 }
       receptionObservation = reception.observe { receptionState = $0 }
       syncPreferences()
+      reception.setTxFreqHz(freqHz: Int32(txFreqHz))
       activateIfNeeded(tab)
       UIApplication.shared.isIdleTimerDisabled = preventSleep
     }
     .onChange(of: tab) { activateIfNeeded($0) }
     .onChange(of: callsign) { _ in syncPreferences() }
     .onChange(of: noiseReduction) { _ in syncPreferences() }
+    .onChange(of: txFreqHz) { reception.setTxFreqHz(freqHz: Int32($0)) }
     .onChange(of: preventSleep) { UIApplication.shared.isIdleTimerDisabled = $0 }
     .onChange(of: state.connection) { connection in
       if connection == .connected, let source {

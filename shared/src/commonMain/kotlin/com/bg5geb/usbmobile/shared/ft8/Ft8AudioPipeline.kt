@@ -126,7 +126,13 @@ class Ft8AudioPipeline(
             fftFill += take
             offset += take
             if (fftFill == fftBuf.size) {
-                val bins = spectrum.computeFloat(fftBuf, fftBuf.size, denoise)
+                val bins = if (isDigitalSilence(fftBuf)) {
+                    // NOTE: 全零静音直接输出全 0，忠实显示纯黑频谱与瀑布图，避免无噪降噪底抬升为蓝色。
+                    spectrum.reset()
+                    IntArray(fftBuf.size / 2)
+                } else {
+                    spectrum.computeFloat(fftBuf, fftBuf.size, denoise)
+                }
                 frames += Ft8SpectrumFrame(
                     timestampMillis = receivedAtMillis,
                     sampleRateHz = Ft8Constants.SAMPLE_RATE,
@@ -151,6 +157,13 @@ class Ft8AudioPipeline(
         )
     }
 
+    private fun isDigitalSilence(samples: FloatArray): Boolean {
+        for (s in samples) {
+            if (abs(s) >= SILENCE_SAMPLE_THRESHOLD) return false
+        }
+        return true
+    }
+
     private fun computePeakDbfs(samples: ShortArray): Float {
         var peak = 0
         for (s in samples) {
@@ -159,6 +172,10 @@ class Ft8AudioPipeline(
         }
         if (peak == 0) return -120f
         return (20.0 * log10(peak / 32768.0)).toFloat().coerceIn(-120f, 0f)
+    }
+
+    companion object {
+        private const val SILENCE_SAMPLE_THRESHOLD = 1e-6f
     }
 
     private fun captureSlots(utcMillis: Long, samples: FloatArray, slots: MutableList<Ft8CapturedSlot>) {

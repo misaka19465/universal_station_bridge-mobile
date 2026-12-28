@@ -84,6 +84,8 @@ class ReceptionSession internal constructor(
     )
     private val mutableLatestSpectrum = MutableStateFlow<Ft8SpectrumFrame?>(null)
     private val spectrumRing = ArrayDeque<Ft8SpectrumFrame>(MAX_SPECTRUM_HISTORY)
+    private val audioLevelAccumulator = AudioLevelWindowAccumulator()
+    private var nextSpectrumSequence: Long = 1L
 
     @Volatile
     private var spectrumSnapshot: List<Ft8SpectrumFrame> = emptyList()
@@ -369,10 +371,12 @@ class ReceptionSession internal constructor(
             suspendedMark = timeSource.markNow()
             suspendedAbandonedSlot = abandoned
             wasReceivingAudio = false
+            audioLevelAccumulator.reset()
             mutableState.update {
                 it.copy(
                     sync = computeSlotSync(now, activePeriodSeconds()),
                     audioPeakDbfs = null,
+                    audioLevel = null,
                 )
             }
         } else {
@@ -444,11 +448,13 @@ class ReceptionSession internal constructor(
             }
             modelSwitchRecorded = modelSwitching
             wasReceivingAudio = false
+            audioLevelAccumulator.reset()
             mutableState.update {
                 it.copy(
                     status = resolveStatus(sessionState, aligned = false),
                     sync = computeSlotSync(now, activePeriodSeconds()),
                     audioPeakDbfs = null,
+                    audioLevel = null,
                     noDecodesAfterCompleteSlot = false,
                 )
             }
@@ -462,11 +468,13 @@ class ReceptionSession internal constructor(
                 resetActiveCapture(InterruptionReason.TRANSMITTED, clearCrossSlot = false)
                 wasReceivingAudio = false
             }
+            audioLevelAccumulator.reset()
             mutableState.update {
                 it.copy(
                     status = ReceptionStatus.TRANSMITTING,
                     sync = computeSlotSync(now, activePeriodSeconds()),
                     audioPeakDbfs = null,
+                    audioLevel = null,
                 )
             }
             return
@@ -490,11 +498,13 @@ class ReceptionSession internal constructor(
                 }
                 wasReceivingAudio = false
             }
+            audioLevelAccumulator.reset()
             mutableState.update {
                 it.copy(
                     status = resolveStatus(sessionState, aligned = false),
                     sync = computeSlotSync(now, activePeriodSeconds()),
                     audioPeakDbfs = null,
+                    audioLevel = null,
                 )
             }
             return
@@ -549,6 +559,10 @@ class ReceptionSession internal constructor(
         }
 
         val hasNonZero = block.samples.any { it != 0.toShort() }
+        val nextAudioLevel = audioLevelAccumulator.pushPcm16(block.samples)
+        if (nextAudioLevel != null) {
+            mutableState.update { it.copy(audioLevel = nextAudioLevel) }
+        }
         wasReceivingAudio = true
 
         if (activeModeId == ReceptionModeId.FT8) {
@@ -990,11 +1004,20 @@ class ReceptionSession internal constructor(
     }
 
     private fun publishSpectrumFrame(frame: Ft8SpectrumFrame) {
+        val seq = nextSpectrumSequence++
+        val sequenced = Ft8SpectrumFrame(
+            timestampMillis = frame.timestampMillis,
+            sampleRateHz = frame.sampleRateHz,
+            fftSize = frame.fftSize,
+            bins = frame.bins,
+            sequence = seq,
+        )
         if (spectrumRing.size >= MAX_SPECTRUM_HISTORY) spectrumRing.removeFirst()
-        spectrumRing.addLast(frame)
+        spectrumRing.addLast(sequenced)
         spectrumSnapshot = spectrumRing.toList()
-        mutableLatestSpectrum.value = frame
-        mutableSpectrum.tryEmit(frame)
+        mutableLatestSpectrum.value = sequenced
+        mutableSpectrum.tryEmit(sequenced)
+        mutableState.update { it.copy(spectrumFrameCount = seq) }
     }
 
     private fun activePeriodSeconds(): Int =

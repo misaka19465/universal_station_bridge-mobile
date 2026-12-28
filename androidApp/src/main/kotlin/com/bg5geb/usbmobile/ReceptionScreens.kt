@@ -42,27 +42,6 @@ import com.bg5geb.usbmobile.shared.reception.formatUtcTime
 import kotlin.math.roundToInt
 
 @Composable
-internal fun SpectrumScreen(
-    state: SessionState,
-    receptionState: ReceptionState,
-    openDevice: () -> Unit,
-) {
-    Page(R.string.spectrum) {
-        ReceptionPanel(
-            state = state,
-            receptionState = receptionState,
-            icon = R.drawable.ic_spectrum,
-            defaultDetail = R.string.spectrum_status,
-            openDevice = openDevice,
-        )
-        if (receptionState.active && state.connection == Connection.CONNECTED) {
-            SlotSyncSection(state, receptionState)
-        }
-        receptionState.lastInterruption?.let { InterruptionBanner(it) }
-    }
-}
-
-@Composable
 internal fun DecodeScreen(
     state: SessionState,
     receptionState: ReceptionState,
@@ -76,7 +55,7 @@ internal fun DecodeScreen(
                 R.string.mode,
                 mode,
                 DigitalMode.entries,
-                { stringResource(R.string.mode_period, it.name, it.periodSeconds) },
+                { it.name },
             ) {
                 mode = it
                 reception?.selectMode(it)

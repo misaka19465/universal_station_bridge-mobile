@@ -1,31 +1,6 @@
 import Shared
 import SwiftUI
 
-struct SpectrumView: View {
-  let state: SessionState
-  let receptionState: ReceptionState
-  let openDevice: () -> Void
-
-  var body: some View {
-    List {
-      ReceptionPanel(
-        state: state,
-        receptionState: receptionState,
-        icon: "waveform",
-        detail: "Receiving audio from USB and updating spectrum frames.",
-        openDevice: openDevice
-      )
-      if receptionState.active && state.connection == .connected {
-        SlotSyncSection(state: state, receptionState: receptionState)
-      }
-      if let interruption = receptionState.lastInterruption, interruption.reason != .transmitted {
-        InterruptionSection(interruption: interruption)
-      }
-    }
-    .navigationTitle("Spectrum")
-  }
-}
-
 struct DecodeView: View {
   let state: SessionState
   let receptionState: ReceptionState
@@ -37,7 +12,7 @@ struct DecodeView: View {
     List {
       Picker("Mode", selection: $mode) {
         let ft8 = DigitalMode.ft8
-        Text("\(ft8.name) · \(Int(ft8.periodSeconds)) s").tag(ft8)
+        Text(ft8.name).tag(ft8)
       }
       .pickerStyle(.navigationLink)
       .onChange(of: mode) { reception.selectMode(mode: $0) }

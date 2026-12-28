@@ -270,6 +270,7 @@ class Ft8SpectrumFrame(
     val sampleRateHz: Int,
     val fftSize: Int,
     val bins: IntArray,
+    val sequence: Long = 0L,
 )
 
 /** 从 48 kHz 音频流中切出的完整 12 kHz FT8 时隙缓冲。 */

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import com.bg5geb.usbmobile.shared.SpectrumWidth
+import com.bg5geb.usbmobile.shared.reception.DEFAULT_TX_FREQ_HZ
 import kotlin.reflect.KProperty
 
 internal enum class ThemeChoice(val label: Int) {
@@ -29,6 +30,9 @@ internal class AppPreferences(private val store: SharedPreferences) {
     var markMessages by flag("markMessages", true)
     var sameFrequency by flag("sameFrequency")
     var holdTx by flag("holdTx")
+    var txFreqHz by Preference(store.getInt("txFreqHz", DEFAULT_TX_FREQ_HZ)) {
+        store.edit { putInt("txFreqHz", it) }
+    }
 
     private fun text(key: String) = Preference(store.getString(key, null).orEmpty()) {
         store.edit { putString(key, it) }
