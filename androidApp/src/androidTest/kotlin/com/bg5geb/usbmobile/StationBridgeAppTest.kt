@@ -66,9 +66,9 @@ class StationBridgeAppTest {
         text(R.string.waterfall_status_off).performClick()
         tab(R.string.device).assertIsSelected()
         tab(R.string.decode).performClick()
-        text(R.string.mode).performClick()
+        compose.onNodeWithTag("decode_mode_selector").performClick()
         compose.onNode(hasText("FT8") and isSelectable()).assertIsSelected().performClick()
-        text(R.string.go_device).performScrollTo().performClick()
+        text(R.string.go_device).performClick()
         tab(R.string.device).assertIsSelected()
         compose.activityRule.scenario.recreate()
         tab(R.string.device).assertIsSelected()
@@ -93,7 +93,7 @@ class StationBridgeAppTest {
             }
         }
         tab(R.string.decode).performClick()
-        text(R.string.go_device).performScrollTo().performClick()
+        text(R.string.go_device).performClick()
         icon(R.string.connect).performScrollTo().performClick()
         tab(R.string.decode).assertIsSelected()
         tab(R.string.device).performClick()
@@ -374,10 +374,11 @@ class StationBridgeAppTest {
             }
         }
 
-        // FT8 all messages visible
+        // FT8 all messages visible, 00/30 parity shown, and no CQ / weak / clock-offset badges
         compose.onNodeWithText("CQ JA1ABC PM95").assertIsDisplayed()
         compose.onNodeWithText("BG5GEB K1XYZ -10").assertIsDisplayed()
         compose.onNodeWithText("W1AW RR73; BG5GEB <...> -7").assertIsDisplayed()
+        text(R.string.cycle_even).assertIsDisplayed()
 
         // Filter to CQ only via unique filter chip tag
         compose.onNodeWithTag("decode_filter_CQ").performClick()
@@ -391,7 +392,7 @@ class StationBridgeAppTest {
         compose.onNodeWithText("W1AW RR73; BG5GEB <...> -7").assertIsDisplayed()
         compose.onNodeWithText("CQ JA1ABC PM95").assertDoesNotExist()
 
-        // Reset to All and switch state to FT4 text mode; verify separate result & generic even/odd badge
+        // Reset to All and switch state to FT4 text mode; verify separate result & generic parity badge
         compose.onNodeWithTag("decode_filter_ALL").performClick()
         compose.runOnIdle {
             receptionState.value = receptionState.value.copy(
@@ -406,7 +407,7 @@ class StationBridgeAppTest {
             )
         }
         compose.onNodeWithText("CQ FT4 VK2ZZZ QF56").assertIsDisplayed()
-        text(R.string.slot_even_generic).assertIsDisplayed()
+        text(R.string.cycle_even_generic).assertIsDisplayed()
 
         // Switch state to SSTV image mode and verify image progress without FT8 filters
         compose.runOnIdle {

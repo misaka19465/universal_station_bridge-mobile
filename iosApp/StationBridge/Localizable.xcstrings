@@ -460,40 +460,6 @@
         }
       }
     },
-    "Aligned to UTC slots and listening for FT8 signals.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aligned to UTC slots and listening for FT8 signals."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已按 UTC 时隙对齐，正在监听 FT8 信号。"
-          }
-        }
-      }
-    },
-    "Reception": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reception"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "接收会话"
-          }
-        }
-      }
-    },
     "USB in use": {
       "extractionState": "manual",
       "localizations": {
@@ -528,23 +494,6 @@
         }
       }
     },
-    "Waiting for full slot": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for full slot"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等待完整时隙"
-          }
-        }
-      }
-    },
     "Decoder unavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -558,57 +507,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "解码器不可用"
-          }
-        }
-      }
-    },
-    "Waiting for the next UTC boundary so a complete slot can be decoded.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for the next UTC boundary so a complete slot can be decoded."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在等待下一条 UTC 时隙边界，以采集完整时隙进行解码。"
-          }
-        }
-      }
-    },
-    "UTC clock jumped. Incomplete slot discarded; re-aligning to the next boundary.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "UTC clock jumped. Incomplete slot discarded; re-aligning to the next boundary."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检测到 UTC 时钟跳变，已放弃不完整时隙并重新对齐边界。"
-          }
-        }
-      }
-    },
-    "Audio stream interrupted. Reconnecting and waiting for a fresh slot.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio stream interrupted. Reconnecting and waiting for a fresh slot."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音频流已中断，正在重连并等待新的完整时隙。"
           }
         }
       }
@@ -630,57 +528,6 @@
         }
       }
     },
-    "Audio is receiving normally, but no valid FT8 messages were decoded.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio is receiving normally, but no valid FT8 messages were decoded."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音频接收正常，但最近完整时隙未解出有效 FT8 报文。"
-          }
-        }
-      }
-    },
-    "UTC %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "UTC %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "UTC %@"
-          }
-        }
-      }
-    },
-    "Decoding slot…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Decoding slot…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在解码时隙…"
-          }
-        }
-      }
-    },
     "%lld / %lld s": {
       "extractionState": "manual",
       "localizations": {
@@ -698,108 +545,6 @@
         }
       }
     },
-    "Next slot in %lld s": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Next slot in %lld s"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 秒后进入下一时隙"
-          }
-        }
-      }
-    },
-    "Audio disconnected. Incomplete slot discarded; earlier results kept.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio disconnected. Incomplete slot discarded; earlier results kept."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音频连接中断，已放弃不完整时隙并保留既有结果。"
-          }
-        }
-      }
-    },
-    "Audio stream gap detected. Incomplete slot discarded.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio stream gap detected. Incomplete slot discarded."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音频流出现断流，已放弃当前不完整时隙。"
-          }
-        }
-      }
-    },
-    "UTC clock jump detected. Re-aligning slot timing.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "UTC clock jump detected. Re-aligning slot timing."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检测到 UTC 时钟跳变，已按新时间重新对齐。"
-          }
-        }
-      }
-    },
-    "Radio preset changed. Separated old and new audio samples.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Radio preset changed. Separated old and new audio samples."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已切换电台机型，已隔开新旧音频样本。"
-          }
-        }
-      }
-    },
-    "Reception paused while in background. Earlier results kept.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reception paused while in background. Earlier results kept."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "应用曾进入后台或锁屏，已标示中断区间并保留既有结果。"
-          }
-        }
-      }
-    },
     "RX audio is muted on USB.": {
       "extractionState": "manual",
       "localizations": {
@@ -813,23 +558,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "USB 已开启接收静音。"
-          }
-        }
-      }
-    },
-    "RX peak %.1f dBFS": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RX peak %.1f dBFS"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "接收峰值 %.1f dBFS"
           }
         }
       }
@@ -1306,23 +1034,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "开源组件"
-          }
-        }
-      }
-    },
-    "RX peak unavailable": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RX peak unavailable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无接收峰值"
           }
         }
       }
@@ -3809,57 +3520,6 @@
         }
       }
     },
-    "%@ s cycle": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ s cycle"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 秒周期"
-          }
-        }
-      }
-    },
-    "Image mode": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Image mode"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "图像模式"
-          }
-        }
-      }
-    },
-    "Receive only": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Receive only"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅接收"
-          }
-        }
-      }
-    },
     "Filter": {
       "extractionState": "manual",
       "localizations": {
@@ -4047,125 +3707,6 @@
         }
       }
     },
-    "%lld msg": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld msg"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 条"
-          }
-        }
-      }
-    },
-    "Avg DT %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avg DT %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "均值 %@"
-          }
-        }
-      }
-    },
-    "00/30s": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "00/30s"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "偶时隙"
-          }
-        }
-      }
-    },
-    "15/45s": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "15/45s"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "奇时隙"
-          }
-        }
-      }
-    },
-    "%@ / %@ s": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ / %@ s"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ / %@ 秒"
-          }
-        }
-      }
-    },
-    "Weak": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weak"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "弱信号"
-          }
-        }
-      }
-    },
-    "Clock offset": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clock offset"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "时钟偏差"
-          }
-        }
-      }
-    },
     "Copy message": {
       "extractionState": "manual",
       "localizations": {
@@ -4213,23 +3754,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "报文详情"
-          }
-        }
-      }
-    },
-    "Slot UTC": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slot UTC"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "时隙 UTC"
           }
         }
       }
@@ -4557,40 +4081,6 @@
         }
       }
     },
-    "Listening for %@ signals.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listening for %@ signals."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在监听 %@ 信号。"
-          }
-        }
-      }
-    },
-    "Audio is receiving normally, but no valid %@ messages were decoded.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio is receiving normally, but no valid %@ messages were decoded."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "音频接收正常，但最近完整时隙未解出有效 %@ 报文。"
-          }
-        }
-      }
-    },
     "Even": {
       "extractionState": "manual",
       "localizations": {
@@ -4603,7 +4093,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "偶时隙"
+            "value": "偶"
           }
         }
       }
@@ -4620,7 +4110,160 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "奇时隙"
+            "value": "奇"
+          }
+        }
+      }
+    },
+    "00/30": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "00/30"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "00/30"
+          }
+        }
+      }
+    },
+    "15/45": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15/45"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15/45"
+          }
+        }
+      }
+    },
+    "UTC": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UTC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UTC"
+          }
+        }
+      }
+    },
+    "%@ UTC": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ UTC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ UTC"
+          }
+        }
+      }
+    },
+    "Listening for FT8": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening for FT8"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在监听 FT8"
+          }
+        }
+      }
+    },
+    "Listening for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening for %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在监听 %@"
+          }
+        }
+      }
+    },
+    "Search messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search messages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索报文"
+          }
+        }
+      }
+    },
+    "Compact view": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact view"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紧凑视图"
+          }
+        }
+      }
+    },
+    "Expanded view": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded view"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "详细视图"
           }
         }
       }

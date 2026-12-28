@@ -13,8 +13,7 @@ extension ReceptionStatus {
     case .silent: return "Receiving · Silent"
     case .modelSwitching: return "Applying preset…"
     case .clockJumped: return "Clock changed"
-    case .waitingSlot: return "Waiting for full slot"
-    case .receiving: return "Receiving"
+    case .waitingSlot, .receiving: return "Receiving"
     case .dspUnavailable: return "Decoder unavailable"
     default: return "Not connected"
     }

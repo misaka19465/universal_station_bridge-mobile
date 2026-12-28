@@ -7,6 +7,7 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -62,6 +63,14 @@ data class AudioInputLevel(
                 rmsDbfs = rmsDb,
                 status = classify(p, peakDb, rmsDb),
             )
+        }
+
+        /** 由单一 dBFS 峰值构造电平快照（用于仅拿到设备 ADC 峰值时的电平表回退）。 */
+        fun fromPeakDbfs(peakDbfs: Float): AudioInputLevel {
+            if (!peakDbfs.isFinite() || peakDbfs <= MIN_DBFS) return SILENCE
+            val clamped = peakDbfs.coerceIn(MIN_DBFS, 0f)
+            val linear = 10.0.pow(clamped / 20.0).toFloat().coerceIn(0f, 1f)
+            return fromPeakRms(peak = linear, rms = linear * 0.707f)
         }
 
         fun computePcm16(samples: ShortArray): AudioInputLevel {
@@ -152,6 +161,8 @@ object SpectrumMath {
     const val touchLineTimeoutFrames = 60
     const val txStepHz = 50
     val silentLevel: AudioInputLevel = AudioInputLevel.SILENCE
+
+    fun levelFromPeakDbfs(peakDbfs: Float): AudioInputLevel = AudioInputLevel.fromPeakDbfs(peakDbfs)
 
     /**
      * FT8AF 同频应答与「保持发射频率」优先关系：

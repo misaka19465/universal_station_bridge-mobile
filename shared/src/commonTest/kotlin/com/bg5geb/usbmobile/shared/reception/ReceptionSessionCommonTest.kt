@@ -403,11 +403,11 @@ class ReceptionSessionCommonTest {
     }
 
     @Test
-    fun lateStartWaitsForCompleteUtcBoundaryBeforeDecoding() = runTest {
+    fun lateStartZeroPadsAndDecodesCurrentCycle() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(3_000L) { testScheduler.currentTime }
         val transport = FakeTransport()
-        val dsp = FakeFt8Dsp { utc, _, _ -> listOf(rawDecode(1, "K1JT")) }
+        val dsp = FakeFt8Dsp { utc, _, _ -> listOf(rawDecode((utc / 15_000L + 1).toByte(), "K1JT")) }
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
         val reception = ReceptionSession(
             deviceSession = device,
@@ -426,24 +426,18 @@ class ReceptionSessionCommonTest {
             runCurrent()
             val audioWire = transport.sockets.getValue(Endpoint.AUDIO)
 
-            // 处于 0..15s 中段，须等待下一完整边界。
+            // 处于 0..15s 中段（第 3 秒接入），立即开始采集，不等待下一边界。
             streamBlocks(audioWire, 100)
-            assertEquals(ReceptionStatus.WAITING_SLOT, reception.currentState.status)
-            assertFalse(reception.currentState.sync.aligned)
-
-            // 到达 15_000 ms 边界之前不得触发残缺时隙解码。
-            streamBlocks(audioWire, 1099)
-            assertTrue(dsp.decodeCalls.isEmpty())
-
-            // 越过 15_000 ms 进入完整时隙。
-            streamBlocks(audioWire, 20)
             assertEquals(ReceptionStatus.RECEIVING, reception.currentState.status)
             assertTrue(reception.currentState.sync.aligned)
 
-            // 完整走完 15_000..30_000 ms 时隙后才解码。
+            // 走完至 15_000 ms 边界后，前 3 秒补零并仍尝试解码 0..15s 周期。
+            streamBlocks(audioWire, 1110)
+            assertEquals(listOf(0L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
+
+            // 完整走完 15_000..30_000 ms 周期后继续正常解码。
             streamBlocks(audioWire, 1500)
-            assertTrue(dsp.decodeCalls.isNotEmpty())
-            assertEquals(15_000L, reception.currentState.ft8Slots.single().slotUtcMillis)
+            assertEquals(listOf(15_000L, 0L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
         } finally {
             reception.close()
             device.close()
@@ -557,28 +551,26 @@ class ReceptionSessionCommonTest {
             streamBlocks(firstAudio, 1500)
             assertEquals(listOf(0L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
 
-            // 时隙 1 (15..30s) 采集到一半 (5s) 时音频端点断开并重连
+            // 周期 1 (15..30s) 采集到一半 (5s) 时音频端点断开并重连
             streamBlocks(firstAudio, 500)
             firstAudio.close()
             device.state.first { it.audio.connection == Connection.RETRYING }
             runCurrent()
             assertEquals(ReceptionStatus.RECONNECTING, reception.currentState.status)
-            assertEquals(InterruptionReason.DISCONNECTED, reception.currentState.lastInterruption?.reason)
-            assertEquals(15_000L, reception.currentState.lastInterruption?.affectedSlotUtcMillis)
             // 既有结果保留
             assertEquals(listOf(0L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
 
-            // 等待音频重连并送完 15..30s 剩余时间：残缺时隙 1 绝不被拼接解码
+            // 音频重连并送完 15..30s 剩余时间：缺失区间补零后仍尝试解码周期 1
             device.state.first { it.connection == Connection.CONNECTED }
             runCurrent()
             val secondAudio = transport.sockets.getValue(Endpoint.AUDIO)
-            val remainingTo30s = ((30_000L - clock.now()) / 10L).toInt().coerceAtLeast(1)
+            val remainingTo30s = ((30_000L - clock.now()) / 10L).toInt().coerceAtLeast(1) + 5
             streamBlocks(secondAudio, remainingTo30s)
-            assertEquals(listOf(0L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
+            assertEquals(listOf(15_000L, 0L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
 
-            // 下一个完整时隙 2 (30..45s) 正常解码
+            // 下一个完整周期 2 (30..45s) 继续正常解码
             streamBlocks(secondAudio, 1505)
-            assertEquals(listOf(30_000L, 0L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
+            assertEquals(listOf(30_000L, 15_000L, 0L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
         } finally {
             reception.close()
             device.close()
@@ -617,23 +609,18 @@ class ReceptionSessionCommonTest {
             streamBlocks(audioWire, 600)
             assertEquals(ReceptionStatus.RECEIVING, reception.currentState.status)
 
-            // UTC 时钟向前跳变 +4000 ms（处于新时间 10_000 ms，距下一边界 15_000 ms 还有 5 秒）
+            // UTC 时钟向前跳变 +4000 ms（处于新时间 10_000 ms）
             clock.jumpBy(4_000L)
             streamBlocks(audioWire, 10)
             assertEquals(1, txCancelled)
-            assertEquals(ReceptionStatus.CLOCK_JUMPED, reception.currentState.status)
             assertEquals(InterruptionReason.CLOCK_JUMP, reception.currentState.lastInterruption?.reason)
             assertEquals(0L, reception.currentState.lastInterruption?.affectedSlotUtcMillis)
             assertTrue(dsp.clearXslotCalls >= 1)
 
-            // 走完至 15_000 ms：被跳变打断的时隙 0 绝不输出解码
-            streamBlocks(audioWire, 490)
-            assertTrue(reception.currentState.ft8Slots.isEmpty())
-
-            // 越过新边界 15_000 ms 后重新对齐并完整解出时隙 15_000..30_000 ms
-            streamBlocks(audioWire, 1510)
+            // 走完至 15_000 ms 后再进入 15_000..30_000 ms，均按新 UTC 正常接收与解码
+            streamBlocks(audioWire, 2000)
             assertEquals(ReceptionStatus.RECEIVING, reception.currentState.status)
-            assertEquals(listOf(15_000L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
+            assertTrue(15_000L in reception.currentState.ft8Slots.map { it.slotUtcMillis })
         } finally {
             reception.close()
             device.close()
@@ -676,13 +663,9 @@ class ReceptionSessionCommonTest {
             assertEquals(0L, reception.currentState.lastInterruption?.affectedSlotUtcMillis)
             assertTrue(dsp.clearXslotCalls >= 1)
 
-            // 走完时隙 0 剩余时间，不得把换机型前后的音频拼成完整时隙
-            streamBlocks(audioWire, 1000)
-            assertTrue(reception.currentState.ft8Slots.isEmpty())
-
-            // 下一完整时隙 15_000..30_000 ms 正常恢复接收与解码
-            streamBlocks(audioWire, 1510)
-            assertEquals(listOf(15_000L), reception.currentState.ft8Slots.map { it.slotUtcMillis })
+            // 换机型已清空旧缓冲，新机型音频从当前 UTC 位置独立采集并在下一周期继续正常解码
+            streamBlocks(audioWire, 2510)
+            assertTrue(15_000L in reception.currentState.ft8Slots.map { it.slotUtcMillis })
         } finally {
             reception.close()
             device.close()

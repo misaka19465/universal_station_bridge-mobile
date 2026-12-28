@@ -6,7 +6,9 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,35 +16,35 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,62 +56,158 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.Reception
 import com.bg5geb.usbmobile.shared.bridge.SessionState
+import com.bg5geb.usbmobile.shared.ft8.Ft8Constants
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.reception.AudioInputLevel
 import com.bg5geb.usbmobile.shared.reception.AudioLevelStatus
 import com.bg5geb.usbmobile.shared.reception.DecodeFilterCounts
 import com.bg5geb.usbmobile.shared.reception.DecodeMath
 import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
 import com.bg5geb.usbmobile.shared.reception.FilteredFt8Slot
 import com.bg5geb.usbmobile.shared.reception.FilteredTextSlot
-import com.bg5geb.usbmobile.shared.reception.InterruptionReason
 import com.bg5geb.usbmobile.shared.reception.ModeOutput
 import com.bg5geb.usbmobile.shared.reception.ModeResultKind
 import com.bg5geb.usbmobile.shared.reception.ReceptionModeDescriptor
 import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
 import com.bg5geb.usbmobile.shared.reception.ReceptionStatus
-import com.bg5geb.usbmobile.shared.reception.SlotInterruption
-import com.bg5geb.usbmobile.shared.reception.SnrQuality
 import com.bg5geb.usbmobile.shared.reception.SpectrumMath
 import com.bg5geb.usbmobile.shared.reception.TextDecodeItem
 import com.bg5geb.usbmobile.shared.reception.WaterfallMessageKind
 import com.bg5geb.usbmobile.shared.reception.formatUtcTime
+import kotlin.math.roundToInt
+
+/**
+ * 与 FT8AF 解码页一致的语义色（适配明暗主题，保持高可读性与低噪感）。
+ */
+private data class DecodePalette(
+    val accentEven: Color,
+    val accentEvenSoft: Color,
+    val accentOdd: Color,
+    val accentOddSoft: Color,
+    val toMeBg: Color,
+    val toMeBorder: Color,
+    val toMeText: Color,
+    val cqBg: Color,
+    val cqBorder: Color,
+    val levelGood: Color,
+    val levelLow: Color,
+    val levelWarn: Color,
+    val levelClip: Color,
+    val barEmpty: Color,
+)
+
+@Composable
+private fun rememberDecodePalette(): DecodePalette {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    return remember(isDark, surfaceContainer, outlineVariant) {
+        if (isDark) {
+            DecodePalette(
+                accentEven = Color(0xFFFFAF5E),
+                accentEvenSoft = Color(0x24FFAF5E),
+                accentOdd = Color(0xFF5CD6E8),
+                accentOddSoft = Color(0x245CD6E8),
+                toMeBg = Color(0x1C5CD6E8),
+                toMeBorder = Color(0x4D5CD6E8),
+                toMeText = Color(0xFF5CD6E8),
+                cqBg = surfaceContainer,
+                cqBorder = outlineVariant,
+                levelGood = Color(0xFF4ADE80),
+                levelLow = Color(0xFF5CD6E8),
+                levelWarn = Color(0xFFFACC15),
+                levelClip = Color(0xFFEF4444),
+                barEmpty = Color(0x2E94A3B8),
+            )
+        } else {
+            DecodePalette(
+                accentEven = Color(0xFFD97706),
+                accentEvenSoft = Color(0x1FD97706),
+                accentOdd = Color(0xFF0E7490),
+                accentOddSoft = Color(0x1A0E7490),
+                toMeBg = Color(0x180E7490),
+                toMeBorder = Color(0x4D0E7490),
+                toMeText = Color(0xFF0E7490),
+                cqBg = surfaceContainer,
+                cqBorder = outlineVariant,
+                levelGood = Color(0xFF16A34A),
+                levelLow = Color(0xFF0284C7),
+                levelWarn = Color(0xFFCA8A04),
+                levelClip = Color(0xFFDC2626),
+                barEmpty = Color(0x240F172A),
+            )
+        }
+    }
+}
 
 private data class InspectedMessage(
     val text: String,
-    val slotUtc: String,
+    val utc: String,
     val from: String,
     val to: String,
     val grid: String,
     val snr: String,
     val dt: String,
     val freq: String,
-    val isWeak: Boolean,
 )
+
+private sealed interface DecodeListItem {
+    val key: String
+
+    data class TimeDivider(
+        override val key: String,
+        val utc: String,
+        val count: Int,
+    ) : DecodeListItem
+
+    data class Ft8Row(
+        override val key: String,
+        val slotUtcMillis: Long,
+        val message: Ft8Message,
+        val formatted: String,
+        val kind: WaterfallMessageKind,
+    ) : DecodeListItem
+
+    data class TextRow(
+        override val key: String,
+        val formattedUtc: String,
+        val item: TextDecodeItem,
+        val kind: WaterfallMessageKind,
+    ) : DecodeListItem
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,7 +218,9 @@ internal fun DecodeScreen(
     reception: ReceptionSession?,
     openDevice: () -> Unit,
 ) {
+    val palette = rememberDecodePalette()
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var inspected by remember { mutableStateOf<InspectedMessage?>(null) }
 
     val activeMode = receptionState.activeMode
@@ -128,6 +228,7 @@ internal fun DecodeScreen(
     val isFt8 = receptionState.activeIsFt8
     val ownCallsign = preferences.callsign
     val showWeakPrefix = preferences.showWeakPrefix
+    val compactMode = preferences.compactDecodeRows
     val sortOrder = preferences.decodeSortOrder
     val activeFilter = preferences.decodeFilter
 
@@ -180,189 +281,253 @@ internal fun DecodeScreen(
         )
     }
 
-    val hasAnyResults = receptionState.activeModeHasResults
-    val hasFilteredResults = when {
-        !isTextMode -> receptionState.activeImageOutput?.hasImage == true
-        isFt8 -> filteredFt8Slots.isNotEmpty()
-        else -> filteredTextSlots.isNotEmpty()
-    }
-
-    LazyColumn(
-        modifier = Modifier.widthIn(max = 600.dp).fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.decode),
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineLarge,
-                )
-                if (hasAnyResults && reception != null) {
-                    IconButton(onClick = { reception.clearHistory() }) {
-                        Icon(
-                            painterResource(R.drawable.ic_discard),
-                            contentDescription = stringResource(R.string.clear_decodes),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    val flatItems = remember(filteredFt8Slots, filteredTextSlots, isFt8, isTextMode, ownCallsign, showWeakPrefix, reception) {
+        buildList {
+            if (isFt8) {
+                for (group in filteredFt8Slots) {
+                    add(
+                        DecodeListItem.TimeDivider(
+                            key = "div_ft8_${group.sequenceId}",
+                            utc = group.formattedSlotUtc,
+                            count = group.messages.size,
+                        )
+                    )
+                    group.messages.forEachIndexed { idx, msg ->
+                        val formatted = reception?.formatMessage(msg, showWeakPrefix)
+                            ?: msg.formattedText(showWeakPrefix = showWeakPrefix)
+                        add(
+                            DecodeListItem.Ft8Row(
+                                key = "ft8_${group.sequenceId}_$idx",
+                                slotUtcMillis = group.slotUtcMillis,
+                                message = msg,
+                                formatted = formatted,
+                                kind = SpectrumMath.classifyMessage(msg, ownCallsign),
+                            )
+                        )
+                    }
+                }
+            } else if (isTextMode) {
+                for (group in filteredTextSlots) {
+                    add(
+                        DecodeListItem.TimeDivider(
+                            key = "div_txt_${group.slotUtcMillis}",
+                            utc = group.formattedSlotUtc,
+                            count = group.items.size,
+                        )
+                    )
+                    group.items.forEachIndexed { idx, item ->
+                        add(
+                            DecodeListItem.TextRow(
+                                key = "txt_${group.slotUtcMillis}_$idx",
+                                formattedUtc = group.formattedSlotUtc,
+                                item = item,
+                                kind = DecodeMath.classifyTextItem(item, ownCallsign),
+                            )
                         )
                     }
                 }
             }
         }
+    }
 
-        item(key = "mode_selector") {
-            ModeSelectorCard(
+    val hasAnyResults = receptionState.activeModeHasResults
+    val hasFilteredResults = when {
+        !isTextMode -> receptionState.activeImageOutput?.hasImage == true
+        else -> flatItems.isNotEmpty()
+    }
+    val showSearchAction = isTextMode && (hasAnyResults || searchQuery.isNotEmpty())
+
+    Column(
+        modifier = Modifier
+            .widthIn(max = 680.dp)
+            .fillMaxSize(),
+    ) {
+        DecodeTopBar(
+            state = state,
+            receptionState = receptionState,
+            activeMode = activeMode,
+            availableModes = receptionState.availableModes,
+            isTextMode = isTextMode,
+            compactMode = compactMode,
+            searchOpen = searchOpen || searchQuery.isNotEmpty(),
+            showSearchAction = showSearchAction,
+            canClear = hasAnyResults && reception != null,
+            onSelectMode = { chosen ->
+                if (chosen.id != activeMode.id) {
+                    reception?.selectMode(chosen.id)
+                }
+            },
+            onToggleSearch = {
+                if (searchOpen && searchQuery.isNotEmpty()) {
+                    searchQuery = ""
+                    searchOpen = false
+                } else {
+                    searchOpen = !searchOpen
+                }
+            },
+            onToggleCompact = { preferences.compactDecodeRows = !compactMode },
+            onClear = { reception?.clearHistory() },
+        )
+
+        if (receptionState.active && state.connection == Connection.CONNECTED) {
+            CycleTelemetryBar(
+                state = state,
+                receptionState = receptionState,
                 activeMode = activeMode,
-                availableModes = receptionState.availableModes,
-                onSelectMode = { chosen ->
-                    if (chosen.id != activeMode.id) {
-                        reception?.selectMode(chosen.id)
-                    }
-                },
+                palette = palette,
             )
         }
 
-        if (receptionState.active && state.connection == Connection.CONNECTED) {
-            item(key = "progress") {
-                ModeProgressCard(
-                    state = state,
-                    receptionState = receptionState,
-                    activeMode = activeMode,
-                )
-            }
-        }
-
-        val interruption = receptionState.lastInterruption
-        if (interruption != null && interruption.reason != InterruptionReason.TRANSMITTED) {
-            item(key = "interruption") {
-                InterruptionBanner(interruption)
-            }
-        }
-
         if (isTextMode && (hasAnyResults || activeFilter != DecodeMessageFilter.ALL || searchQuery.isNotEmpty())) {
-            item(key = "filter_bar") {
-                MessageFilterBar(
-                    selected = activeFilter,
-                    counts = filterCounts,
-                    query = searchQuery,
-                    onSelectFilter = { preferences.decodeFilter = it },
-                    onQueryChange = { searchQuery = it },
-                )
-            }
+            DecodeFilterBar(
+                selected = activeFilter,
+                counts = filterCounts,
+                query = searchQuery,
+                searchVisible = searchOpen || searchQuery.isNotEmpty(),
+                palette = palette,
+                onSelectFilter = { preferences.decodeFilter = it },
+                onQueryChange = { searchQuery = it },
+            )
         }
 
         when {
             !isTextMode -> {
                 val imageOutput = receptionState.activeImageOutput
                 if (imageOutput != null && imageOutput.hasImage) {
-                    item(key = "image_result") {
-                        ImageModeResultCard(imageOutput)
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item(key = "image_result") {
+                            ImageModeResultCard(imageOutput)
+                        }
+                        if (state.connection != Connection.CONNECTED) {
+                            item(key = "offline_cta") {
+                                Button(onClick = openDevice, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.go_device))
+                                }
+                            }
+                        }
                     }
                 } else {
-                    item(key = "empty_image") {
-                        ReceptionEmptyPanel(
-                            state = state,
-                            receptionState = receptionState,
-                            activeMode = activeMode,
-                            openDevice = openDevice,
-                        )
-                    }
-                }
-            }
-
-            isFt8 && filteredFt8Slots.isNotEmpty() -> {
-                items(
-                    items = filteredFt8Slots,
-                    key = { "ft8_slot_${it.sequenceId}" },
-                ) { filteredSlot ->
-                    Ft8SlotSection(
-                        filteredSlot = filteredSlot,
-                        ownCallsign = ownCallsign,
-                        showWeakPrefix = showWeakPrefix,
-                        reception = reception,
-                        onInspect = { msg, formatted ->
-                            inspected = InspectedMessage(
-                                text = formatted,
-                                slotUtc = formatUtcTime(filteredSlot.slotUtcMillis),
-                                from = msg.plainCallsignFrom,
-                                to = if (msg.isCq) {
-                                    msg.callsignTo
-                                } else {
-                                    listOf(msg.plainCallsignTo, msg.plainDxCallTo2)
-                                        .filter { it.isNotEmpty() }
-                                        .joinToString(" / ")
-                                },
-                                grid = msg.maidenGrid,
-                                snr = DecodeMath.formatSnr(msg.snr),
-                                dt = DecodeMath.formatDt(msg.timeSec),
-                                freq = DecodeMath.formatFreqHz(msg.freqHz),
-                                isWeak = msg.isWeakSignal,
-                            )
-                        },
-                    )
-                }
-            }
-
-            !isFt8 && filteredTextSlots.isNotEmpty() -> {
-                items(
-                    items = filteredTextSlots,
-                    key = { "text_slot_${it.slotUtcMillis}" },
-                ) { filteredSlot ->
-                    GenericTextSlotSection(
-                        filteredSlot = filteredSlot,
-                        ownCallsign = ownCallsign,
-                        onInspect = { item ->
-                            inspected = InspectedMessage(
-                                text = item.text,
-                                slotUtc = filteredSlot.formattedSlotUtc,
-                                from = item.callsignFrom,
-                                to = item.callsignTo,
-                                grid = "",
-                                snr = DecodeMath.formatSnr(item.snr),
-                                dt = DecodeMath.formatDt(item.timeSec),
-                                freq = DecodeMath.formatFreqHz(item.freqHz),
-                                isWeak = false,
-                            )
-                        },
-                    )
-                }
-            }
-
-            hasAnyResults && !hasFilteredResults -> {
-                item(key = "filtered_empty") {
-                    FilteredEmptyPanel(
-                        filter = activeFilter,
-                        ownCallsignBlank = ownCallsign.isBlank(),
-                        onShowAll = {
-                            preferences.decodeFilter = DecodeMessageFilter.ALL
-                            searchQuery = ""
-                        },
-                    )
-                }
-            }
-
-            else -> {
-                item(key = "empty_panel") {
-                    ReceptionEmptyPanel(
+                    ReceptionEmptyState(
                         state = state,
                         receptionState = receptionState,
                         activeMode = activeMode,
                         openDevice = openDevice,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
                 }
             }
-        }
 
-        if (state.connection != Connection.CONNECTED && hasAnyResults) {
-            item(key = "offline_cta") {
-                Button(onClick = openDevice, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.go_device))
+            flatItems.isNotEmpty() -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+                ) {
+                    items(
+                        items = flatItems,
+                        key = { it.key },
+                    ) { entry ->
+                        when (entry) {
+                            is DecodeListItem.TimeDivider -> {
+                                TimeGroupDivider(
+                                    utc = entry.utc,
+                                    count = entry.count,
+                                    compact = compactMode,
+                                )
+                            }
+                            is DecodeListItem.Ft8Row -> {
+                                DecodeMessageRow(
+                                    text = entry.formatted,
+                                    kind = entry.kind,
+                                    snr = entry.message.snr,
+                                    timeSec = entry.message.timeSec,
+                                    freqHz = entry.message.freqHz,
+                                    compact = compactMode,
+                                    palette = palette,
+                                    onClick = {
+                                        val msg = entry.message
+                                        inspected = InspectedMessage(
+                                            text = entry.formatted,
+                                            utc = formatUtcTime(entry.slotUtcMillis),
+                                            from = msg.plainCallsignFrom,
+                                            to = if (msg.isCq) {
+                                                msg.callsignTo
+                                            } else {
+                                                listOf(msg.plainCallsignTo, msg.plainDxCallTo2)
+                                                    .filter { it.isNotEmpty() }
+                                                    .joinToString(" / ")
+                                            },
+                                            grid = msg.maidenGrid,
+                                            snr = DecodeMath.formatSnr(msg.snr),
+                                            dt = DecodeMath.formatDt(msg.timeSec),
+                                            freq = DecodeMath.formatFreqHz(msg.freqHz),
+                                        )
+                                    },
+                                )
+                            }
+                            is DecodeListItem.TextRow -> {
+                                DecodeMessageRow(
+                                    text = entry.item.text,
+                                    kind = entry.kind,
+                                    snr = entry.item.snr,
+                                    timeSec = entry.item.timeSec,
+                                    freqHz = entry.item.freqHz,
+                                    compact = compactMode,
+                                    palette = palette,
+                                    onClick = {
+                                        val item = entry.item
+                                        inspected = InspectedMessage(
+                                            text = item.text,
+                                            utc = entry.formattedUtc,
+                                            from = item.callsignFrom,
+                                            to = item.callsignTo,
+                                            grid = "",
+                                            snr = DecodeMath.formatSnr(item.snr),
+                                            dt = DecodeMath.formatDt(item.timeSec),
+                                            freq = DecodeMath.formatFreqHz(item.freqHz),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.connection != Connection.CONNECTED) {
+                        item(key = "offline_cta") {
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                Button(onClick = openDevice, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.go_device))
+                                }
+                            }
+                        }
+                    }
                 }
+            }
+
+            hasAnyResults && !hasFilteredResults -> {
+                FilteredEmptyState(
+                    filter = activeFilter,
+                    ownCallsignBlank = ownCallsign.isBlank(),
+                    onShowAll = {
+                        preferences.decodeFilter = DecodeMessageFilter.ALL
+                        searchQuery = ""
+                        searchOpen = false
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+
+            else -> {
+                ReceptionEmptyState(
+                    state = state,
+                    receptionState = receptionState,
+                    activeMode = activeMode,
+                    openDevice = openDevice,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             }
         }
     }
@@ -378,111 +543,172 @@ internal fun DecodeScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModeSelectorCard(
+private fun DecodeTopBar(
+    state: SessionState,
+    receptionState: ReceptionState,
     activeMode: ReceptionModeDescriptor,
     availableModes: List<ReceptionModeDescriptor>,
+    isTextMode: Boolean,
+    compactMode: Boolean,
+    searchOpen: Boolean,
+    showSearchAction: Boolean,
+    canClear: Boolean,
     onSelectMode: (ReceptionModeDescriptor) -> Unit,
+    onToggleSearch: () -> Unit,
+    onToggleCompact: () -> Unit,
+    onClear: () -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var modeMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    val modeContentDesc = stringResource(R.string.mode)
+    val abnormalStatusLabel: Int? = when {
+        state.connection != Connection.CONNECTED -> null
+        receptionState.status == ReceptionStatus.TRANSMITTING -> R.string.tx
+        receptionState.status == ReceptionStatus.MUTED || state.reception == Reception.MUTED -> R.string.muted
+        receptionState.status == ReceptionStatus.SILENT || state.reception == Reception.SILENT -> R.string.rx_silent
+        receptionState.status == ReceptionStatus.RECONNECTING -> R.string.retrying
+        receptionState.status == ReceptionStatus.MODEL_SWITCHING -> R.string.model_applying
+        receptionState.status == ReceptionStatus.DSP_UNAVAILABLE -> R.string.status_dsp_unavailable
+        else -> null
+    }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .clickable(role = Role.Button) { expanded = !expanded }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                FlowRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { modeMenuExpanded = true }
+                        .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
+                        .testTag("decode_mode_selector")
+                        .semantics {
+                            heading()
+                            contentDescription = "$modeContentDesc ${activeMode.name}"
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        stringResource(R.string.mode),
-                        modifier = Modifier.padding(end = 12.dp),
-                        style = MaterialTheme.typography.titleMedium,
+                        text = activeMode.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            activeMode.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            modeCycleSummary(activeMode),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(if (modeMenuExpanded) 270f else 90f),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = modeMenuExpanded,
+                    onDismissRequest = { modeMenuExpanded = false },
+                ) {
+                    availableModes.forEach { option ->
+                        val isCurrent = option.id == activeMode.id
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = option.name,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            },
+                            trailingIcon = if (isCurrent) {
+                                {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_check),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            } else null,
+                            modifier = Modifier.semantics { selected = isCurrent },
+                            onClick = {
+                                modeMenuExpanded = false
+                                onSelectMode(option)
+                            },
                         )
                     }
                 }
-                Chevron(expanded)
             }
 
-            if (expanded) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.utc_clock, formatUtcTime(receptionState.sync.utcMillis)),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
-                Column(Modifier.selectableGroup().padding(vertical = 4.dp)) {
-                    availableModes.forEach { option ->
-                        val checked = option.id == activeMode.id
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .selectable(selected = checked, role = Role.RadioButton) {
-                                    expanded = false
-                                    onSelectMode(option)
-                                }
-                                .padding(horizontal = 20.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            RadioButton(selected = checked, onClick = null)
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    option.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        modeCycleSummary(option),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    if (!option.supportsTransmit) {
-                                        Text(
-                                            stringResource(R.string.mode_receive_only),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.secondary,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                if (abnormalStatusLabel != null) {
+                    val dotColor = if (receptionState.status == ReceptionStatus.TRANSMITTING) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.tertiary
                     }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Text(
+                            text = stringResource(abnormalStatusLabel),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = dotColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showSearchAction) {
+                IconButton(onClick = onToggleSearch) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = stringResource(R.string.search_decodes),
+                        tint = if (searchOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (isTextMode) {
+                IconButton(onClick = onToggleCompact) {
+                    Icon(
+                        painter = painterResource(if (compactMode) R.drawable.ic_view_expanded else R.drawable.ic_view_compact),
+                        contentDescription = stringResource(if (compactMode) R.string.expanded_view else R.string.compact_view),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (canClear) {
+                IconButton(onClick = onClear) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_discard),
+                        contentDescription = stringResource(R.string.clear_decodes),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -490,539 +716,528 @@ private fun ModeSelectorCard(
 }
 
 @Composable
-private fun modeCycleSummary(mode: ReceptionModeDescriptor): String = when {
-    mode.hasFixedPeriod -> stringResource(R.string.mode_period_seconds, mode.formattedPeriodSeconds)
-    mode.resultKind == ModeResultKind.IMAGE -> stringResource(R.string.mode_image_sync)
-    else -> ""
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ModeProgressCard(
+private fun CycleTelemetryBar(
     state: SessionState,
     receptionState: ReceptionState,
     activeMode: ReceptionModeDescriptor,
+    palette: DecodePalette,
 ) {
     val sync = receptionState.sync
     val isImage = activeMode.resultKind == ModeResultKind.IMAGE
     val imageOutput = receptionState.activeImageOutput
-    val progressValue = if (isImage) {
-        imageOutput?.progress ?: 0f
-    } else {
-        sync.progress
-    }
+    val progress = (if (isImage) imageOutput?.progress ?: 0f else sync.progress).coerceIn(0f, 1f)
+    val parityColor = if (sync.isEvenSlot) palette.accentEven else palette.accentOdd
+    val paritySoft = if (sync.isEvenSlot) palette.accentEvenSoft else palette.accentOddSoft
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
-    val statusDotColor = when (receptionState.status) {
-        ReceptionStatus.RECEIVING -> MaterialTheme.colorScheme.primary
-        ReceptionStatus.TRANSMITTING -> MaterialTheme.colorScheme.error
-        ReceptionStatus.MUTED, ReceptionStatus.WAITING_SLOT, ReceptionStatus.CLOCK_JUMPED,
-        ReceptionStatus.MODEL_SWITCHING, ReceptionStatus.RECONNECTING, ReceptionStatus.CONNECTING ->
-            MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.outline
-    }
+    val effectiveLevel = receptionState.audioLevel
+        ?: state.snapshot?.status?.meters?.rxPeakDb10?.let { SpectrumMath.levelFromPeakDbfs(it / 10f) }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(statusDotColor),
-                    )
-                    Text(
-                        stringResource(receptionState.status.label()),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (!isImage && sync.aligned && sync.hasFixedPeriod) {
-                        val badgeRes = when {
-                            receptionState.activeIsFt8 && sync.isEvenSlot -> R.string.slot_even
-                            receptionState.activeIsFt8 -> R.string.slot_odd
-                            sync.isEvenSlot -> R.string.slot_even_generic
-                            else -> R.string.slot_odd_generic
-                        }
-                        SmallPill(
-                            text = stringResource(badgeRes),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-                Text(
-                    stringResource(R.string.utc_clock, formatUtcTime(sync.utcMillis)),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            LinearProgressIndicator(
-                progress = { progressValue.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                val timingText = when {
-                    isImage -> when {
-                        imageOutput == null || !imageOutput.hasImage -> stringResource(R.string.image_waiting_sync)
-                        imageOutput.complete -> stringResource(R.string.image_complete)
-                        else -> stringResource(
-                            R.string.image_receiving_lines,
-                            imageOutput.completedLines,
-                            imageOutput.totalLines.coerceAtLeast(imageOutput.completedLines),
-                        )
-                    }
-                    receptionState.isDecoding -> stringResource(R.string.decoding_slot)
-                    sync.aligned && sync.hasFixedPeriod -> stringResource(
-                        R.string.slot_progress_text,
-                        DecodeMath.formatElapsedSeconds(sync.elapsedMillis, sync.periodMillis),
-                        DecodeMath.formatPeriodSeconds(sync.periodMillis),
-                    )
-                    sync.hasFixedPeriod -> {
-                        val remainingSec = ((sync.remainingMillis + 999L) / 1000L).coerceAtLeast(0L)
-                        stringResource(R.string.slot_wait_countdown, remainingSec)
-                    }
-                    else -> stringResource(R.string.text_mode_listening, activeMode.name)
-                }
-                Text(
-                    timingText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (activeMode.supportsTransmit) {
-                        Text(
-                            stringResource(R.string.tx_freq_hz, receptionState.txFreqHz),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    val level = receptionState.audioLevel
-                    val phonePeak = receptionState.audioPeakDbfs
-                    val adcPeak = state.snapshot?.status?.meters?.rxPeakDb10
-                    val levelText = when {
-                        phonePeak != null -> stringResource(R.string.rx_peak, phonePeak.toDouble())
-                        adcPeak != null -> stringResource(R.string.rx_peak, adcPeak / 10.0)
-                        else -> stringResource(R.string.no_peak)
-                    }
-                    Text(
-                        levelText,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = if (level?.status == AudioLevelStatus.CLIPPING) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-
-            if (!isImage && receptionState.noDecodesAfterCompleteSlot) {
-                Text(
-                    stringResource(R.string.no_decodes_mode_help, activeMode.name),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun InterruptionBanner(interruption: SlotInterruption) {
-    val message = when (interruption.reason) {
-        InterruptionReason.DISCONNECTED -> R.string.interrupted_disconnected
-        InterruptionReason.AUDIO_DROPOUT -> R.string.interrupted_dropout
-        InterruptionReason.CLOCK_JUMP -> R.string.interrupted_clock_jump
-        InterruptionReason.MODEL_CHANGED -> R.string.interrupted_model_changed
-        InterruptionReason.BACKGROUNDED -> R.string.interrupted_backgrounded
-        InterruptionReason.TRANSMITTED -> return
-    }
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                stringResource(message),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Text(
-                stringResource(R.string.utc_clock, interruption.formattedTimeRange),
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MessageFilterBar(
-    selected: DecodeMessageFilter,
-    counts: DecodeFilterCounts,
-    query: String,
-    onSelectFilter: (DecodeMessageFilter) -> Unit,
-    onQueryChange: (String) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val options = listOf(
-                Triple(DecodeMessageFilter.ALL, R.string.filter_all, counts.all),
-                Triple(DecodeMessageFilter.CQ, R.string.filter_cq, counts.cq),
-                Triple(DecodeMessageFilter.TO_ME, R.string.filter_to_me, counts.toMe),
-            )
-            options.forEach { (filter, labelRes, count) ->
-                val isSelected = selected == filter
-                val baseLabel = stringResource(labelRes)
-                val label = if (count > 0) stringResource(R.string.filter_count, baseLabel, count) else baseLabel
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onSelectFilter(filter) },
-                    label = { Text(label) },
-                    modifier = Modifier.testTag("decode_filter_${filter.name}"),
-                    leadingIcon = if (isSelected) {
-                        {
-                            Icon(
-                                painterResource(R.drawable.ic_check),
-                                contentDescription = null,
-                                modifier = Modifier.size(FilterChipDefaults.IconSize),
-                            )
-                        }
-                    } else null,
+            if (!isImage && sync.hasFixedPeriod) {
+                val parityLabel = when {
+                    receptionState.activeIsFt8 && sync.isEvenSlot -> R.string.cycle_even
+                    receptionState.activeIsFt8 -> R.string.cycle_odd
+                    sync.isEvenSlot -> R.string.cycle_even_generic
+                    else -> R.string.cycle_odd_generic
+                }
+                Text(
+                    text = stringResource(parityLabel),
+                    color = parityColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(paritySoft)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
-            }
-        }
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text(stringResource(R.string.filter_search_hint)) },
-            leadingIcon = {
-                Icon(
-                    painterResource(R.drawable.ic_search),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    IconButton(onClick = { onQueryChange("") }) {
-                        Icon(
-                            painterResource(R.drawable.ic_cancel),
-                            contentDescription = stringResource(R.string.filter_clear),
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(trackColor),
+                ) {
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .fillMaxHeight()
+                                .background(parityColor),
                         )
                     }
                 }
-            } else null,
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
-                autoCorrectEnabled = false,
-                imeAction = ImeAction.Search,
-            ),
-            modifier = Modifier.fillMaxWidth(),
+
+                Text(
+                    text = "${DecodeMath.remainingSeconds(sync.remainingMillis)}s",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.width(24.dp),
+                )
+            } else if (isImage) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(trackColor),
+                ) {
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                }
+                if (imageOutput != null && imageOutput.hasImage) {
+                    Text(
+                        text = "${imageOutput.completedLines}/${imageOutput.totalLines.coerceAtLeast(imageOutput.completedLines)}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+
+            RxLevelMeter(level = effectiveLevel, palette = palette)
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    }
+}
+
+@Composable
+private fun RxLevelMeter(
+    level: AudioInputLevel?,
+    palette: DecodePalette,
+) {
+    val effective = level ?: AudioInputLevel.SILENCE
+    val barColor = when (effective.status) {
+        AudioLevelStatus.SILENT -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+        AudioLevelStatus.LOW -> palette.levelLow
+        AudioLevelStatus.GOOD -> palette.levelGood
+        AudioLevelStatus.HIGH -> palette.levelWarn
+        AudioLevelStatus.CLIPPING -> palette.levelClip
+    }
+    val dbfsText = if (level == null || effective.peakDbfs <= AudioInputLevel.MIN_DBFS + 1f) {
+        "--"
+    } else {
+        "${effective.peakDbfs.roundToInt()} dB"
+    }
+    val barWidth = 48.dp
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+    ) {
+        Text(
+            text = "RX",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Box(
+            modifier = Modifier
+                .width(barWidth)
+                .height(7.dp)
+                .clip(RoundedCornerShape(3.5.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        ) {
+            if (effective.rmsFraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(effective.rmsFraction)
+                        .fillMaxHeight()
+                        .background(barColor),
+                )
+            }
+            if (effective.peakFraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = (barWidth * effective.peakFraction - 2.dp).coerceAtLeast(0.dp))
+                        .width(2.dp)
+                        .fillMaxHeight()
+                        .background(barColor),
+                )
+            }
+        }
+        Text(
+            text = dbfsText,
+            color = if (effective.status == AudioLevelStatus.CLIPPING) {
+                palette.levelClip
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.width(38.dp),
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Ft8SlotSection(
-    filteredSlot: FilteredFt8Slot,
-    ownCallsign: String,
-    showWeakPrefix: Boolean,
-    reception: ReceptionSession?,
-    onInspect: (Ft8Message, String) -> Unit,
+private fun DecodeFilterBar(
+    selected: DecodeMessageFilter,
+    counts: DecodeFilterCounts,
+    query: String,
+    searchVisible: Boolean,
+    palette: DecodePalette,
+    onSelectFilter: (DecodeMessageFilter) -> Unit,
+    onQueryChange: (String) -> Unit,
 ) {
-    val slot = filteredSlot.slot
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    slot.formattedSlotUtc,
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    stringResource(R.string.slot_messages_count, filteredSlot.messages.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (slot.meanTimeOffsetSec.isFinite()) {
-                Text(
-                    stringResource(R.string.slot_mean_dt, DecodeMath.formatDt(slot.meanTimeOffsetSec)),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+    val pillShape = RoundedCornerShape(999.dp)
+    val options = listOf(
+        Triple(DecodeMessageFilter.ALL, R.string.filter_all, counts.all),
+        Triple(DecodeMessageFilter.CQ, R.string.filter_cq, counts.cq),
+        Triple(DecodeMessageFilter.TO_ME, R.string.filter_to_me, counts.toMe),
+    )
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = MaterialTheme.shapes.large,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column {
-                filteredSlot.messages.forEachIndexed { idx, msg ->
-                    if (idx > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                    }
-                    val formatted = reception?.formatMessage(msg, showWeakPrefix)
-                        ?: msg.formattedText(showWeakPrefix = showWeakPrefix)
-                    val kind = SpectrumMath.classifyMessage(msg, ownCallsign)
-                    DecodedMessageRow(
-                        text = formatted,
-                        kind = kind,
-                        snr = msg.snr,
-                        timeSec = msg.timeSec,
-                        freqHz = msg.freqHz,
-                        isWeak = msg.isWeakSignal,
-                        onClick = { onInspect(msg, formatted) },
+            options.forEach { (filter, labelRes, count) ->
+                val isSelected = selected == filter
+                val base = stringResource(labelRes)
+                val label = if (count > 0) stringResource(R.string.filter_count, base, count) else base
+                val bg = if (isSelected) palette.accentEvenSoft else MaterialTheme.colorScheme.surfaceContainer
+                val border = if (isSelected) palette.accentEven.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+                val textColor = if (isSelected) palette.accentEven else MaterialTheme.colorScheme.onSurfaceVariant
+
+                Row(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(pillShape)
+                        .background(bg, pillShape)
+                        .border(1.dp, border, pillShape)
+                        .clickable(role = Role.Tab) { onSelectFilter(filter) }
+                        .padding(horizontal = 14.dp)
+                        .testTag("decode_filter_${filter.name}")
+                        .semantics { this.selected = isSelected },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = label,
+                        color = textColor,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
                     )
                 }
             }
         }
-    }
-}
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GenericTextSlotSection(
-    filteredSlot: FilteredTextSlot,
-    ownCallsign: String,
-    onInspect: (TextDecodeItem) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                filteredSlot.formattedSlotUtc,
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                stringResource(R.string.slot_messages_count, filteredSlot.items.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Column {
-                filteredSlot.items.forEachIndexed { idx, item ->
-                    if (idx > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                    }
-                    val kind = DecodeMath.classifyTextItem(item, ownCallsign)
-                    DecodedMessageRow(
-                        text = item.text,
-                        kind = kind,
-                        snr = item.snr,
-                        timeSec = item.timeSec,
-                        freqHz = item.freqHz,
-                        isWeak = false,
-                        onClick = { onInspect(item) },
+        if (searchVisible) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text(stringResource(R.string.filter_search_hint)) },
+                leadingIcon = {
+                    Icon(
+                        painterResource(R.drawable.ic_search),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
-                }
-            }
+                },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(
+                                painterResource(R.drawable.ic_cancel),
+                                contentDescription = stringResource(R.string.filter_clear),
+                            )
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Search,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DecodedMessageRow(
+private fun TimeGroupDivider(
+    utc: String,
+    count: Int,
+    compact: Boolean,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = if (compact) 4.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        )
+        Text(
+            text = "$utc · $count",
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        )
+    }
+}
+
+@Composable
+private fun DecodeMessageRow(
     text: String,
     kind: WaterfallMessageKind,
     snr: Int,
     timeSec: Float,
     freqHz: Float,
-    isWeak: Boolean,
+    compact: Boolean,
+    palette: DecodePalette,
     onClick: () -> Unit,
 ) {
-    val rowBg = when (kind) {
-        WaterfallMessageKind.TO_ME -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
-        WaterfallMessageKind.CQ -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-        WaterfallMessageKind.NORMAL -> Color.Transparent
+    val isToMe = kind == WaterfallMessageKind.TO_ME
+    val isCq = kind == WaterfallMessageKind.CQ
+    val isOtherQso = !isToMe && !isCq
+
+    val shape = RoundedCornerShape(10.dp)
+    val bgColor = when {
+        isToMe -> palette.toMeBg
+        isCq -> palette.cqBg
+        else -> Color.Transparent
     }
-    val textColor = when (kind) {
-        WaterfallMessageKind.TO_ME -> MaterialTheme.colorScheme.onTertiaryContainer
+    val borderColor = when {
+        isToMe -> palette.toMeBorder
+        isCq -> palette.cqBorder
+        else -> Color.Transparent
+    }
+    val accentBarColor = when {
+        isToMe -> palette.toMeText
+        isCq -> palette.accentEven
+        else -> null
+    }
+    val messageColor = when {
+        isToMe -> palette.toMeText
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val snrColor = when (DecodeMath.classifySnr(snr)) {
-        SnrQuality.STRONG, SnrQuality.GOOD -> MaterialTheme.colorScheme.primary
-        SnrQuality.MODERATE -> MaterialTheme.colorScheme.onSurfaceVariant
-        SnrQuality.WEAK -> MaterialTheme.colorScheme.tertiary
-        SnrQuality.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+    val snrColor = when {
+        snr == Ft8Constants.SNR_UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+        snr >= -5 -> palette.levelGood
+        snr >= -12 -> palette.levelLow
+        snr >= -18 -> palette.levelWarn
+        else -> palette.levelClip
     }
-    val driftWarn = DecodeMath.isClockDriftWarning(timeSec)
+    val dtColor = if (DecodeMath.isClockDriftWarning(timeSec)) {
+        palette.levelWarn
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(rowBg)
+            .alpha(if (isOtherQso) 0.82f else 1f)
+            .padding(horizontal = 12.dp, vertical = if (compact) 1.5.dp else 3.dp)
+            .clip(shape)
+            .background(bgColor, shape)
+            .border(1.dp, borderColor, shape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
-                fontWeight = if (kind != WaterfallMessageKind.NORMAL) FontWeight.SemiBold else FontWeight.Medium,
-                color = textColor,
+            .padding(
+                start = 0.dp,
+                end = 12.dp,
+                top = if (compact) 5.dp else 8.dp,
+                bottom = if (compact) 5.dp else 8.dp,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (kind == WaterfallMessageKind.TO_ME) {
-                    SmallPill(
-                        text = stringResource(R.string.badge_to_me),
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                        contentColor = MaterialTheme.colorScheme.onTertiary,
-                    )
-                } else if (kind == WaterfallMessageKind.CQ) {
-                    SmallPill(
-                        text = stringResource(R.string.badge_cq),
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                if (isWeak) {
-                    SmallPill(
-                        text = stringResource(R.string.badge_weak),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (accentBarColor != null) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (compact) 16.dp else 36.dp)
+                    .background(accentBarColor, RoundedCornerShape(99.dp)),
+            )
+            Spacer(Modifier.width(9.dp))
+        } else {
+            Spacer(Modifier.width(12.dp))
         }
 
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                DecodeMath.formatSnr(snr),
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                fontWeight = FontWeight.Medium,
-                color = snrColor,
-            )
-            if (timeSec.isFinite()) {
+        if (compact) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    DecodeMath.formatDt(timeSec),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = if (driftWarn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = text,
+                    color = messageColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    fontWeight = if (isToMe || isCq) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-            if (freqHz.isFinite() && freqHz > 0f) {
                 Text(
-                    DecodeMath.formatFreqHz(freqHz),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    text = DecodeMath.formatCompactSnr(snr),
+                    color = snrColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.width(28.dp),
+                )
+                Text(
+                    text = DecodeMath.formatCompactFreq(freqHz),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.width(34.dp),
+                )
+                Text(
+                    text = DecodeMath.formatCompactDt(timeSec),
+                    color = dtColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.width(30.dp),
                 )
             }
-            if (driftWarn) {
+        } else {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
-                    stringResource(R.string.badge_dt_warn),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
+                    text = text,
+                    color = messageColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 14.sp,
+                    fontWeight = if (isToMe || isCq) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SignalBars(
+                        snr = snr,
+                        activeColor = snrColor,
+                        emptyColor = palette.barEmpty,
+                    )
+                    Text(
+                        text = DecodeMath.formatSnr(snr),
+                        color = snrColor,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (freqHz.isFinite() && freqHz > 0f) {
+                        Text(
+                            text = DecodeMath.formatFreqHz(freqHz),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    if (timeSec.isFinite()) {
+                        Text(
+                            text = DecodeMath.formatDt(timeSec),
+                            color = dtColor,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SmallPill(
-    text: String,
-    containerColor: Color,
-    contentColor: Color,
+private fun SignalBars(
+    snr: Int,
+    activeColor: Color,
+    emptyColor: Color,
+    width: Dp = 26.dp,
+    height: Dp = 11.dp,
 ) {
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(6.dp),
+    val total = 5
+    val filled = DecodeMath.signalBarCount(snr)
+    val gap = 2.dp
+    val barWidth = (width - gap * (total - 1)) / total
+    val shape = RoundedCornerShape(1.dp)
+
+    Row(
+        modifier = Modifier.height(height),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = contentColor,
-        )
+        for (i in 0 until total) {
+            val barHeight = 3.dp + (height - 3.dp) * (i.toFloat() / (total - 1).toFloat())
+            Box(
+                modifier = Modifier
+                    .width(barWidth)
+                    .height(barHeight)
+                    .clip(shape)
+                    .background(if (i < filled) activeColor else emptyColor),
+            )
+        }
     }
 }
 
@@ -1133,27 +1348,24 @@ private fun ImageModeResultCard(imageOutput: ModeOutput.ImageOutput) {
 }
 
 @Composable
-private fun FilteredEmptyPanel(
+private fun FilteredEmptyState(
     filter: DecodeMessageFilter,
     ownCallsignBlank: Boolean,
     onShowAll: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.padding(horizontal = 24.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_search),
-            contentDescription = null,
-            modifier = Modifier.size(40.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Text(
             stringResource(R.string.filter_empty_title),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.height(6.dp))
         Text(
             stringResource(
                 if (filter == DecodeMessageFilter.TO_ME && ownCallsignBlank) {
@@ -1162,9 +1374,11 @@ private fun FilteredEmptyPanel(
                     R.string.filter_empty_detail
                 },
             ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
             textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.height(14.dp))
         FilledTonalButton(onClick = onShowAll) {
             Text(stringResource(R.string.show_all_messages))
         }
@@ -1172,67 +1386,87 @@ private fun FilteredEmptyPanel(
 }
 
 @Composable
-private fun ReceptionEmptyPanel(
+private fun ReceptionEmptyState(
     state: SessionState,
     receptionState: ReceptionState,
     activeMode: ReceptionModeDescriptor,
     openDevice: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val online = state.connection == Connection.CONNECTED
-    val headline = when {
-        !receptionState.active -> if (online) state.audioLabel() else state.connection.label()
-        else -> receptionState.status.label()
-    }
-    val detailText = when {
-        !online -> when {
-            state.occupied -> stringResource(R.string.port_busy)
-            state.connection == Connection.RETRYING -> stringResource(R.string.reception_reconnecting_help)
-            else -> stringResource(R.string.reception_connect)
+    val title: String
+    val subtitle: String?
+    when {
+        !online -> {
+            title = stringResource(state.connection.label())
+            subtitle = when {
+                state.occupied -> stringResource(R.string.port_busy)
+                else -> stringResource(R.string.reception_connect)
+            }
         }
-        receptionState.status == ReceptionStatus.MUTED || state.reception == Reception.MUTED ->
-            stringResource(R.string.muted_help)
-        receptionState.status == ReceptionStatus.SILENT || state.reception == Reception.SILENT ->
-            stringResource(R.string.signal_steps)
-        receptionState.status == ReceptionStatus.CLOCK_JUMPED ->
-            stringResource(R.string.clock_jumped_help)
-        receptionState.status == ReceptionStatus.MODEL_SWITCHING ->
-            stringResource(R.string.model_applying)
-        receptionState.status == ReceptionStatus.WAITING_SLOT ->
-            stringResource(R.string.waiting_slot_help)
-        receptionState.status == ReceptionStatus.RECONNECTING ->
-            stringResource(R.string.reception_reconnecting_help)
-        receptionState.status == ReceptionStatus.DSP_UNAVAILABLE ->
-            stringResource(R.string.dsp_unavailable_help)
-        activeMode.resultKind == ModeResultKind.IMAGE ->
-            stringResource(R.string.image_status_help)
-        receptionState.activeIsFt8 ->
-            stringResource(R.string.decode_status)
-        else ->
-            stringResource(R.string.text_mode_listening, activeMode.name)
+        receptionState.status == ReceptionStatus.MUTED || state.reception == Reception.MUTED -> {
+            title = stringResource(R.string.muted)
+            subtitle = stringResource(R.string.muted_help)
+        }
+        receptionState.status == ReceptionStatus.SILENT || state.reception == Reception.SILENT -> {
+            title = stringResource(R.string.rx_silent)
+            subtitle = stringResource(R.string.signal_steps)
+        }
+        receptionState.status == ReceptionStatus.DSP_UNAVAILABLE -> {
+            title = stringResource(R.string.status_dsp_unavailable)
+            subtitle = stringResource(R.string.dsp_unavailable_help)
+        }
+        receptionState.status == ReceptionStatus.MODEL_SWITCHING -> {
+            title = stringResource(R.string.model_applying)
+            subtitle = null
+        }
+        receptionState.status == ReceptionStatus.TRANSMITTING -> {
+            title = stringResource(R.string.tx)
+            subtitle = null
+        }
+        activeMode.resultKind == ModeResultKind.IMAGE -> {
+            title = stringResource(R.string.image_waiting_sync)
+            subtitle = stringResource(R.string.image_status_help)
+        }
+        receptionState.activeIsFt8 -> {
+            title = stringResource(R.string.decode_status)
+            subtitle = null
+        }
+        else -> {
+            title = stringResource(R.string.text_mode_listening, activeMode.name)
+            subtitle = null
+        }
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.padding(horizontal = 32.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
             painterResource(R.drawable.ic_decode),
             contentDescription = null,
-            modifier = Modifier.size(48.dp),
-            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(40.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
         )
+        Spacer(Modifier.height(12.dp))
         Text(
-            stringResource(headline),
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            detailText,
+            title,
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        if (subtitle != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+            )
+        }
         if (!online) {
+            Spacer(Modifier.height(16.dp))
             Button(onClick = openDevice) {
                 Text(stringResource(R.string.go_device))
             }
@@ -1276,7 +1510,7 @@ private fun MessageDetailSheetContent(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DetailFieldRow(R.string.field_utc, detail.slotUtc)
+            DetailFieldRow(R.string.field_utc, detail.utc)
             if (detail.from.isNotEmpty()) DetailFieldRow(R.string.field_from, detail.from)
             if (detail.to.isNotEmpty()) DetailFieldRow(R.string.field_to, detail.to)
             if (detail.grid.isNotEmpty()) DetailFieldRow(R.string.field_grid, detail.grid)

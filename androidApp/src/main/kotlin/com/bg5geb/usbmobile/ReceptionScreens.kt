@@ -15,8 +15,7 @@ internal fun ReceptionStatus.label(): Int = when (this) {
     ReceptionStatus.SILENT -> R.string.rx_silent
     ReceptionStatus.MODEL_SWITCHING -> R.string.model_applying
     ReceptionStatus.CLOCK_JUMPED -> R.string.status_clock_jumped
-    ReceptionStatus.WAITING_SLOT -> R.string.status_waiting_slot
-    ReceptionStatus.RECEIVING -> R.string.rx
+    ReceptionStatus.WAITING_SLOT, ReceptionStatus.RECEIVING -> R.string.rx
     ReceptionStatus.DSP_UNAVAILABLE -> R.string.status_dsp_unavailable
 }
 

@@ -171,38 +171,63 @@ class Ft8NativeHostTest {
     }
 
     @Test
-    fun audioPipelineAbandonsSlotOnDiscontinuityWithoutStitching() {
+    fun audioPipelineZeroFillsGapAndStillDecodesAfterDiscontinuity() {
+        val txMsg = Ft8Message(i3 = 1, callsignTo = "CQ", callsignFrom = "BG5GEB", extraInfo = "PM01")
+        val tx48k = assertNotNull(Ft8MessagePacker.encodeWaveform48kPcm16(txMsg, 1750f, dsp, amplitude = 0.6f))
+        val slot48k = ShortArray(15 * Ft8Constants.USB_SAMPLE_RATE)
+        tx48k.copyInto(slot48k, destinationOffset = 24_000) // 0.5 s offset
+
+        val captured = mutableListOf<Ft8CapturedSlot>()
         Ft8AudioPipeline(dsp, emitEarlyWindow = false).use { pipeline ->
-            val block = ShortArray(480)
-            // Feed 10 seconds of slot 0
-            for (i in 0 until 1000) {
-                val out = pipeline.pushPcm48k(stream = 1L, index = i.toLong(), receivedAtMillis = i * 10L, samples48k = block)
-                assertTrue(out.capturedSlots.isEmpty())
+            val blockSize = 480 // 10 ms @ 48 kHz
+            // Feed 0..5.0 s
+            for (i in 0 until 500) {
+                val chunk = slot48k.copyOfRange(i * blockSize, (i + 1) * blockSize)
+                val out = pipeline.pushPcm48k(stream = 1L, index = i.toLong(), receivedAtMillis = i * 10L, samples48k = chunk)
+                assertFalse(out.interrupted)
+                captured += out.capturedSlots
             }
-            // Stream restarts at 10.5 s -> must flag interruption and NOT emit a stitched slot at 15 s
-            val resumed = pipeline.pushPcm48k(stream = 2L, index = 0L, receivedAtMillis = 10_500L, samples48k = block)
-            assertTrue(resumed.interrupted)
-            assertTrue(resumed.capturedSlots.isEmpty())
-            for (i in 1 until 500) {
-                val out = pipeline.pushPcm48k(stream = 2L, index = i.toLong(), receivedAtMillis = 10_500L + i * 10L, samples48k = block)
-                assertTrue(out.capturedSlots.isEmpty(), "Incomplete interrupted slot must not be emitted")
+            // 1.0 s audio dropout (5.0..6.0 s) and stream restarts at 6.0 s -> zero-fill gap and still decode!
+            for (i in 600 until 1500) {
+                val chunk = slot48k.copyOfRange(i * blockSize, (i + 1) * blockSize)
+                val out = pipeline.pushPcm48k(
+                    stream = 2L,
+                    index = (i - 600).toLong(),
+                    receivedAtMillis = i * 10L,
+                    samples48k = chunk,
+                )
+                if (i == 600) assertTrue(out.interrupted) else assertFalse(out.interrupted)
+                captured += out.capturedSlots
             }
+        }
+        assertEquals(1, captured.size)
+        assertEquals(0L, captured.single().slotStartUtcMillis)
+        assertTrue(captured.single().isFullSlot)
+        assertEquals(180_000, captured.single().samples12k.size)
+
+        Ft8SlotDecoder(dsp).use { decoder ->
+            val decoded = decoder.decodeSlot(captured.single().samples12k, utcMillis = 0L, depth = Ft8DecodeDepth.DEEP)
+            val match = decoded.messages.firstOrNull { it.callsignFrom == "BG5GEB" }
+            assertNotNull(match, "Expected FT8 message to still decode after 1s audio dropout")
+            assertEquals("CQ BG5GEB PM01", match.formattedText())
         }
     }
 
     @Test
-    fun lateStartWaitsForNextBoundaryAndEmitsOnlyCompleteWindows() {
+    fun lateStartZeroPadsLeadingAudioAndDecodesCurrentCycle() {
         val block = ShortArray(480)
         Ft8AudioPipeline(dsp).use { pipeline ->
             val slots = mutableListOf<Ft8CapturedSlot>()
             for (i in 0 until 2975) {
                 val out = pipeline.pushPcm48k(1, i.toLong(), 250 + i * 10L, block)
                 assertFalse(out.interrupted)
+                assertFalse(out.waitingForBoundary)
                 slots += out.capturedSlots
             }
-            assertEquals(listOf(15_000L, 15_000L), slots.map { it.slotStartUtcMillis })
-            assertEquals(listOf(false, true), slots.map { it.isFullSlot })
-            assertEquals(listOf(162_000, 180_000), slots.map { it.samples12k.size })
+            // Starting at 0.25 s captures 14.75 s of cycle 0 and full 15 s of cycle 15_000
+            assertEquals(listOf(0L, 0L, 15_000L, 15_000L), slots.map { it.slotStartUtcMillis })
+            assertEquals(listOf(false, true, false, true), slots.map { it.isFullSlot })
+            assertEquals(listOf(162_000, 180_000, 162_000, 180_000), slots.map { it.samples12k.size })
         }
     }
 

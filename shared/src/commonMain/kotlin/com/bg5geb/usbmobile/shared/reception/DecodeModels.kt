@@ -245,6 +245,39 @@ object DecodeMath {
         return "${freqHz.roundToInt()} Hz"
     }
 
+    fun formatCompactSnr(snr: Int): String {
+        if (snr == Ft8Constants.SNR_UNKNOWN) return "--"
+        val sign = if (snr >= 0) "+" else "-"
+        val magnitude = abs(snr)
+        val digits = if (magnitude < 10) "0$magnitude" else magnitude.toString()
+        return "$sign$digits"
+    }
+
+    fun formatCompactDt(timeSec: Float): String {
+        if (!timeSec.isFinite()) return "--"
+        val tenths = (timeSec * 10f).roundToInt()
+        if (tenths == 0) return "0.0"
+        val sign = if (tenths > 0) "+" else "-"
+        val absTenths = abs(tenths)
+        return "$sign${absTenths / 10}.${absTenths % 10}"
+    }
+
+    fun formatCompactFreq(freqHz: Float): String {
+        if (!freqHz.isFinite() || freqHz <= 0f) return "--"
+        return freqHz.roundToInt().toString()
+    }
+
+    /** 5 格信号强度条格数（0..5），与 FT8AF SignalBar 映射一致。 */
+    fun signalBarCount(snr: Int): Int {
+        if (snr == Ft8Constants.SNR_UNKNOWN) return 0
+        val norm = ((snr + 25).toFloat() / 30f).coerceIn(0f, 1f)
+        return (norm * 5f).toInt().coerceIn(0, 5)
+    }
+
+    /** 距离当前周期结束的剩余整秒数（向上取整），供极简进度条右侧倒计时显示。 */
+    fun remainingSeconds(remainingMillis: Long): Int =
+        ((remainingMillis.coerceAtLeast(0L) + 999L) / 1000L).toInt()
+
     fun isClockDriftWarning(timeSec: Float): Boolean =
         timeSec.isFinite() && abs(timeSec) >= clockDriftWarningSec
 

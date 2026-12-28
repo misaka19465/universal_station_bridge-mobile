@@ -482,21 +482,13 @@ class ReceptionSession internal constructor(
             return
         }
 
-        // 3. 音频连接或整机会话掉线/重连：丢弃未完成时隙并保留既有结果。
+        // 3. 音频连接或整机会话掉线/重连：FT8 保留当前周期已采样本（重连后补零仍尝试解码），仅更新在线状态。
         val audioOnline = sessionState.audio.connection == Connection.CONNECTED && sessionState.direction == Direction.RX
         if (!audioOnline) {
             val wasOnline = previous.audio.connection == Connection.CONNECTED && previous.direction == Direction.RX
             if (wasOnline || wasReceivingAudio || activeCapturingSlotUtc() != null) {
-                val abandoned = resetActiveCapture(InterruptionReason.DISCONNECTED, clearCrossSlot = true)
-                // NOTE: 挂起或主动断开前在 onForeground 已处理，此处覆盖运行中掉线。
-                if (foreground) {
-                    recordInterruption(
-                        SlotInterruption(
-                            reason = InterruptionReason.DISCONNECTED,
-                            startedAtUtcMillis = now,
-                            affectedSlotUtcMillis = abandoned,
-                        )
-                    )
+                if (activeModeId != ReceptionModeId.FT8) {
+                    resetActiveCapture(InterruptionReason.DISCONNECTED, clearCrossSlot = true)
                 }
                 wasReceivingAudio = false
             }
@@ -549,16 +541,8 @@ class ReceptionSession internal constructor(
             handleClockJump(jumpedNow)
         } else if (block.discontinuity == AudioDiscontinuity.CLOCK_JUMP && !duplicateTickJump) {
             handleClockJump(clock())
-        } else if (block.discontinuity == AudioDiscontinuity.STREAM_GAP) {
-            val abandoned = resetActiveCapture(InterruptionReason.AUDIO_DROPOUT, clearCrossSlot = false)
-            recordInterruption(
-                SlotInterruption(
-                    reason = InterruptionReason.AUDIO_DROPOUT,
-                    startedAtUtcMillis = block.receivedAtMillis,
-                    affectedSlotUtcMillis = abandoned,
-                )
-            )
         }
+        // NOTE: STREAM_GAP 不丢弃当前周期缓冲，由音频管线在缺失区间补零后继续尝试解码。
 
         val hasNonZero = block.samples.any { it != 0.toShort() }
         val nextAudioLevel = audioLevelAccumulator.pushPcm16(block.samples)
@@ -587,20 +571,6 @@ class ReceptionSession internal constructor(
         }
 
         val step = pipeline.push(block)
-
-        if (step.interrupted && !clockJumpedPendingAlign && block.discontinuity == AudioDiscontinuity.NONE) {
-            recordInterruption(
-                SlotInterruption(
-                    reason = InterruptionReason.AUDIO_DROPOUT,
-                    startedAtUtcMillis = block.receivedAtMillis,
-                    affectedSlotUtcMillis = step.abandonedSlotUtcMillis,
-                )
-            )
-            currentSlotHadSignal = false
-            currentSlotUtcForSignal = -1L
-            activeCaptureSequenceId = 0L
-            activeCaptureSlotUtc = -1L
-        }
 
         for (frame in step.spectrumFrames) {
             publishSpectrumFrame(frame)
@@ -807,6 +777,32 @@ class ReceptionSession internal constructor(
             return
         }
         val now = clock()
+        if (activeModeId == ReceptionModeId.FT8 && !lastDeviceState.receivingAudio) {
+            val expired = ft8Pipeline?.flushExpired(now)
+            if (expired != null) {
+                val hadSignal = if (expired.slotStartUtcMillis == currentSlotUtcForSignal) {
+                    currentSlotHadSignal
+                } else {
+                    expired.samples12k.any { it != 0f }
+                }
+                val sequenceId = if (activeCaptureSequenceId != 0L && activeCaptureSlotUtc == expired.slotStartUtcMillis) {
+                    activeCaptureSequenceId
+                } else {
+                    nextSlotSequenceId++
+                }
+                ft8Scheduler?.submit(
+                    sequenceId = sequenceId,
+                    slot = expired,
+                    depth = preferences.decodeDepth,
+                    ownCallsign = preferences.ownCallsign,
+                    hadSignal = hadSignal,
+                )
+                currentSlotUtcForSignal = -1L
+                currentSlotHadSignal = false
+                activeCaptureSequenceId = 0L
+                activeCaptureSlotUtc = -1L
+            }
+        }
         val periodMs = activePeriodMillis()
         val sync = computeSlotSyncMillis(now, periodMs)
         mutableState.update { current ->
