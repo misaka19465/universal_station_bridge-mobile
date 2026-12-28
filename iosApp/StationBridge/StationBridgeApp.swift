@@ -4,19 +4,30 @@ import SwiftUI
 @main
 struct StationBridgeApp: App {
   @Environment(\.scenePhase) private var scenePhase
-  private let session = DeviceSession()
+  private let session: DeviceSession
+  private let reception: ReceptionSession
 
   init() {
     PlatformFt8Dsp.shared.register(dsp: IosFt8Dsp.shared)
+    let session = DeviceSession()
+    self.session = session
+    self.reception = ReceptionSession(deviceSession: session)
   }
 
   var body: some Scene {
     WindowGroup {
-      StationTabs(session: session)
+      StationTabs(session: session, reception: reception)
     }
     .onChange(of: scenePhase) { phase in
       if phase != .inactive {
-        session.setForeground(foreground: phase == .active)
+        let active = phase == .active
+        if active {
+          session.setForeground(foreground: true)
+          reception.setForeground(foreground: true)
+        } else {
+          reception.setForeground(foreground: false)
+          session.setForeground(foreground: false)
+        }
       }
     }
   }
@@ -28,18 +39,25 @@ private enum StationTab: String {
 
 private struct StationTabs: View {
   let session: DeviceSession
+  let reception: ReceptionSession
   @State private var state: SessionState
+  @State private var receptionState: ReceptionState
   @State private var observation: Shared.Subscription?
+  @State private var receptionObservation: Shared.Subscription?
   @SceneStorage("selectedTab") private var tab = StationTab.device
   @State private var source: StationTab?
   @AppStorage("theme") private var theme = ThemeChoice.system
   @AppStorage("keepAwake") private var keepAwake = false
+  @AppStorage("callsign") private var callsign = ""
+  @AppStorage("noiseReduction") private var noiseReduction = false
   @State private var localNotice: LocalNotice?
   @Environment(\.scenePhase) private var scenePhase
 
-  init(session: DeviceSession) {
+  init(session: DeviceSession, reception: ReceptionSession) {
     self.session = session
+    self.reception = reception
     _state = State(initialValue: session.currentState)
+    _receptionState = State(initialValue: reception.currentState)
   }
 
   private var preventSleep: Bool {
@@ -57,13 +75,18 @@ private struct StationTabs: View {
       .tag(StationTab.device)
 
       NavigationStack {
-        SpectrumView(state: state, openDevice: openDevice)
+        SpectrumView(state: state, receptionState: receptionState, openDevice: openDevice)
       }
       .tabItem { Label("Spectrum", systemImage: "waveform") }
       .tag(StationTab.spectrum)
 
       NavigationStack {
-        DecodeView(state: state, openDevice: openDevice)
+        DecodeView(
+          state: state,
+          receptionState: receptionState,
+          reception: reception,
+          openDevice: openDevice
+        )
       }
       .tabItem { Label("Decode", systemImage: "text.bubble") }
       .tag(StationTab.decode)
@@ -80,8 +103,14 @@ private struct StationTabs: View {
     .preferredColorScheme(theme.colorScheme)
     .onAppear {
       observation = session.observe { state = $0 }
+      receptionObservation = reception.observe { receptionState = $0 }
+      syncPreferences()
+      activateIfNeeded(tab)
       UIApplication.shared.isIdleTimerDisabled = preventSleep
     }
+    .onChange(of: tab) { activateIfNeeded($0) }
+    .onChange(of: callsign) { _ in syncPreferences() }
+    .onChange(of: noiseReduction) { _ in syncPreferences() }
     .onChange(of: preventSleep) { UIApplication.shared.isIdleTimerDisabled = $0 }
     .onChange(of: state.connection) { connection in
       if connection == .connected, let source {
@@ -91,8 +120,24 @@ private struct StationTabs: View {
     .onDisappear {
       observation?.cancel()
       observation = nil
+      receptionObservation?.cancel()
+      receptionObservation = nil
       UIApplication.shared.isIdleTimerDisabled = false
     }
+  }
+
+  private func activateIfNeeded(_ currentTab: StationTab) {
+    if currentTab == .spectrum || currentTab == .decode {
+      reception.activate()
+    }
+  }
+
+  private func syncPreferences() {
+    reception.updatePreferences(
+      ownCallsign: callsign,
+      noiseReduction: noiseReduction,
+      decodeDepth: .deep
+    )
   }
 
   private func select(_ destination: StationTab) {

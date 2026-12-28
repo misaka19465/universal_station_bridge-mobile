@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -25,12 +26,14 @@ import kotlin.time.TimeSource
 class DeviceSession internal constructor(
     private val transport: Transport,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     constructor() : this(WebSocketTransport("ws://192.168.4.1:80"))
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow(SessionState())
-    private val audio = MutableSharedFlow<AudioBlock>(extraBufferCapacity = 25, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val audio = MutableSharedFlow<AudioBlock>(extraBufferCapacity = 100, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val serial = MutableSharedFlow<SerialChunk>(extraBufferCapacity = 128)
     private val streams = MutableStateFlow(0L)
     private val demand = MutableStateFlow(Demand())
@@ -54,13 +57,13 @@ class DeviceSession internal constructor(
             mutableState.update { it.reset(Connection.CONNECTING) }
             // NOTE: 固件异步释放独占连接，立即重新握手可能收到旧连接的 409 或断连。
             lastClose?.let { delay(100 - it.elapsedNow().inWholeMilliseconds) }
-            val device = LiveDevice(transport, mutableState, audio, serial, streams)
+            val device = LiveDevice(transport, mutableState, audio, serial, streams, clock, timeSource)
             active.value = Active(request.attempt, device)
             try {
                 device.run()
             } finally {
                 active.value = null
-                lastClose = TimeSource.Monotonic.markNow()
+                lastClose = timeSource.markNow()
             }
         }
     }.also { it.invokeOnCompletion { transport.close() } }

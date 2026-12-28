@@ -17,12 +17,16 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 import kotlin.time.TimeSource
 
+/** 音频流边界变化原因，供接收会话区分首包启动、丢包断流与时钟跳变。 */
+enum class AudioDiscontinuity { NONE, STREAM_START, STREAM_GAP, CLOCK_JUMP }
+
 /** stream 变化或 index 不连续时，消费者须舍弃不完整时隙。索引只反映手机实际收到的包。 */
 class AudioBlock internal constructor(
     val stream: Long,
     val index: Long,
     val receivedAtMillis: Long,
     val samples: ShortArray,
+    val discontinuity: AudioDiscontinuity = AudioDiscontinuity.NONE,
 )
 
 internal class AudioClient(
@@ -31,11 +35,13 @@ internal class AudioClient(
     private val state: MutableStateFlow<SessionState>,
     private val incoming: MutableSharedFlow<AudioBlock>,
     private val nextStream: () -> Long,
+    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val tx = MutableStateFlow<Job?>(null)
     private var stream = 0L
     private var index = 0L
-    private var start = TimeSource.Monotonic.markNow()
+    private var start = timeSource.markNow()
     private var utc = 0L
     private var zeroFrames = 0
 
@@ -48,15 +54,19 @@ internal class AudioClient(
     fun receive(data: ByteArray) {
         if (state.value.direction != Direction.RX) return
         val samples = decodePcm(data)
-        val now = Clock.System.now().toEpochMilliseconds()
+        val now = clock()
         val elapsed = start.elapsedNow().inWholeMilliseconds
         // NOTE: 固件没有序号或采集时间戳。按样本数和两种时钟划分明显中断，不估算精确丢包位置。
-        if (state.value.reception == Reception.WAITING || elapsed - index * 10 !in -200..200 ||
-            now - utc - elapsed !in -250..250
-        ) {
+        val discontinuity = when {
+            state.value.reception == Reception.WAITING -> AudioDiscontinuity.STREAM_START
+            now - utc - elapsed !in -250..250 -> AudioDiscontinuity.CLOCK_JUMP
+            elapsed - index * 10 !in -200..200 -> AudioDiscontinuity.STREAM_GAP
+            else -> AudioDiscontinuity.NONE
+        }
+        if (discontinuity != AudioDiscontinuity.NONE) {
             stream = nextStream()
             index = 0
-            start = TimeSource.Monotonic.markNow()
+            start = timeSource.markNow()
             utc = now
             zeroFrames = 0
         }
@@ -69,7 +79,7 @@ internal class AudioClient(
             }
             if (it.direction == Direction.RX && it.reception != reception) it.copy(reception = reception) else it
         }
-        incoming.tryEmit(AudioBlock(stream, index++, now, samples))
+        incoming.tryEmit(AudioBlock(stream, index++, now, samples, discontinuity))
     }
 
     suspend fun setReceiving(enabled: Boolean) {
@@ -145,14 +155,14 @@ internal class AudioClient(
                 if (pressed.status.outputs != PTT || pressed.status.timedOut != 0) reject(ResultCode.NOT_READY)
                 state.update { it.copy(transmitting = true) }
             }
-            val start = TimeSource.Monotonic.markNow()
-            val utc = Clock.System.now().toEpochMilliseconds()
+            val start = timeSource.markNow()
+            val utc = clock()
             val blocks = maxOf(2, (samples.size - 1) / BLOCK_SAMPLES + 1)
             repeat(blocks) { i ->
                 delay(i * 10L - start.elapsedNow().inWholeMilliseconds)
                 currentCoroutineContext().ensureActive()
                 val elapsed = start.elapsedNow().inWholeMilliseconds
-                if (Clock.System.now().toEpochMilliseconds() - utc - elapsed !in -250..250)
+                if (clock() - utc - elapsed !in -250..250)
                     throw BridgeException(Failure.CLOCK_CHANGED)
                 if (elapsed - i * 10L > 60) throw BridgeException(Failure.TIMEOUT)
                 control.checkBase(base)

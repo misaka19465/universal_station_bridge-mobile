@@ -443,36 +443,359 @@
         }
       }
     },
-    "This version shows audio status and input level only." : {
+    "Receiving audio from USB and updating spectrum frames." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This version shows audio status and input level only."
+            "value" : "Receiving audio from USB and updating spectrum frames."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前版本仅显示接收状态和电平。"
+            "value" : "正在接入 USB 音频并更新实时频谱。"
           }
         }
       }
     },
-    "FT8 decoding is unavailable in this version." : {
+    "Aligned to UTC slots and listening for FT8 signals." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "FT8 decoding is unavailable in this version."
+            "value" : "Aligned to UTC slots and listening for FT8 signals."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当前版本尚不支持 FT8 解码。"
+            "value" : "已按 UTC 时隙对齐，正在监听 FT8 信号。"
+          }
+        }
+      }
+    },
+    "Reception" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reception"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接收会话"
+          }
+        }
+      }
+    },
+    "USB in use" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB in use"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端点已被占用"
+          }
+        }
+      }
+    },
+    "Clock changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock changed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时钟已跳变"
+          }
+        }
+      }
+    },
+    "Waiting for full slot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for full slot"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待完整时隙"
+          }
+        }
+      }
+    },
+    "Decoder unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decoder unavailable"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解码器不可用"
+          }
+        }
+      }
+    },
+    "Waiting for the next UTC boundary so a complete slot can be decoded." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the next UTC boundary so a complete slot can be decoded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待下一条 UTC 时隙边界，以采集完整时隙进行解码。"
+          }
+        }
+      }
+    },
+    "UTC clock jumped. Incomplete slot discarded; re-aligning to the next boundary." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UTC clock jumped. Incomplete slot discarded; re-aligning to the next boundary."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检测到 UTC 时钟跳变，已放弃不完整时隙并重新对齐边界。"
+          }
+        }
+      }
+    },
+    "Audio stream interrupted. Reconnecting and waiting for a fresh slot." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio stream interrupted. Reconnecting and waiting for a fresh slot."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音频流已中断，正在重连并等待新的完整时隙。"
+          }
+        }
+      }
+    },
+    "FT8 signal processor failed to initialize on this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FT8 signal processor failed to initialize on this device."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机未能初始化 FT8 信号处理模块。"
+          }
+        }
+      }
+    },
+    "Audio is receiving normally, but no valid FT8 messages were decoded." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio is receiving normally, but no valid FT8 messages were decoded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音频接收正常，但最近完整时隙未解出有效 FT8 报文。"
+          }
+        }
+      }
+    },
+    "UTC %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UTC %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UTC %@"
+          }
+        }
+      }
+    },
+    "Decoding slot…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decoding slot…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在解码时隙…"
+          }
+        }
+      }
+    },
+    "%lld / %lld s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld / %2$lld s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld / %2$lld 秒"
+          }
+        }
+      }
+    },
+    "Next slot in %lld s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next slot in %lld s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 秒后进入下一时隙"
+          }
+        }
+      }
+    },
+    "Audio disconnected. Incomplete slot discarded; earlier results kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio disconnected. Incomplete slot discarded; earlier results kept."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音频连接中断，已放弃不完整时隙并保留既有结果。"
+          }
+        }
+      }
+    },
+    "Audio stream gap detected. Incomplete slot discarded." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio stream gap detected. Incomplete slot discarded."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音频流出现断流，已放弃当前不完整时隙。"
+          }
+        }
+      }
+    },
+    "UTC clock jump detected. Re-aligning slot timing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UTC clock jump detected. Re-aligning slot timing."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检测到 UTC 时钟跳变，已按新时间重新对齐。"
+          }
+        }
+      }
+    },
+    "Radio preset changed. Separated old and new audio samples." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio preset changed. Separated old and new audio samples."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已切换电台机型，已隔开新旧音频样本。"
+          }
+        }
+      }
+    },
+    "Reception paused while in background. Earlier results kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reception paused while in background. Earlier results kept."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用曾进入后台或锁屏，已标示中断区间并保留既有结果。"
           }
         }
       }

@@ -2,6 +2,7 @@ package com.bg5geb.usbmobile.shared.ft8
 
 import com.bg5geb.usbmobile.shared.bridge.AudioBlock
 import kotlin.math.abs
+import kotlin.math.log10
 
 /**
  * 接收音频流前端：将 USB 48 kHz 单声道 PCM 块经 Blackman-sinc FIR 抽取为 12 kHz，
@@ -36,10 +37,20 @@ class Ft8AudioPipeline(
     private var samplesToSkip = 0
     private var slotFill = 0
 
+    /** 当前正在采集的已对齐时隙起点（UTC 毫秒）；等待边界或未启动时为 null。 */
+    val activeSlotUtcMillis: Long?
+        get() = if (slotStartUtc >= 0L && samplesToSkip == 0 && slotFill > 0) slotStartUtc else null
+
     data class StepOutput(
         val spectrumFrames: List<Ft8SpectrumFrame>,
         val capturedSlots: List<Ft8CapturedSlot>,
         val interrupted: Boolean,
+        val slotStartUtcMillis: Long = -1L,
+        val waitingForBoundary: Boolean = false,
+        val slotElapsedMillis: Long = 0L,
+        val waitingRemainingMillis: Long = 0L,
+        val peakDbfs: Float = -120f,
+        val abandonedSlotUtcMillis: Long? = null,
     )
 
     fun setSpectrumOptions(
@@ -88,7 +99,9 @@ class Ft8AudioPipeline(
                 (slotStartUtc >= 0 && abs(receivedAtMillis - sampleUtc) > 250L)
             )
 
+        var abandonedSlot: Long? = null
         if (discontinuity) {
+            abandonedSlot = activeSlotUtcMillis
             decimator.reset()
             spectrum.reset()
             fftFill = 0
@@ -99,6 +112,7 @@ class Ft8AudioPipeline(
         expectedIndex = index + 1
         expectedUtcMillis = receivedAtMillis + blockDurationMs
 
+        val peakDbfs = computePeakDbfs(samples48k)
         val samples12k = decimator.processInt16(samples48k)
         val frames = ArrayList<Ft8SpectrumFrame>(1)
         val slots = ArrayList<Ft8CapturedSlot>(2)
@@ -124,7 +138,27 @@ class Ft8AudioPipeline(
         }
 
         captureSlots(receivedAtMillis, samples12k, slots)
-        return StepOutput(frames, slots, discontinuity)
+        return StepOutput(
+            spectrumFrames = frames,
+            capturedSlots = slots,
+            interrupted = discontinuity,
+            slotStartUtcMillis = slotStartUtc,
+            waitingForBoundary = samplesToSkip > 0,
+            slotElapsedMillis = slotFill * 1000L / Ft8Constants.SAMPLE_RATE,
+            waitingRemainingMillis = samplesToSkip * 1000L / Ft8Constants.SAMPLE_RATE,
+            peakDbfs = peakDbfs,
+            abandonedSlotUtcMillis = abandonedSlot,
+        )
+    }
+
+    private fun computePeakDbfs(samples: ShortArray): Float {
+        var peak = 0
+        for (s in samples) {
+            val v = if (s == Short.MIN_VALUE) 32768 else abs(s.toInt())
+            if (v > peak) peak = v
+        }
+        if (peak == 0) return -120f
+        return (20.0 * log10(peak / 32768.0)).toFloat().coerceIn(-120f, 0f)
     }
 
     private fun captureSlots(utcMillis: Long, samples: FloatArray, slots: MutableList<Ft8CapturedSlot>) {

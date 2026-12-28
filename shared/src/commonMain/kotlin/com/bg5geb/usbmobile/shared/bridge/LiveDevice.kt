@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 /** 从首次四路握手到整机断联。重连只替换各自的 SocketPeer。 */
 internal class LiveDevice(
@@ -23,13 +25,15 @@ internal class LiveDevice(
     pcm: MutableSharedFlow<AudioBlock>,
     incoming: MutableSharedFlow<SerialChunk>,
     streams: MutableStateFlow<Long>,
+    clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val nextStream = { streams.updateAndGet { it + 1 } }
     private val links = Endpoint.entries.associateWith { id ->
         EndpointLink(id, transport) { endpoint -> state.update { it.withEndpoint(id, endpoint) } }
     }
     val control = ControlClient(links.getValue(Endpoint.CONTROL), state)
-    val audio = AudioClient(links.getValue(Endpoint.AUDIO), control, state, pcm, nextStream)
+    val audio = AudioClient(links.getValue(Endpoint.AUDIO), control, state, pcm, nextStream, clock, timeSource)
     private val a = SerialClient(Port.A, links.getValue(Endpoint.A), state, incoming, nextStream)
     private val b = SerialClient(Port.B, links.getValue(Endpoint.B), state, incoming, nextStream)
 

@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.DeviceSession
 import com.bg5geb.usbmobile.shared.bridge.SessionState
+import com.bg5geb.usbmobile.shared.reception.ReceptionSession
+import com.bg5geb.usbmobile.shared.reception.ReceptionState
 
 private enum class Tab(val title: Int, val icon: Int) {
     DEVICE(R.string.device, R.drawable.ic_device),
@@ -62,11 +65,13 @@ internal fun StationBridgeApp(
     connect: () -> Unit,
     disconnect: () -> Unit,
     session: DeviceSession,
+    reception: ReceptionSession? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.DEVICE) }
     var source by rememberSaveable { mutableStateOf<Tab?>(null) }
     val pages = rememberSaveableStateHolder()
     val invalidInputs = remember { mutableStateMapOf<Any, String>() }
+    val receptionState by reception?.state?.collectAsState() ?: remember { mutableStateOf(ReceptionState()) }
     fun select(destination: Tab) {
         source = null
         tab = destination
@@ -74,6 +79,17 @@ internal fun StationBridgeApp(
     fun openDevice() {
         source = tab
         tab = Tab.DEVICE
+    }
+
+    // NOTE: 首次进入频谱或解码时才启动音频接收会话，切回设备或设置不停止正在进行的接收与解码。
+    LaunchedEffect(tab, reception) {
+        if (tab == Tab.SPECTRUM || tab == Tab.DECODE) reception?.activate()
+    }
+    LaunchedEffect(preferences.callsign, preferences.noiseReduction, reception) {
+        reception?.updatePreferences(
+            ownCallsign = preferences.callsign,
+            noiseReduction = preferences.noiseReduction,
+        )
     }
 
     // NOTE: 只有从接收页主动前往连接时才返回。手动选栏或取消连接即撤销此次跳转。
@@ -117,8 +133,8 @@ internal fun StationBridgeApp(
                         source = null
                         disconnect()
                     }
-                    Tab.SPECTRUM -> SpectrumScreen(state, ::openDevice)
-                    Tab.DECODE -> DecodeScreen(state, ::openDevice)
+                    Tab.SPECTRUM -> SpectrumScreen(state, receptionState, ::openDevice)
+                    Tab.DECODE -> DecodeScreen(state, receptionState, reception, ::openDevice)
                     Tab.SETTINGS -> SettingsScreen(preferences)
                 }
             }
