@@ -305,9 +305,13 @@ internal fun SpectrumScreen(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palette = if (isDark) DarkSpectrumPalette else LightSpectrumPalette
     val spectrumWidth = preferences.spectrumWidth
-    // 保留会话与持久化中的真实 TX 频点，不因收窄频谱显示宽度而展示失真数值
-    val txFreqHz = if (reception != null) receptionState.txFreqHz else preferences.txFreqHz
-    val canSelectTx = SpectrumMath.canSelectTxOnSpectrum(preferences.sameFrequency, preferences.holdTx)
+    // NOTE: 只隐藏不支持发射的模式下的标线，不改动已保存的发射频点。
+    val txFreqHz = when {
+        !receptionState.activeMode.supportsTransmit -> 0
+        reception != null -> receptionState.txFreqHz
+        else -> preferences.txFreqHz
+    }
+    val canSelectTx = txFreqHz > 0 && SpectrumMath.canSelectTxOnSpectrum(preferences.sameFrequency, preferences.holdTx)
 
     val waterfallBuffer = remember { WaterfallBuffer() }
     val peakState = remember { ColumnarPeakState() }
@@ -375,7 +379,7 @@ internal fun SpectrumScreen(
     }
 
     val onTouchMove: (Int) -> Unit = { freqHz ->
-        if (freqHz > 0) {
+        if (txFreqHz > 0 && freqHz > 0) {
             touchedFreqHz = freqHz
             touchTimeoutFrames = SpectrumMath.touchLineTimeoutFrames
             touchInteractionId++
@@ -438,8 +442,8 @@ internal fun SpectrumScreen(
             txFreqHz = txFreqHz,
             touchedFreqHz = touchedFreqHz,
             canSelectTx = canSelectTx,
-            periodMillis = receptionState.activeMode.periodSeconds.coerceAtLeast(1) * 1000L,
-            slots = receptionState.ft8Slots,
+            periodMillis = receptionState.activeMode.periodMillis,
+            slots = receptionState.activeFt8Slots,
             markMessages = preferences.markMessages,
             ownCallsign = preferences.callsign,
             formatMessage = { msg -> reception?.formatMessage(msg) ?: msg.formattedText() },
@@ -471,15 +475,6 @@ private fun SpectrumTopBar(
     canSelectTx: Boolean,
     onAdjustTx: (Int) -> Unit,
 ) {
-    val freqLabel = if (touchedFreqHz > 0) {
-        stringResource(R.string.width_hz, touchedFreqHz)
-    } else {
-        stringResource(R.string.tx_freq_hz, txFreqHz)
-    }
-    val increaseLabel = stringResource(R.string.increase_tx_freq)
-    val decreaseLabel = stringResource(R.string.decrease_tx_freq)
-    val txContentDesc = stringResource(R.string.tx_freq_hz, txFreqHz)
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -494,8 +489,12 @@ private fun SpectrumTopBar(
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
         )
+        if (txFreqHz <= 0) return@Row
+        val increaseLabel = stringResource(R.string.increase_tx_freq)
+        val decreaseLabel = stringResource(R.string.decrease_tx_freq)
+        val txContentDesc = stringResource(R.string.tx_freq_hz, txFreqHz)
         Text(
-            text = freqLabel,
+            text = if (touchedFreqHz > 0) stringResource(R.string.width_hz, touchedFreqHz) else txContentDesc,
             modifier = Modifier.semantics {
                 contentDescription = txContentDesc
                 if (canSelectTx) {
@@ -605,7 +604,7 @@ private fun ColumnarSpectrumStrip(
         }
 
         // 触摸参考线
-        if (touchedFreqHz > 0 && spectrumWidthHz > 0) {
+        if (txFreqHz > 0 && touchedFreqHz > 0 && spectrumWidthHz > 0) {
             val tx = touchedFreqHz.toFloat() / spectrumWidthHz.toFloat() * w
             drawLine(TouchCursorColor, Offset(tx, 0f), Offset(tx, h), strokeWidth = 1.dp.toPx())
         }
@@ -891,7 +890,7 @@ private fun WaterfallDisplayCanvas(
         }
 
         // 5. 触摸青色参考线与频率读数
-        if (touchedFreqHz > 0 && spectrumWidthHz > 0) {
+        if (txFreqHz > 0 && touchedFreqHz > 0 && spectrumWidthHz > 0) {
             val tx = touchedFreqHz.toFloat() / spectrumWidthHz.toFloat() * w
             drawLine(TouchCursorColor, Offset(tx, 0f), Offset(tx, h), strokeWidth = 1.dp.toPx())
             val label = "${touchedFreqHz}Hz"
@@ -1002,13 +1001,15 @@ private fun SpectrumBottomBar(
                 onClick = onToggleNoiseReduction,
             )
 
-            SpectrumToggleChip(
-                label = stringResource(R.string.waterfall_toggle_msg),
-                accessibilityLabel = stringResource(R.string.mark_messages),
-                active = markMessages,
-                palette = palette,
-                onClick = onToggleMarkMessages,
-            )
+            if (receptionState.activeIsFt8) {
+                SpectrumToggleChip(
+                    label = stringResource(R.string.waterfall_toggle_msg),
+                    accessibilityLabel = stringResource(R.string.mark_messages),
+                    active = markMessages,
+                    palette = palette,
+                    onClick = onToggleMarkMessages,
+                )
+            }
 
             SpectrumInputLevelIndicator(
                 level = receptionState.audioLevel,

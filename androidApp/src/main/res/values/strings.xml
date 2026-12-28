@@ -75,6 +75,8 @@
     <string name="utc_clock">%1$s UTC</string>
     <string name="muted_help">RX audio is muted on USB.</string>
     <string name="mode">Mode</string>
+    <string name="mode_none">None</string>
+    <string name="select_mode_first">Please select a mode first</string>
     <string name="filter_all">All</string>
     <string name="filter_cq">CQ</string>
     <string name="filter_to_me">Mine</string>

@@ -218,12 +218,44 @@ internal fun DecodeScreen(
     reception: ReceptionSession?,
     openDevice: () -> Unit,
 ) {
-    val palette = rememberDecodePalette()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val activeMode = receptionState.activeMode
+    val selectMode: (ReceptionModeDescriptor) -> Unit = { mode ->
+        if (mode.id != activeMode.id) reception?.selectMode(mode.id)
+    }
+    if (activeMode.resultKind == ModeResultKind.NONE) {
+        Box(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+            DecodeModeSelector(
+                receptionState,
+                selectMode,
+                modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+            )
+            Column(
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_info),
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp).testTag("decode_mode_info"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                )
+                Text(
+                    text = stringResource(R.string.select_mode_first),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        return
+    }
+
+    val palette = rememberDecodePalette()
     var inspected by remember { mutableStateOf<InspectedMessage?>(null) }
 
-    val activeMode = receptionState.activeMode
     val isTextMode = activeMode.resultKind == ModeResultKind.TEXT_MESSAGES
     val isFt8 = receptionState.activeIsFt8
     val ownCallsign = preferences.callsign
@@ -345,18 +377,12 @@ internal fun DecodeScreen(
         DecodeTopBar(
             state = state,
             receptionState = receptionState,
-            activeMode = activeMode,
-            availableModes = receptionState.availableModes,
             isTextMode = isTextMode,
             compactMode = compactMode,
             searchOpen = searchOpen || searchQuery.isNotEmpty(),
             showSearchAction = showSearchAction,
             canClear = hasAnyResults && reception != null,
-            onSelectMode = { chosen ->
-                if (chosen.id != activeMode.id) {
-                    reception?.selectMode(chosen.id)
-                }
-            },
+            onSelectMode = selectMode,
             onToggleSearch = {
                 if (searchOpen && searchQuery.isNotEmpty()) {
                     searchQuery = ""
@@ -544,11 +570,85 @@ internal fun DecodeScreen(
 }
 
 @Composable
+private fun DecodeModeSelector(
+    receptionState: ReceptionState,
+    onSelectMode: (ReceptionModeDescriptor) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeMode = receptionState.activeMode
+    var modeMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    val noneLabel = stringResource(R.string.mode_none)
+    fun label(mode: ReceptionModeDescriptor) = if (mode.resultKind == ModeResultKind.NONE) noneLabel else mode.name
+    val activeLabel = label(activeMode)
+    val modeContentDesc = stringResource(R.string.mode)
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .testTag("decode_mode_selector")
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) { modeMenuExpanded = true }
+                .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
+                .semantics {
+                    heading()
+                    contentDescription = "$modeContentDesc $activeLabel"
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = activeLabel,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(if (modeMenuExpanded) 270f else 90f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        DropdownMenu(
+            expanded = modeMenuExpanded,
+            onDismissRequest = { modeMenuExpanded = false },
+        ) {
+            receptionState.availableModes.forEach { option ->
+                val isCurrent = option.id == activeMode.id
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = label(option),
+                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    trailingIcon = if (isCurrent) {
+                        {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else null,
+                    modifier = Modifier.semantics { selected = isCurrent },
+                    onClick = {
+                        modeMenuExpanded = false
+                        onSelectMode(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun DecodeTopBar(
     state: SessionState,
     receptionState: ReceptionState,
-    activeMode: ReceptionModeDescriptor,
-    availableModes: List<ReceptionModeDescriptor>,
     isTextMode: Boolean,
     compactMode: Boolean,
     searchOpen: Boolean,
@@ -559,8 +659,6 @@ private fun DecodeTopBar(
     onToggleCompact: () -> Unit,
     onClear: () -> Unit,
 ) {
-    var modeMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    val modeContentDesc = stringResource(R.string.mode)
     val abnormalStatusLabel: Int? = when {
         state.connection != Connection.CONNECTED -> null
         receptionState.status == ReceptionStatus.TRANSMITTING -> R.string.tx
@@ -583,68 +681,7 @@ private fun DecodeTopBar(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Box {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button) { modeMenuExpanded = true }
-                        .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
-                        .testTag("decode_mode_selector")
-                        .semantics {
-                            heading()
-                            contentDescription = "$modeContentDesc ${activeMode.name}"
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = activeMode.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .rotate(if (modeMenuExpanded) 270f else 90f),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                DropdownMenu(
-                    expanded = modeMenuExpanded,
-                    onDismissRequest = { modeMenuExpanded = false },
-                ) {
-                    availableModes.forEach { option ->
-                        val isCurrent = option.id == activeMode.id
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = option.name,
-                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            },
-                            trailingIcon = if (isCurrent) {
-                                {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_check),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            } else null,
-                            modifier = Modifier.semantics { selected = isCurrent },
-                            onClick = {
-                                modeMenuExpanded = false
-                                onSelectMode(option)
-                            },
-                        )
-                    }
-                }
-            }
+            DecodeModeSelector(receptionState, onSelectMode)
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,

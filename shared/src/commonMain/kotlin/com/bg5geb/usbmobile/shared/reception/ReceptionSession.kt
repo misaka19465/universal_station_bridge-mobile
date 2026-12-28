@@ -49,11 +49,11 @@ import kotlin.time.TimeSource
  * - 时隙同步：基于手机 UTC 时钟与单调时钟对齐时隙边界，不拼接中断前后的残缺样本。
  * - 解码调度：将提前解（13.5 s）与完整解（15.0 s）卸载至独立单线程调度器，避免阻塞音频流。
  * - 异常处理：准确区分离线、端点占用、静音、无声、断流、机型切换、时钟跳变、挂起恢复与无有效信号。
- * - 模式扩展：首版默认仅注册 FT8，支持按模式保留独立结果且切模式不重建音频连接。
+ * - 模式切换：默认解码 FT8，可只接收频谱，按模式保留独立结果且不重建音频连接。
  */
 class ReceptionSession internal constructor(
     private val deviceSession: DeviceSession,
-    private val dspProvider: () -> Ft8Dsp? = { PlatformFt8Dsp.current() },
+    dspProvider: () -> Ft8Dsp? = { PlatformFt8Dsp.current() },
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val timeSource: TimeSource = TimeSource.Monotonic,
     pipelineDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
@@ -74,7 +74,7 @@ class ReceptionSession internal constructor(
     private val events = Channel<Event>(Channel.UNLIMITED)
     private val mutableState = MutableStateFlow(
         ReceptionState(
-            availableModes = listOf(FT8_MODE_DESCRIPTOR) + extraModes.map { it.descriptor },
+            availableModes = BUILT_IN_MODES + extraModes.map { it.descriptor },
             sync = computeSlotSync(clock(), FT8_MODE_DESCRIPTOR.periodSeconds),
         )
     )
@@ -101,9 +101,13 @@ class ReceptionSession internal constructor(
     val spectrumFrames = mutableSpectrum.asSharedFlow()
     val latestSpectrumFrame = mutableLatestSpectrum.asStateFlow()
 
+    private val dsp by lazy(dspProvider)
     private var ft8Pipeline: Ft8AudioPipeline? = null
     private var ft8Scheduler: Ft8DecodeScheduler? = null
-    private var activeModeId: ReceptionModeId = ReceptionModeId.FT8
+    private var decoderGeneration = 0L
+    private var activeMode = FT8_MODE_DESCRIPTOR
+    private val activeModeId get() = activeMode.id
+    private val usesBuiltInPipeline get() = activeMode in BUILT_IN_MODES
     private var preferences = ReceptionPreferences()
     private var activated = false
     private var foreground = true
@@ -141,21 +145,25 @@ class ReceptionSession internal constructor(
         data class TxFreqUpdated(val freqHz: Int) : Event
         data object ClearHistory : Event
         data object Tick : Event
-        data class DecodingChanged(val slotUtcMillis: Long?) : Event
+        data class FromDecoder(val generation: Long, val update: DecoderUpdate) : Event
+    }
+
+    private sealed interface DecoderUpdate {
+        data class DecodingChanged(val slotUtcMillis: Long?) : DecoderUpdate
         data class PassUpdated(
             val sequenceId: Long,
             val slotUtcMillis: Long,
             val messages: List<Ft8Message>,
             val isFinal: Boolean,
-            val hadSignal: Boolean,
-        ) : Event
+        ) : DecoderUpdate
         data class SlotDecoded(
             val sequenceId: Long,
             val result: Ft8SlotResult,
             val isFullSlot: Boolean,
             val hadSignal: Boolean,
-        ) : Event
-        data object DecodeJobDropped : Event
+            val hash10: Map<Long, String>,
+        ) : DecoderUpdate
+        data object DecodeJobDropped : DecoderUpdate
     }
 
     private val actor: Job = scope.launch {
@@ -262,12 +270,10 @@ class ReceptionSession internal constructor(
             is Event.TxFreqUpdated -> onTxFreqUpdated(event.freqHz)
             Event.ClearHistory -> onClearHistory()
             Event.Tick -> onTick()
-            is Event.DecodingChanged -> mutableState.update {
-                it.copy(isDecoding = event.slotUtcMillis != null, decodingSlotUtcMillis = event.slotUtcMillis)
+            is Event.FromDecoder -> {
+                // NOTE: 切换后旧解码器可能还有回调在排队，即使马上切回 FT8 也不能接收。
+                if (event.generation == decoderGeneration) onDecoderUpdate(event.update)
             }
-            is Event.PassUpdated -> onPassUpdated(event)
-            is Event.SlotDecoded -> onSlotDecoded(event)
-            Event.DecodeJobDropped -> mutableState.update { it.copy(droppedDecodeJobs = it.droppedDecodeJobs + 1) }
         }
     }
 
@@ -277,33 +283,15 @@ class ReceptionSession internal constructor(
         anchorUtcMillis = clock()
         anchorMark = timeSource.markNow()
 
-        val dsp = dspProvider()
-        if (dsp != null) {
+        dsp?.let { backend ->
             ft8Pipeline = Ft8AudioPipeline(
-                dsp = dsp,
+                dsp = backend,
                 window = preferences.fftWindow,
                 averaging = preferences.fftAveraging,
                 denoiseSpectrum = preferences.noiseReduction,
                 emitEarlyWindow = emitEarlyWindow,
             )
-            ft8Scheduler = Ft8DecodeScheduler(
-                dsp = dsp,
-                hashMap = hashMap,
-                decoderDispatcher = decoderDispatcher,
-                deepBudgetMillis = deepBudgetMillis,
-                onDecodingChanged = { events.trySend(Event.DecodingChanged(it)) },
-                onPassUpdate = { seqId, utc, msgs, final, hadSignal ->
-                    events.trySend(Event.PassUpdated(seqId, utc, msgs, final, hadSignal))
-                },
-                onSlotFinished = { seqId, result, full, hadSignal, hash10 ->
-                    hash10Snapshot = hash10
-                    events.trySend(Event.SlotDecoded(seqId, result, full, hadSignal))
-                },
-                onJobDropped = { events.trySend(Event.DecodeJobDropped) },
-            )
-            if (preferences.ownCallsign.isNotBlank()) {
-                ft8Scheduler?.seedCallsign(preferences.ownCallsign)
-            }
+            updateFt8Decoder()
         }
 
         lastDeviceState = deviceSession.currentState
@@ -317,8 +305,50 @@ class ReceptionSession internal constructor(
             it.copy(
                 active = true,
                 status = resolveStatus(lastDeviceState, aligned = false),
-                sync = computeSlotSyncMillis(clock(), activePeriodMillis()),
+                sync = computeSlotSyncMillis(clock(), activeMode.periodMillis),
             )
+        }
+    }
+
+    private fun updateFt8Decoder() {
+        val pipeline = ft8Pipeline ?: return
+        val enabled = activeModeId == ReceptionModeId.FT8
+        pipeline.slotCaptureEnabled = enabled
+        if (!enabled) {
+            decoderGeneration++
+            ft8Scheduler?.close()
+            ft8Scheduler = null
+            return
+        }
+        val generation = decoderGeneration
+        fun post(update: DecoderUpdate) {
+            events.trySend(Event.FromDecoder(generation, update))
+        }
+        ft8Scheduler = Ft8DecodeScheduler(
+            dsp = checkNotNull(dsp),
+            hashMap = hashMap,
+            decoderDispatcher = decoderDispatcher,
+            deepBudgetMillis = deepBudgetMillis,
+            onDecodingChanged = { post(DecoderUpdate.DecodingChanged(it)) },
+            onPassUpdate = { seqId, utc, msgs, final, _ ->
+                post(DecoderUpdate.PassUpdated(seqId, utc, msgs, final))
+            },
+            onSlotFinished = { seqId, result, full, hadSignal, hash10 ->
+                post(DecoderUpdate.SlotDecoded(seqId, result, full, hadSignal, hash10))
+            },
+            onJobDropped = { post(DecoderUpdate.DecodeJobDropped) },
+        )
+        ft8Scheduler?.seedCallsign(preferences.ownCallsign)
+    }
+
+    private fun onDecoderUpdate(update: DecoderUpdate) {
+        when (update) {
+            is DecoderUpdate.DecodingChanged -> mutableState.update {
+                it.copy(isDecoding = update.slotUtcMillis != null, decodingSlotUtcMillis = update.slotUtcMillis)
+            }
+            is DecoderUpdate.PassUpdated -> onPassUpdated(update)
+            is DecoderUpdate.SlotDecoded -> onSlotDecoded(update)
+            DecoderUpdate.DecodeJobDropped -> mutableState.update { it.copy(droppedDecodeJobs = it.droppedDecodeJobs + 1) }
         }
     }
 
@@ -376,7 +406,7 @@ class ReceptionSession internal constructor(
             audioLevelAccumulator.reset()
             mutableState.update {
                 it.copy(
-                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
+                    sync = computeSlotSyncMillis(now, activeMode.periodMillis),
                     audioPeakDbfs = null,
                     audioLevel = null,
                 )
@@ -419,7 +449,7 @@ class ReceptionSession internal constructor(
             mutableState.update {
                 it.copy(
                     status = resolveStatus(lastDeviceState, aligned = false),
-                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
+                    sync = computeSlotSyncMillis(now, activeMode.periodMillis),
                 )
             }
         }
@@ -454,7 +484,7 @@ class ReceptionSession internal constructor(
             mutableState.update {
                 it.copy(
                     status = resolveStatus(sessionState, aligned = false),
-                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
+                    sync = computeSlotSyncMillis(now, activeMode.periodMillis),
                     audioPeakDbfs = null,
                     audioLevel = null,
                     noDecodesAfterCompleteSlot = false,
@@ -474,7 +504,7 @@ class ReceptionSession internal constructor(
             mutableState.update {
                 it.copy(
                     status = ReceptionStatus.TRANSMITTING,
-                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
+                    sync = computeSlotSyncMillis(now, activeMode.periodMillis),
                     audioPeakDbfs = null,
                     audioLevel = null,
                 )
@@ -496,7 +526,7 @@ class ReceptionSession internal constructor(
             mutableState.update {
                 it.copy(
                     status = resolveStatus(sessionState, aligned = false),
-                    sync = computeSlotSyncMillis(now, activePeriodMillis()),
+                    sync = computeSlotSyncMillis(now, activeMode.periodMillis),
                     audioPeakDbfs = null,
                     audioLevel = null,
                 )
@@ -544,21 +574,21 @@ class ReceptionSession internal constructor(
         }
         // NOTE: STREAM_GAP 不丢弃当前周期缓冲，由音频管线在缺失区间补零后继续尝试解码。
 
-        val hasNonZero = block.samples.any { it != 0.toShort() }
         val nextAudioLevel = audioLevelAccumulator.pushPcm16(block.samples)
         if (nextAudioLevel != null) {
             mutableState.update { it.copy(audioLevel = nextAudioLevel) }
         }
         wasReceivingAudio = true
 
-        if (activeModeId == ReceptionModeId.FT8) {
-            processFt8Audio(block, hasNonZero)
+        val hasNonZero = activeModeId != ReceptionModeId.NONE && block.samples.any { it != 0.toShort() }
+        if (usesBuiltInPipeline) {
+            processBuiltInAudio(block, hasNonZero)
         } else {
             processCustomModeAudio(block, hasNonZero)
         }
     }
 
-    private fun processFt8Audio(block: AudioBlock, hasNonZero: Boolean) {
+    private fun processBuiltInAudio(block: AudioBlock, hasNonZero: Boolean) {
         val pipeline = ft8Pipeline
         if (pipeline == null) {
             mutableState.update {
@@ -576,6 +606,27 @@ class ReceptionSession internal constructor(
             publishSpectrumFrame(frame)
         }
 
+        val sync = if (activeModeId == ReceptionModeId.NONE) {
+            clockJumpedPendingAlign = false
+            computeSlotSyncMillis(block.receivedAtMillis, activeMode.periodMillis)
+        } else {
+            processFt8Slots(step, block.receivedAtMillis, hasNonZero)
+        }
+        mutableState.update {
+            it.copy(
+                status = resolveStatus(lastDeviceState, aligned = sync.aligned, receivingBlock = true),
+                sync = sync,
+                audioPeakDbfs = step.peakDbfs,
+                totalPackets = it.totalPackets + 1,
+            )
+        }
+    }
+
+    private fun processFt8Slots(
+        step: Ft8AudioPipeline.StepOutput,
+        receivedAtMillis: Long,
+        hasNonZero: Boolean,
+    ): SlotSyncState {
         // NOTE: 先结算本包触发输出的时隙统计，再初始化下一时隙，避免被最后一包的全零样本覆盖。
         val scheduler = ft8Scheduler
         for (captured in step.capturedSlots) {
@@ -617,13 +668,13 @@ class ReceptionSession internal constructor(
 
         val aligned = !step.waitingForBoundary && step.slotStartUtcMillis >= 0L
         val periodMs = Ft8Constants.SLOT_MILLIS
-        val sync = if (step.slotStartUtcMillis >= 0L) {
+        return if (step.slotStartUtcMillis >= 0L) {
             val currentStart = if (aligned) step.slotStartUtcMillis else step.slotStartUtcMillis - periodMs
             val nextBoundary = if (aligned) step.slotStartUtcMillis + periodMs else step.slotStartUtcMillis
             val elapsed = if (aligned) step.slotElapsedMillis else (periodMs - step.waitingRemainingMillis).coerceIn(0L, periodMs)
             val remaining = if (aligned) (periodMs - step.slotElapsedMillis).coerceIn(0L, periodMs) else step.waitingRemainingMillis
             SlotSyncState(
-                utcMillis = block.receivedAtMillis,
+                utcMillis = receivedAtMillis,
                 periodSeconds = Ft8Constants.SLOT_SECONDS,
                 aligned = aligned,
                 currentSlotUtcMillis = currentStart,
@@ -634,16 +685,7 @@ class ReceptionSession internal constructor(
                 isEvenSlot = ((currentStart / periodMs) and 1L) == 0L,
             )
         } else {
-            computeSlotSync(block.receivedAtMillis, Ft8Constants.SLOT_SECONDS)
-        }
-
-        mutableState.update {
-            it.copy(
-                status = resolveStatus(lastDeviceState, aligned = aligned, receivingBlock = true),
-                sync = sync,
-                audioPeakDbfs = step.peakDbfs,
-                totalPackets = it.totalPackets + 1,
-            )
+            computeSlotSync(receivedAtMillis, Ft8Constants.SLOT_SECONDS)
         }
     }
 
@@ -707,7 +749,7 @@ class ReceptionSession internal constructor(
 
     private suspend fun onModeSelected(target: ReceptionModeId) {
         if (target == activeModeId) return
-        if (target != ReceptionModeId.FT8 && target !in customEngines) return
+        val nextMode = currentState.availableModes.firstOrNull { it.id == target } ?: return
 
         // NOTE: 切换模式前先撤销待发任务并确保释放手机 PTT，但保持音频 WebSocket 连接不重建。
         onCancelPendingTx()
@@ -717,8 +759,9 @@ class ReceptionSession internal constructor(
             // 未发射或已断线时忽略
         }
 
-        resetActiveCapture(reason = null, clearCrossSlot = false)
-        activeModeId = target
+        resetActiveCapture(reason = null, clearCrossSlot = false, keepSpectrum = nextMode in BUILT_IN_MODES)
+        activeMode = nextMode
+        updateFt8Decoder()
         clockJumpedPendingAlign = false
 
         val now = clock()
@@ -732,7 +775,9 @@ class ReceptionSession internal constructor(
             it.copy(
                 activeModeId = target,
                 status = if (activated) resolveStatus(lastDeviceState, aligned = false) else it.status,
-                sync = computeSlotSyncMillis(now, activePeriodMillis()),
+                isDecoding = false,
+                decodingSlotUtcMillis = null,
+                sync = computeSlotSyncMillis(now, activeMode.periodMillis),
                 noDecodesAfterCompleteSlot = false,
                 modeOutputs = if (targetOutput != null) it.modeOutputs + (target to targetOutput) else it.modeOutputs,
             )
@@ -803,7 +848,7 @@ class ReceptionSession internal constructor(
                 activeCaptureSlotUtc = -1L
             }
         }
-        val periodMs = activePeriodMillis()
+        val periodMs = activeMode.periodMillis
         val sync = computeSlotSyncMillis(now, periodMs)
         mutableState.update { current ->
             // 若已有精确样本对齐信息且最近收过包，仅刷新时钟显示而不破坏对齐标记。
@@ -864,13 +909,13 @@ class ReceptionSession internal constructor(
         mutableState.update {
             it.copy(
                 status = ReceptionStatus.CLOCK_JUMPED,
-                sync = computeSlotSyncMillis(nowUtc, activePeriodMillis()),
+                sync = computeSlotSyncMillis(nowUtc, activeMode.periodMillis),
                 noDecodesAfterCompleteSlot = false,
             )
         }
     }
 
-    private fun onPassUpdated(event: Event.PassUpdated) {
+    private fun onPassUpdated(event: DecoderUpdate.PassUpdated) {
         mutableState.update { current ->
             val updatedSlots = upsertFt8Slot(
                 existing = current.ft8Slots,
@@ -888,7 +933,8 @@ class ReceptionSession internal constructor(
         }
     }
 
-    private fun onSlotDecoded(event: Event.SlotDecoded) {
+    private fun onSlotDecoded(event: DecoderUpdate.SlotDecoded) {
+        hash10Snapshot = event.hash10
         val res = event.result
         if (event.isFullSlot) completedFt8Slots++
 
@@ -981,17 +1027,21 @@ class ReceptionSession internal constructor(
     }
 
     private fun activeCapturingSlotUtc(): Long? =
-        if (activeModeId == ReceptionModeId.FT8) ft8Pipeline?.activeSlotUtcMillis
+        if (usesBuiltInPipeline) ft8Pipeline?.activeSlotUtcMillis
         else customEngines[activeModeId]?.activeSlotUtcMillis
 
-    private fun resetActiveCapture(reason: InterruptionReason?, clearCrossSlot: Boolean): Long? {
+    private fun resetActiveCapture(
+        reason: InterruptionReason?,
+        clearCrossSlot: Boolean,
+        keepSpectrum: Boolean = false,
+    ): Long? {
         currentSlotHadSignal = false
         currentSlotUtcForSignal = -1L
         activeCaptureSequenceId = 0L
         activeCaptureSlotUtc = -1L
-        val abandoned = if (activeModeId == ReceptionModeId.FT8) {
+        val abandoned = if (usesBuiltInPipeline) {
             val slot = ft8Pipeline?.activeSlotUtcMillis
-            ft8Pipeline?.reset()
+            if (!keepSpectrum) ft8Pipeline?.reset()
             if (clearCrossSlot) {
                 ft8Scheduler?.resetAndClearCrossSlot(cancelRunning = reason == InterruptionReason.CLOCK_JUMP || reason == InterruptionReason.MODEL_CHANGED)
             }
@@ -1026,17 +1076,13 @@ class ReceptionSession internal constructor(
         mutableState.update { it.copy(spectrumFrameCount = seq) }
     }
 
-    private fun activePeriodMillis(): Long =
-        if (activeModeId == ReceptionModeId.FT8) Ft8Constants.SLOT_MILLIS
-        else customEngines[activeModeId]?.descriptor?.periodMillis?.coerceAtLeast(0L) ?: Ft8Constants.SLOT_MILLIS
-
     private fun resolveStatus(
         sessionState: SessionState,
         aligned: Boolean,
         receivingBlock: Boolean = false,
     ): ReceptionStatus {
         if (!activated) return ReceptionStatus.INACTIVE
-        if (activeModeId == ReceptionModeId.FT8 && ft8Pipeline == null) return ReceptionStatus.DSP_UNAVAILABLE
+        if (usesBuiltInPipeline && ft8Pipeline == null) return ReceptionStatus.DSP_UNAVAILABLE
         if (sessionState.occupied) return ReceptionStatus.OCCUPIED
         if (sessionState.connection == Connection.CLOSED || sessionState.connection == Connection.FAILED) {
             return ReceptionStatus.OFFLINE
@@ -1052,16 +1098,17 @@ class ReceptionSession internal constructor(
             return ReceptionStatus.RECONNECTING
         }
         if (clockJumpedPendingAlign && !aligned) return ReceptionStatus.CLOCK_JUMPED
+        val ready = aligned || activeModeId == ReceptionModeId.NONE
         return when (sessionState.reception) {
             Reception.IDLE, Reception.WAITING ->
                 if (receivingBlock) {
-                    if (aligned) ReceptionStatus.RECEIVING else ReceptionStatus.WAITING_SLOT
+                    if (ready) ReceptionStatus.RECEIVING else ReceptionStatus.WAITING_SLOT
                 } else {
                     ReceptionStatus.WAITING_AUDIO
                 }
             Reception.MUTED -> ReceptionStatus.MUTED
             Reception.SILENT -> ReceptionStatus.SILENT
-            Reception.RECEIVING -> if (aligned) ReceptionStatus.RECEIVING else ReceptionStatus.WAITING_SLOT
+            Reception.RECEIVING -> if (ready) ReceptionStatus.RECEIVING else ReceptionStatus.WAITING_SLOT
         }
     }
 

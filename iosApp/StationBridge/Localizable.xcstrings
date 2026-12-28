@@ -579,6 +579,23 @@
         }
       }
     },
+    "Please select a mode first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please select a mode first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先选择模式"
+          }
+        }
+      }
+    },
     "My station": {
       "extractionState": "manual",
       "localizations": {

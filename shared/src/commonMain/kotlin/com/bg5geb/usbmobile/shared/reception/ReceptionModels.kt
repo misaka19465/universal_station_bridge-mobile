@@ -92,14 +92,15 @@ data class Ft8SlotRecord(
     val formattedSlotUtc: String get() = formatUtcTime(slotUtcMillis)
 }
 
-/** 通用数字模式标识；首版产品仅暴露 FT8，便于后续扩展其他周期的文本或图像模式。 */
+/** 内置模式和扩展接收引擎共用的标识。 */
 data class ReceptionModeId(val id: String) {
     companion object {
+        val NONE = ReceptionModeId(DigitalMode.NONE.name)
         val FT8 = ReceptionModeId(DigitalMode.FT8.name)
     }
 }
 
-enum class ModeResultKind { TEXT_MESSAGES, IMAGE }
+enum class ModeResultKind { NONE, TEXT_MESSAGES, IMAGE }
 
 data class ReceptionModeDescriptor(
     val id: ReceptionModeId,
@@ -233,7 +234,7 @@ data class ReceptionState(
     val active: Boolean = false,
     val status: ReceptionStatus = ReceptionStatus.INACTIVE,
     val activeModeId: ReceptionModeId = ReceptionModeId.FT8,
-    val availableModes: List<ReceptionModeDescriptor> = listOf(FT8_MODE_DESCRIPTOR),
+    val availableModes: List<ReceptionModeDescriptor> = BUILT_IN_MODES,
     val sync: SlotSyncState = SlotSyncState(),
     val isDecoding: Boolean = false,
     val decodingSlotUtcMillis: Long? = null,
@@ -273,12 +274,24 @@ data class ReceptionState(
     val activeImageOutput: ModeOutput.ImageOutput?
         get() = activeOutput as? ModeOutput.ImageOutput
     val activeModeHasResults: Boolean
-        get() = when {
-            activeMode.resultKind == ModeResultKind.IMAGE -> activeImageOutput?.hasImage == true
-            activeIsFt8 -> activeFt8Slots.any { it.messages.isNotEmpty() }
-            else -> activeTextItems.isNotEmpty()
+        get() = when (activeMode.resultKind) {
+            ModeResultKind.NONE -> false
+            ModeResultKind.IMAGE -> activeImageOutput?.hasImage == true
+            ModeResultKind.TEXT_MESSAGES -> if (activeIsFt8) {
+                activeFt8Slots.any { it.messages.isNotEmpty() }
+            } else {
+                activeTextItems.isNotEmpty()
+            }
         }
 }
+
+val NONE_MODE_DESCRIPTOR = ReceptionModeDescriptor(
+    id = ReceptionModeId.NONE,
+    name = DigitalMode.NONE.name,
+    periodSeconds = DigitalMode.NONE.periodSeconds,
+    resultKind = ModeResultKind.NONE,
+    supportsTransmit = false,
+)
 
 val FT8_MODE_DESCRIPTOR = ReceptionModeDescriptor(
     id = ReceptionModeId.FT8,
@@ -287,6 +300,8 @@ val FT8_MODE_DESCRIPTOR = ReceptionModeDescriptor(
     resultKind = ModeResultKind.TEXT_MESSAGES,
     supportsTransmit = true,
 )
+
+internal val BUILT_IN_MODES = listOf(NONE_MODE_DESCRIPTOR, FT8_MODE_DESCRIPTOR)
 
 const val DEFAULT_TX_FREQ_HZ = 1500
 internal const val MAX_FT8_SLOT_HISTORY = 60

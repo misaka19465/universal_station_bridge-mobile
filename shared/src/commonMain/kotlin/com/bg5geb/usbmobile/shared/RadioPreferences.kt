@@ -1,7 +1,8 @@
 package com.bg5geb.usbmobile.shared
 
-/** 模式的时隙长度供两端选择器展示，和设备的音频参数无关。 */
+/** 内置解码模式。NONE 只显示频谱，没有解码时隙。 */
 enum class DigitalMode(val periodSeconds: Int) {
+    NONE(0),
     FT8(15),
 }
 

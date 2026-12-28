@@ -3,10 +3,12 @@ package com.bg5geb.usbmobile
 import android.content.Context
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -35,6 +37,7 @@ import com.bg5geb.usbmobile.shared.reception.FT8_MODE_DESCRIPTOR
 import com.bg5geb.usbmobile.shared.reception.Ft8SlotRecord
 import com.bg5geb.usbmobile.shared.reception.ModeOutput
 import com.bg5geb.usbmobile.shared.reception.ModeResultKind
+import com.bg5geb.usbmobile.shared.reception.NONE_MODE_DESCRIPTOR
 import com.bg5geb.usbmobile.shared.reception.ReceptionModeDescriptor
 import com.bg5geb.usbmobile.shared.reception.ReceptionModeId
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
@@ -78,6 +81,43 @@ class StationBridgeAppTest {
             assertSame(session, ViewModelProvider(compose.activity)[DeviceViewModel::class.java].session)
             assertEquals(Connection.CLOSED, session.currentState.connection)
         }
+    }
+
+    @Test
+    fun noneKeepsTheModeMenuAndHidesDecodeAndSpectrumOverlays() {
+        val reception = compose.runOnIdle { ViewModelProvider(compose.activity)[DeviceViewModel::class.java].reception }
+        tab(R.string.decode).performClick()
+        val selector = compose.onNodeWithTag("decode_mode_selector")
+        val menuPosition = selector.fetchSemanticsNode().boundsInRoot.topLeft
+        selector.performClick()
+        text(R.string.mode_none).performClick()
+        compose.waitUntil(5_000) { reception.currentState.activeModeId == ReceptionModeId.NONE }
+        val none = compose.activity.getString(R.string.mode_none)
+        selector.assertIsDisplayed().assertTextEquals(none)
+        assertEquals(menuPosition, selector.fetchSemanticsNode().boundsInRoot.topLeft)
+        compose.onNodeWithTag("decode_mode_info").assertIsDisplayed()
+        text(R.string.select_mode_first).assertIsDisplayed().assertHasNoClickAction()
+        text(R.string.go_device).assertDoesNotExist()
+        text(R.string.reception_connect).assertDoesNotExist()
+        compose.onNodeWithText("FT8").assertDoesNotExist()
+
+        val txLabel = compose.activity.getString(R.string.tx_freq_hz, reception.currentState.txFreqHz)
+        tab(R.string.spectrum).performClick()
+        text(R.string.waterfall_toggle_nr).assertIsDisplayed()
+        text(R.string.waterfall_toggle_msg).assertDoesNotExist()
+        compose.onNodeWithText(txLabel).assertDoesNotExist()
+
+        tab(R.string.decode).performClick()
+        selector.performClick()
+        compose.onNode(hasText(none) and isSelectable()).assertIsSelected()
+        compose.onNodeWithText("FT8").performClick()
+        compose.waitUntil(5_000) { reception.currentState.activeModeId == ReceptionModeId.FT8 }
+        compose.onNodeWithTag("decode_mode_info").assertDoesNotExist()
+        text(R.string.select_mode_first).assertDoesNotExist()
+        text(R.string.go_device).assertIsDisplayed()
+        tab(R.string.spectrum).performClick()
+        text(R.string.waterfall_toggle_msg).assertIsDisplayed()
+        compose.onNodeWithText(txLabel).assertIsDisplayed()
     }
 
     @Test
@@ -328,7 +368,7 @@ class StationBridgeAppTest {
                 active = true,
                 status = ReceptionStatus.RECEIVING,
                 activeModeId = ReceptionModeId.FT8,
-                availableModes = listOf(FT8_MODE_DESCRIPTOR, ft4Mode, sstvMode),
+                availableModes = listOf(NONE_MODE_DESCRIPTOR, FT8_MODE_DESCRIPTOR, ft4Mode, sstvMode),
                 sync = SlotSyncState(
                     utcMillis = 15_000L,
                     periodSeconds = 15,
@@ -414,5 +454,15 @@ class StationBridgeAppTest {
             receptionState.value = receptionState.value.copy(activeModeId = sstvId)
         }
         compose.onNodeWithText("320 × 256").assertIsDisplayed()
+
+        compose.runOnIdle {
+            receptionState.value = receptionState.value.copy(activeModeId = ReceptionModeId.NONE)
+        }
+        text(R.string.select_mode_first).assertIsDisplayed()
+        compose.onNodeWithText("320 × 256").assertDoesNotExist()
+        compose.onNodeWithText("CQ JA1ABC PM95").assertDoesNotExist()
+        compose.onNodeWithTag("decode_filter_ALL").assertDoesNotExist()
+        text(R.string.cycle_even_generic).assertDoesNotExist()
+        icon(R.string.search_decodes).assertDoesNotExist()
     }
 }

@@ -316,13 +316,12 @@ struct SpectrumView: View {
     colorScheme == .dark ? .dark : .light
   }
 
-  // 保留会话中的真实 TX 频点，不因收窄频谱宽度而显示失真数值
   private var txFreqHz: Int {
-    Int(receptionState.txFreqHz)
+    receptionState.activeMode.supportsTransmit ? Int(receptionState.txFreqHz) : 0
   }
 
   private var canSelectTx: Bool {
-    SpectrumMath.shared.canSelectTxOnSpectrum(sameFrequency: sameFrequency, holdTx: holdTx)
+    txFreqHz > 0 && SpectrumMath.shared.canSelectTxOnSpectrum(sameFrequency: sameFrequency, holdTx: holdTx)
   }
 
   private var stripHeight: CGFloat {
@@ -338,12 +337,13 @@ struct SpectrumView: View {
         peakTopNorm: store.snapshot.peakTopNorm,
         spectrumWidthHz: spectrumWidth,
         txFreqHz: txFreqHz,
-        touchedFreqHz: store.touchedFreqHz,
+        touchedFreqHz: txFreqHz > 0 ? store.touchedFreqHz : -1,
         canSelectTx: canSelectTx,
         onTouchMove: handleTouchMove,
         onTouchRelease: handleTouchRelease
       )
       .frame(height: stripHeight)
+      .allowsHitTesting(txFreqHz > 0)
 
       FrequencyRulerCanvas(palette: palette, spectrumWidthHz: spectrumWidth)
         .frame(height: 20)
@@ -354,10 +354,10 @@ struct SpectrumView: View {
         maxRows: store.maxRows,
         spectrumWidthHz: spectrumWidth,
         txFreqHz: txFreqHz,
-        touchedFreqHz: store.touchedFreqHz,
+        touchedFreqHz: txFreqHz > 0 ? store.touchedFreqHz : -1,
         canSelectTx: canSelectTx,
-        periodMillis: Int64(max(1, receptionState.sync.periodSeconds)) * 1000,
-        slots: receptionState.ft8Slots,
+        periodMillis: receptionState.activeMode.periodMillis,
+        slots: receptionState.activeFt8Slots,
         markMessages: markMessages,
         ownCallsign: callsign,
         formatMessage: { reception.formatMessage(message: $0, showWeakPrefix: false) },
@@ -365,6 +365,7 @@ struct SpectrumView: View {
         onTouchRelease: handleTouchRelease
       )
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .allowsHitTesting(txFreqHz > 0)
 
       bottomBar
     }
@@ -390,29 +391,31 @@ struct SpectrumView: View {
 
       Spacer()
 
-      Group {
-        if store.touchedFreqHz > 0 {
-          Text("\(store.touchedFreqHz) Hz")
-            .foregroundStyle(touchCursorColor)
-        } else {
-          Text("TX \(txFreqHz) Hz")
-            .foregroundStyle(palette.signal)
+      if txFreqHz > 0 {
+        Group {
+          if store.touchedFreqHz > 0 {
+            Text("\(store.touchedFreqHz) Hz")
+              .foregroundStyle(touchCursorColor)
+          } else {
+            Text("TX \(txFreqHz) Hz")
+              .foregroundStyle(palette.signal)
+          }
         }
-      }
-      .font(.system(size: 13, weight: .medium, design: .monospaced))
-      .accessibilityLabel(Text("TX \(txFreqHz) Hz"))
-      .accessibilityAdjustableAction { direction in
-        guard canSelectTx else { return }
-        let step = SpectrumMath.shared.txStepHz
-        let delta: Int32 = direction == .increment ? step : -step
-        let next = Int(
-          SpectrumMath.shared.stepTxFreqHz(
-            currentFreqHz: Int32(txFreqHz),
-            deltaHz: delta,
-            spectrumWidthHz: Int32(spectrumWidth)
+        .font(.system(size: 13, weight: .medium, design: .monospaced))
+        .accessibilityLabel(Text("TX \(txFreqHz) Hz"))
+        .accessibilityAdjustableAction { direction in
+          guard canSelectTx else { return }
+          let step = SpectrumMath.shared.txStepHz
+          let delta: Int32 = direction == .increment ? step : -step
+          let next = Int(
+            SpectrumMath.shared.stepTxFreqHz(
+              currentFreqHz: Int32(txFreqHz),
+              deltaHz: delta,
+              spectrumWidthHz: Int32(spectrumWidth)
+            )
           )
-        )
-        commitTxFreq(next)
+          commitTxFreq(next)
+        }
       }
     }
     .padding(.horizontal, 16)
@@ -439,14 +442,16 @@ struct SpectrumView: View {
       .accessibilityLabel(Text("Noise reduction"))
       .accessibilityValue(Text(noiseReduction ? "On" : "Off"))
 
-      Button {
-        markMessages.toggle()
-      } label: {
-        SpectrumChip(label: "MSG", active: markMessages, palette: palette)
+      if receptionState.activeIsFt8 {
+        Button {
+          markMessages.toggle()
+        } label: {
+          SpectrumChip(label: "MSG", active: markMessages, palette: palette)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Message labels"))
+        .accessibilityValue(Text(markMessages ? "On" : "Off"))
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel(Text("Message labels"))
-      .accessibilityValue(Text(markMessages ? "On" : "Off"))
 
       InputLevelMeter(level: receptionState.audioLevel, palette: palette)
 

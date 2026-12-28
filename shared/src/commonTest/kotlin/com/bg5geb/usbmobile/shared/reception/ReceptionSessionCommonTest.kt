@@ -746,9 +746,138 @@ class ReceptionSessionCommonTest {
     }
 
     @Test
-    fun modeExtensionKeepsAudioConnectedAndIsolatesResultsPerMode() = runTest {
-        assertEquals(listOf(DigitalMode.FT8), DigitalMode.entries)
+    fun noneKeepsSpectrumContinuousAndDropsPendingDecodesWithoutLosingHistory() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val decoder = HoldableDispatcher(dispatcher)
+        val clock = VirtualClock(0L) { testScheduler.currentTime }
+        val transport = FakeTransport()
+        val dsp = FakeFt8Dsp { _, _, _ -> listOf(rawDecode(1, "BG5GEB")) }
+        val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
+        val reception = ReceptionSession(
+            deviceSession = device,
+            dspProvider = { dsp },
+            clock = clock::now,
+            timeSource = testScheduler.timeSource,
+            pipelineDispatcher = dispatcher,
+            decoderDispatcher = decoder,
+        )
+        try {
+            device.connect()
+            device.state.first { it.connection == Connection.CONNECTED }
+            val audio = transport.sockets.getValue(Endpoint.AUDIO)
+            assertEquals(ReceptionModeId.FT8, reception.currentState.activeModeId)
+            assertEquals(DigitalMode.entries.map { it.name }, reception.currentState.availableModes.map { it.id.id })
+            reception.selectModeById("NONE")
+            reception.activate()
+            runCurrent()
+            streamBlocks(audio, 8)
+            assertEquals(0, dsp.createdCount)
+            assertEquals(NONE_MODE_DESCRIPTOR, reception.currentState.activeMode)
+            assertFalse(reception.currentState.activeMode.supportsTransmit)
+            assertFalse(reception.currentState.activeMode.hasFixedPeriod)
 
+            // 两个模式各收到半个 FFT 窗口，切换不应造成丢帧。
+            reception.selectMode(DigitalMode.FT8)
+            runCurrent()
+            streamBlocks(audio, 8)
+            assertEquals(1L, reception.currentState.spectrumFrameCount)
+            streamBlocks(audio, 1484)
+            val history = reception.currentState.activeFt8Slots
+            assertTrue(history.single().isFinal)
+            val calls = dsp.decodeCalls.size
+
+            // 挂起下一轮提前解，切到「无」后再放行，并持续输入一个完整周期。
+            decoder.held = true
+            streamBlocks(audio, 1350)
+            reception.selectMode(DigitalMode.NONE)
+            reception.updatePreferences(ownCallsign = "", noiseReduction = true)
+            runCurrent()
+            decoder.release()
+            streamBlocks(audio, 1500)
+            with(reception.currentState) {
+                assertEquals(ReceptionStatus.RECEIVING, status)
+                assertFalse(sync.hasFixedPeriod)
+                assertFalse(sync.aligned)
+                assertNull(sync.currentSlotUtcMillis)
+                assertNull(sync.nextBoundaryUtcMillis)
+                assertFalse(isDecoding)
+                assertNull(decodingSlotUtcMillis)
+                assertFalse(noDecodesAfterCompleteSlot)
+                assertNull(activeOutput)
+                assertFalse(activeModeHasResults)
+                assertTrue(activeFt8Slots.isEmpty())
+                assertEquals(history, ft8Slots)
+                assertEquals(43_500L / 160, spectrumFrameCount)
+                assertNotNull(audioLevel)
+                assertNotNull(audioPeakDbfs)
+            }
+            assertTrue(dsp.lastSpectrumDenoise)
+            assertEquals(calls, dsp.decodeCalls.size)
+            assertEquals(1, transport.openCounts[Endpoint.AUDIO])
+            assertFalse(audio.closed)
+
+            // 当前周期只剩 1.5 秒，不能拼入停用前或停用期间的音频。
+            reception.selectMode(DigitalMode.FT8)
+            runCurrent()
+            streamBlocks(audio, 150)
+            assertEquals(calls, dsp.decodeCalls.size)
+            assertEquals(history, reception.currentState.activeFt8Slots)
+            streamBlocks(audio, 1500)
+            assertEquals(listOf(45_000L, 0L), reception.currentState.activeFt8Slots.map { it.slotUtcMillis })
+        } finally {
+            decoder.release()
+            reception.close()
+            device.close()
+            reception.awaitClosed()
+            device.awaitClosed()
+        }
+    }
+
+    @Test
+    fun switchingThroughNoneIgnoresLateResultsEvenAfterReturningToFt8() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val transport = FakeTransport()
+        val clock = { testScheduler.currentTime }
+        val device = DeviceSession(transport, dispatcher, clock, testScheduler.timeSource)
+        lateinit var reception: ReceptionSession
+        val dsp = FakeFt8Dsp { _, _, _ ->
+            // 将两次模式切换排在本轮解码的报文和完成回调之前。
+            reception.selectMode(DigitalMode.NONE)
+            reception.selectMode(DigitalMode.FT8)
+            listOf(rawDecode(1, "JA1XYZ"))
+        }
+        reception = ReceptionSession(
+            deviceSession = device,
+            dspProvider = { dsp },
+            clock = clock,
+            timeSource = testScheduler.timeSource,
+            pipelineDispatcher = dispatcher,
+            decoderDispatcher = dispatcher,
+            tickIntervalMillis = 0L,
+        )
+        try {
+            device.connect()
+            device.state.first { it.connection == Connection.CONNECTED }
+            reception.activate()
+            runCurrent()
+            streamBlocks(transport.sockets.getValue(Endpoint.AUDIO), 1350)
+            assertEquals(1, dsp.decodeCalls.size)
+            with(reception.currentState) {
+                assertEquals(ReceptionModeId.FT8, activeModeId)
+                assertFalse(isDecoding)
+                assertNull(decodingSlotUtcMillis)
+                assertTrue(ft8Slots.isEmpty())
+            }
+        } finally {
+            reception.close()
+            device.close()
+            reception.awaitClosed()
+            device.awaitClosed()
+        }
+    }
+
+    @Test
+    fun modeExtensionKeepsAudioConnectedAndIsolatesResultsPerMode() = runTest {
         val textModeId = ReceptionModeId("FT4_TEST")
         val imageModeId = ReceptionModeId("SSTV_TEST")
 

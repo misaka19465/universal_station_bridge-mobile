@@ -111,6 +111,34 @@ struct DecodeView: View {
   }
 
   var body: some View {
+    Group {
+      if activeMode.resultKind == .none {
+        VStack(spacing: 10) {
+          Image(systemName: "info.circle")
+            .font(.largeTitle)
+            .foregroundStyle(.secondary.opacity(0.6))
+            .accessibilityHidden(true)
+          Text("Please select a mode first")
+            .font(.headline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+          modeSelector
+            .padding(.leading, 16)
+            .padding(.top, 10)
+        }
+      } else {
+        decodeContent
+      }
+    }
+    .background(Color(.systemGroupedBackground).ignoresSafeArea(edges: .top))
+    .toolbar(.hidden, for: .navigationBar)
+  }
+
+  private var decodeContent: some View {
     let counts: DecodeFilterCounts = {
       if !isTextMode { return DecodeFilterCounts(all: 0, cq: 0, toMe: 0) }
       if isFt8 {
@@ -130,7 +158,7 @@ struct DecodeView: View {
     let hasFilteredResults = isTextMode ? !flatItems.isEmpty : (receptionState.activeImageOutput?.hasImage == true)
     let showSearchAction = isTextMode && (hasAnyResults || !searchQuery.isEmpty)
 
-    VStack(spacing: 0) {
+    return VStack(spacing: 0) {
       topBar(showSearchAction: showSearchAction, canClear: hasAnyResults)
 
       if receptionState.active && state.connection == .connected {
@@ -265,8 +293,6 @@ struct DecodeView: View {
         )
       }
     }
-    .background(Color(.systemGroupedBackground).ignoresSafeArea(edges: .top))
-    .toolbar(.hidden, for: .navigationBar)
     .sheet(item: $inspected) { detail in
       MessageDetailSheet(detail: detail)
     }
@@ -330,35 +356,46 @@ struct DecodeView: View {
     return nil
   }
 
+  private func modeName(_ mode: ReceptionModeDescriptor) -> String {
+    mode.resultKind == .none ? String(localized: "None") : mode.name
+  }
+
+  private var modeSelector: some View {
+    let activeName = modeName(activeMode)
+    return Menu {
+      ForEach(receptionState.availableModes, id: \.id.id) { mode in
+        let selected = mode.id.id == activeMode.id.id
+        let name = modeName(mode)
+        Button {
+          if !selected {
+            reception.selectModeById(modeId: mode.id.id)
+          }
+        } label: {
+          if selected {
+            Label(name, systemImage: "checkmark")
+          } else {
+            Text(name)
+          }
+        }
+      }
+    } label: {
+      HStack(spacing: 4) {
+        Text(activeName)
+          .font(.title3.weight(.semibold))
+          .foregroundStyle(.primary)
+        Image(systemName: "chevron.down")
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(.secondary)
+      }
+    }
+    .accessibilityLabel("Mode")
+    .accessibilityValue(activeName)
+  }
+
   private func topBar(showSearchAction: Bool, canClear: Bool) -> some View {
     HStack(alignment: .center, spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
-        Menu {
-          ForEach(receptionState.availableModes, id: \.id.id) { mode in
-            Button {
-              if mode.id.id != receptionState.activeModeId.id {
-                reception.selectModeById(modeId: mode.id.id)
-              }
-            } label: {
-              if mode.id.id == activeMode.id.id {
-                Label(mode.name, systemImage: "checkmark")
-              } else {
-                Text(mode.name)
-              }
-            }
-          }
-        } label: {
-          HStack(spacing: 4) {
-            Text(activeMode.name)
-              .font(.title3.weight(.semibold))
-              .foregroundStyle(.primary)
-            Image(systemName: "chevron.down")
-              .font(.caption.weight(.semibold))
-              .foregroundStyle(.secondary)
-          }
-        }
-        .accessibilityLabel("Mode")
-        .accessibilityValue(activeMode.name)
+        modeSelector
 
         HStack(spacing: 8) {
           Text("\(receptionState.sync.formattedUtc) UTC")

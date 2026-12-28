@@ -39,6 +39,13 @@ class Ft8AudioPipeline(
     private var capturedSamples = 0
     private var earlyEmitted = false
 
+    /** 关闭时隙采集时只丢弃未完成的时隙，保留抽取器和频谱窗口的连续性。 */
+    internal var slotCaptureEnabled = true
+        set(value) {
+            field = value
+            if (!value) abandonSlot()
+        }
+
     /** 当前正在采集的 UTC 周期起点（毫秒）；未启动或尚无样本时为 null。 */
     val activeSlotUtcMillis: Long?
         get() = if (slotStartUtc >= 0L && capturedSamples > 0) slotStartUtc else null
@@ -117,12 +124,12 @@ class Ft8AudioPipeline(
                 (slotStartUtc >= 0 && abs(receivedAtMillis - sampleUtc) > 250L)
             )
 
-        val slots = ArrayList<Ft8CapturedSlot>(2)
+        val slots = if (slotCaptureEnabled) ArrayList<Ft8CapturedSlot>(2) else null
         if (discontinuity) {
             decimator.reset()
             spectrum.reset()
             fftFill = 0
-            repositionAfterGap(receivedAtMillis, slots)
+            if (slots != null) repositionAfterGap(receivedAtMillis, slots)
         }
 
         lastStream = stream
@@ -159,10 +166,10 @@ class Ft8AudioPipeline(
             }
         }
 
-        captureSlots(receivedAtMillis, samples12k, slots)
+        if (slots != null) captureSlots(receivedAtMillis, samples12k, slots)
         return StepOutput(
             spectrumFrames = frames,
-            capturedSlots = slots,
+            capturedSlots = slots.orEmpty(),
             interrupted = discontinuity,
             slotStartUtcMillis = slotStartUtc,
             waitingForBoundary = false,
