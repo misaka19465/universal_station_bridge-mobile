@@ -99,6 +99,6 @@
     <string name="connection_steps">在 Wi-Fi 设置中加入 USB-XXXXXX 热点，即使无法上网也要保持连接。在“设备”中点按连接图标，按提示允许访问附近的设备。如果 USB 已被占用，请先断开其他客户端。</string>
     <string name="signal_help">无信号排查</string>
     <string name="signal_steps">检查电台与 USB 之间的音频线，再检查电台输出电平、接收静音和增益。</string>
-    <string name="open_source">开源组件声明</string>
-    <string name="component_credits">AndroidX、Jetpack Compose、Kotlin、kotlinx.coroutines 和 Ktor 均使用 Apache License 2.0。</string>
+    <string name="open_source">开源组件许可证</string>
+    <string name="open_source_components">开源组件</string>
 </resources>

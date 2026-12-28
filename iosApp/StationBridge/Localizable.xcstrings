@@ -970,36 +970,36 @@
         }
       }
     },
-    "Open source components" : {
+    "Open source licenses" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open source components"
+            "value" : "Open source licenses"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开源组件声明"
+            "value" : "开源组件许可证"
           }
         }
       }
     },
-    "Kotlin, kotlinx.coroutines and Ktor are licensed under the Apache License 2.0." : {
+    "Components" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kotlin, kotlinx.coroutines and Ktor are licensed under the Apache License 2.0."
+            "value" : "Components"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kotlin、kotlinx.coroutines 和 Ktor 均使用 Apache License 2.0。"
+            "value" : "开源组件"
           }
         }
       }

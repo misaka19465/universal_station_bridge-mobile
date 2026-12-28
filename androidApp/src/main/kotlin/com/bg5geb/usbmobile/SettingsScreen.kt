@@ -1,11 +1,17 @@
 package com.bg5geb.usbmobile
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -14,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -23,11 +30,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.bg5geb.usbmobile.shared.OpenSourceLicenses
 import com.bg5geb.usbmobile.shared.SpectrumWidth
 
 @Composable
 internal fun SettingsScreen(preferences: AppPreferences) {
-    Page(R.string.settings) {
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    if (showLicenses) {
+        BackHandler { showLicenses = false }
+        OpenSourceLicensesScreen { showLicenses = false }
+        return
+    }
+    Page(R.string.settings, scroll = scroll) {
         Section(R.string.my_station) {
             Column(
                 Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -57,7 +72,40 @@ internal fun SettingsScreen(preferences: AppPreferences) {
             PreferenceRow(R.string.version, Modifier.semantics(mergeDescendants = true) {}, BuildConfig.VERSION_NAME)
             HelpRow(R.string.connection_help, R.string.connection_steps)
             HelpRow(R.string.signal_help, R.string.signal_steps)
-            HelpRow(R.string.open_source, R.string.component_credits)
+            PreferenceRow(R.string.open_source, Modifier.clickable(role = Role.Button) { showLicenses = true }) {
+                Chevron()
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpenSourceLicensesScreen(back: () -> Unit) {
+    Page(R.string.open_source, back = back, backLabel = R.string.settings) {
+        Section(R.string.open_source_components) {
+            OpenSourceLicenses.androidComponents.forEach { component ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .semantics(mergeDescendants = true) {},
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(component.name, Modifier.padding(end = 12.dp))
+                        Text(component.license, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Section(OpenSourceLicenses.apache2Name) {
+            SelectionContainer {
+                Text(
+                    OpenSourceLicenses.apache2Text,
+                    Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

@@ -99,6 +99,6 @@
     <string name="connection_steps">Join USB-XXXXXX in Wi-Fi settings and stay connected even without internet. Tap the link icon in Device and allow access to nearby devices. If USB is in use, disconnect the other client first.</string>
     <string name="signal_help">No signal</string>
     <string name="signal_steps">Check the audio cable from the radio to USB. Check the radio output level, RX mute and gain.</string>
-    <string name="open_source">Open source components</string>
-    <string name="component_credits">AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines and Ktor are licensed under the Apache License 2.0.</string>
+    <string name="open_source">Open source licenses</string>
+    <string name="open_source_components">Components</string>
 </resources>

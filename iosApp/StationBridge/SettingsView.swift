@@ -55,8 +55,8 @@ struct SettingsView: View {
         DisclosureGroup("No signal") {
           Text("Check the audio cable from the radio to USB. Check the radio output level, RX mute and gain.")
         }
-        DisclosureGroup("Open source components") {
-          Text("Kotlin, kotlinx.coroutines and Ktor are licensed under the Apache License 2.0.")
+        NavigationLink("Open source licenses") {
+          OpenSourceLicensesView()
         }
       }
     }
@@ -125,5 +125,27 @@ private struct WidthEditor: View {
         .disabled(parsed == nil)
       }
     }
+  }
+}
+
+private struct OpenSourceLicensesView: View {
+  private let licenses = OpenSourceLicenses.shared
+
+  var body: some View {
+    Form {
+      Section("Components") {
+        ForEach(licenses.iosComponents, id: \.name) { component in
+          LabeledContent(component.name, value: component.license)
+        }
+      }
+      Section(licenses.apache2Name) {
+        Text(licenses.apache2Text)
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .textSelection(.enabled)
+      }
+    }
+    .navigationTitle("Open source licenses")
+    .navigationBarTitleDisplayMode(.inline)
   }
 }

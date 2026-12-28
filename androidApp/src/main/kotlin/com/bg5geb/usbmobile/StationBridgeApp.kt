@@ -132,6 +132,7 @@ internal fun Page(
     back: (() -> Unit)? = null,
     floating: Boolean = false,
     scroll: ScrollState = rememberScrollState(),
+    backLabel: Int = R.string.device,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -143,7 +144,7 @@ internal fun Page(
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (back != null) {
                 IconButton(onClick = back) {
-                    Icon(painterResource(R.drawable.ic_chevron), stringResource(R.string.device), Modifier.rotate(180f))
+                    Icon(painterResource(R.drawable.ic_chevron), stringResource(backLabel), Modifier.rotate(180f))
                 }
             }
             Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
@@ -154,9 +155,14 @@ internal fun Page(
 
 @Composable
 internal fun Section(title: Int? = null, content: @Composable ColumnScope.() -> Unit) {
+    Section(title?.let { stringResource(it) }, content)
+}
+
+@Composable
+internal fun Section(title: String?, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (title != null) Text(
-            stringResource(title),
+            title,
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,

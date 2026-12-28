@@ -236,4 +236,17 @@ class StationBridgeAppTest {
             }
         }
     }
+
+    @Test
+    fun openSourceLicensesOpenAsDedicatedPageAndReturnToSettings() {
+        tab(R.string.settings).performClick()
+        text(R.string.open_source).performScrollTo().performClick()
+        text(R.string.open_source_components).assertIsDisplayed()
+        compose.onNodeWithText("Jetpack Compose", substring = true).assertExists()
+        compose.onNodeWithText("TERMS AND CONDITIONS", substring = true).assertExists()
+        compose.activityRule.scenario.recreate()
+        text(R.string.open_source_components).assertIsDisplayed()
+        icon(R.string.settings).performClick()
+        text(R.string.about).performScrollTo().assertIsDisplayed()
+    }
 }
