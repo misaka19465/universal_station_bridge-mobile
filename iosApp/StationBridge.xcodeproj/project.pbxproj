@@ -16,7 +16,10 @@
 		9B3484DF89904121955C70C5 /* ConfigActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF45 /* ConfigActions.swift */; };
 		9B3484DF89904121955C70C2 /* ReceptionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF42 /* ReceptionViews.swift */; };
 		9B3484DF89904121955C70C3 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF43 /* SettingsView.swift */; };
+		9B3484DF89904121955C70C9 /* Ft8NativeDsp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF49 /* Ft8NativeDsp.swift */; };
+		A1B2C3D4E5F60718293A4B01 /* CFt8Core in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F60718293A4B02 /* CFt8Core */; };
 		6499AC40BAE2F5DC03C982DF /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23E5F8930E39A4B143FEEE4 /* LocalizationTests.swift */; };
+		6499AC40BAE2F5DC03C982E0 /* Ft8CoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23E5F8930E39A4B143FEEE5 /* Ft8CoreTests.swift */; };
 		8BA9F3AEB2B310C37AB63746 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E4075A86C2DA14FBFD833080 /* Localizable.xcstrings */; };
 		AAF100957AF84004C6B5E03D /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 4F073F2CE0144AE43635BF91 /* InfoPlist.xcstrings */; };
 		C1F2A84B93D047A18E2F5A01 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C1F2A84B93D047A18E2F5A02 /* Assets.xcassets */; };
@@ -42,10 +45,12 @@
 		8304FD2C57D04121AD2FAF45 /* ConfigActions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ConfigActions.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF42 /* ReceptionViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReceptionViews.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF43 /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		8304FD2C57D04121AD2FAF49 /* Ft8NativeDsp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Ft8NativeDsp.swift; sourceTree = "<group>"; };
 		4F073F2CE0144AE43635BF91 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		6EA0BBB430DF43C4A8645388 /* StationBridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StationBridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		92A85E3C8DFE4B3028932A52 /* StationBridgeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StationBridgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B23E5F8930E39A4B143FEEE4 /* LocalizationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
+		B23E5F8930E39A4B143FEEE5 /* Ft8CoreTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Ft8CoreTests.swift; sourceTree = "<group>"; };
 		E4075A86C2DA14FBFD833080 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		C1F2A84B93D047A18E2F5A02 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -55,6 +60,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1B2C3D4E5F60718293A4B01 /* CFt8Core in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -72,6 +78,7 @@
 			isa = PBXGroup;
 			children = (
 				B23E5F8930E39A4B143FEEE4 /* LocalizationTests.swift */,
+				B23E5F8930E39A4B143FEEE5 /* Ft8CoreTests.swift */,
 			);
 			name = StationBridgeTests;
 			path = StationBridgeTests;
@@ -89,6 +96,7 @@
 				8304FD2C57D04121AD2FAF45 /* ConfigActions.swift */,
 				8304FD2C57D04121AD2FAF42 /* ReceptionViews.swift */,
 				8304FD2C57D04121AD2FAF43 /* SettingsView.swift */,
+				8304FD2C57D04121AD2FAF49 /* Ft8NativeDsp.swift */,
 				4F073F2CE0144AE43635BF91 /* InfoPlist.xcstrings */,
 				E4075A86C2DA14FBFD833080 /* Localizable.xcstrings */,
 				C1F2A84B93D047A18E2F5A02 /* Assets.xcassets */,
@@ -132,6 +140,9 @@
 			dependencies = (
 			);
 			name = StationBridge;
+			packageProductDependencies = (
+				A1B2C3D4E5F60718293A4B02 /* CFt8Core */,
+			);
 			productName = StationBridge;
 			productReference = 6EA0BBB430DF43C4A8645388 /* StationBridge.app */;
 			productType = "com.apple.product-type.application";
@@ -179,6 +190,9 @@
 			);
 			mainGroup = DE99326E152872AE5948C8C8;
 			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				A1B2C3D4E5F60718293A4B03 /* XCLocalSwiftPackageReference "../native/ft8" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C50D02D7FD0E67E546FFA2A1 /* Products */;
 			projectDirPath = "";
@@ -238,6 +252,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6499AC40BAE2F5DC03C982DF /* LocalizationTests.swift in Sources */,
+				6499AC40BAE2F5DC03C982E0 /* Ft8CoreTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -254,6 +269,7 @@
 				9B3484DF89904121955C70C5 /* ConfigActions.swift in Sources */,
 				9B3484DF89904121955C70C2 /* ReceptionViews.swift in Sources */,
 				9B3484DF89904121955C70C3 /* SettingsView.swift in Sources */,
+				9B3484DF89904121955C70C9 /* Ft8NativeDsp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -521,6 +537,21 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A1B2C3D4E5F60718293A4B03 /* XCLocalSwiftPackageReference "../native/ft8" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../native/ft8";
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D4E5F60718293A4B02 /* CFt8Core */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F60718293A4B03 /* XCLocalSwiftPackageReference "../native/ft8" */;
+			productName = CFt8Core;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 815E3703E669246300A413B2 /* Project object */;
 }

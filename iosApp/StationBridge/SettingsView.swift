@@ -138,11 +138,13 @@ private struct OpenSourceLicensesView: View {
           LabeledContent(component.name, value: component.license)
         }
       }
-      Section(licenses.apache2Name) {
-        Text(licenses.apache2Text)
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-          .textSelection(.enabled)
+      ForEach(licenses.licenseDocuments, id: \.title) { document in
+        Section(document.title) {
+          Text(document.text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+        }
       }
     }
     .navigationTitle("Open source licenses")

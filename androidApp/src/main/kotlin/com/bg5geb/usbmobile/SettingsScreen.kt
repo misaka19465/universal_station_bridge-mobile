@@ -97,14 +97,16 @@ private fun OpenSourceLicensesScreen(back: () -> Unit) {
                 }
             }
         }
-        Section(OpenSourceLicenses.apache2Name) {
-            SelectionContainer {
-                Text(
-                    OpenSourceLicenses.apache2Text,
-                    Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        OpenSourceLicenses.licenseDocuments.forEach { document ->
+            Section(document.title) {
+                SelectionContainer {
+                    Text(
+                        document.text,
+                        Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

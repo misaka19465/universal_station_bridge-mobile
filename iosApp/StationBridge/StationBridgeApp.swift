@@ -6,6 +6,10 @@ struct StationBridgeApp: App {
   @Environment(\.scenePhase) private var scenePhase
   private let session = DeviceSession()
 
+  init() {
+    PlatformFt8Dsp.shared.register(dsp: IosFt8Dsp.shared)
+  }
+
   var body: some Scene {
     WindowGroup {
       StationTabs(session: session)

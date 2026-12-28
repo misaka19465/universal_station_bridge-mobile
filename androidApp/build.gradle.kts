@@ -30,6 +30,12 @@ android {
         generateLocaleConfig = true
         localeFilters += listOf("en", "b+zh+Hans")
     }
+
+    externalNativeBuild {
+        cmake {
+            path = file("../native/ft8/CMakeLists.txt")
+        }
+    }
 }
 
 dependencies {
