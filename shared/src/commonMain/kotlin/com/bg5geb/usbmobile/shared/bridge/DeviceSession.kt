@@ -65,7 +65,6 @@ class DeviceSession internal constructor(
         }
     }.also { it.invokeOnCompletion { transport.close() } }
 
-    /** 配置只需要控制口。音频和各串口在首次使用时才连接。 */
     fun connect() {
         demand.update {
             if (it.requested && state.value.connection != Connection.FAILED) it
@@ -75,11 +74,6 @@ class DeviceSession internal constructor(
 
     fun disconnect() {
         demand.update { it.copy(requested = false) }
-    }
-
-    /** 接收页首次打开或用户重试时调用。切栏保持已建立的音频连接。 */
-    fun requestReception() {
-        if (state.value.control.connection == Connection.CONNECTED) active.value?.device?.audio?.link?.request()
     }
 
     /** 挂起时放弃旧请求，回到前台仅重建先前主动连接的会话。 */
@@ -229,7 +223,7 @@ class DeviceSession internal constructor(
         val owner = active.value ?: return
         mutableState.update {
             if (active.value !== owner || it.control.connection != Connection.CONNECTED ||
-                it.txChange == ChangeState.APPLYING || it.snapshot == null
+                it.connection == Connection.CONNECTING || it.txChange == ChangeState.APPLYING || it.snapshot == null
             ) return
             if (base != null && !it.canEnableTx) return
             it.copy(txChange = ChangeState.APPLYING)

@@ -4,8 +4,15 @@ import SwiftUI
 struct ConnectionView: View {
   let state: SessionState
   let session: DeviceSession
+  let onLocalNotice: (LocalizedStringKey) -> Void
   let cancelReturn: () -> Void
   @Environment(\.openURL) private var openURL
+  @Environment(\.scenePhase) private var scenePhase
+  @State private var localNetworkDenied = false
+
+  private var shouldCheckLocalNetwork: Bool {
+    state.connection == .failed && !state.occupied && scenePhase == .active
+  }
 
   var body: some View {
     List {
@@ -13,6 +20,7 @@ struct ConnectionView: View {
         LabeledContent {
           ConnectionButton(connection: state.connection) {
             if state.canConnect {
+              localNetworkDenied = false
               session.connect()
             } else {
               cancelReturn()
@@ -25,7 +33,7 @@ struct ConnectionView: View {
         if let help {
           Text(help).foregroundStyle(.secondary)
         }
-        if state.connection == .failed && !state.occupied,
+        if localNetworkDenied,
           let url = URL(string: UIApplication.openSettingsURLString)
         {
           Button("App Settings") { openURL(url) }
@@ -47,7 +55,7 @@ struct ConnectionView: View {
           LabeledContent("USB port") {
             Text(status.usbConnected ? LocalizedStringKey("Connected") : "Not connected")
           }
-          if state.audio.connection != .closed { LabeledContent("Phone audio") { Text(state.audioLabel) } }
+          LabeledContent("Phone audio") { Text(state.audioLabel) }
           InhibitControl(state: state, snapshot: snapshot, session: session)
         }
         if snapshot.presetState == .selected {
@@ -66,15 +74,25 @@ struct ConnectionView: View {
     }
     .navigationTitle("Device")
     .navigationDestination(for: ConfigGroup.self) { group in
-      ConfigView(group: group, state: state, session: session)
+      ConfigView(group: group, state: state, session: session, onLocalNotice: onLocalNotice)
+    }
+    .onChange(of: state.connection) { connection in
+      if connection != .failed { localNetworkDenied = false }
+    }
+    .task(id: shouldCheckLocalNetwork) {
+      guard shouldCheckLocalNetwork else { return }
+      localNetworkDenied = await LocalNetworkAccess.isDenied()
     }
   }
 
   private var help: LocalizedStringKey? {
+    if localNetworkDenied {
+      return "In App Settings, allow Local Network so the app can reach USB."
+    }
     if state.control.connection == .retrying { return "Keying state unknown. Check the radio and USB." }
     if state.occupied { return "Disconnect the other client from USB, then try again." }
     if state.connection == .failed {
-      return "USB didn’t respond. Check the hotspot and local network access, then retry."
+      return "USB didn’t respond. Check that you’re still on the correct USB hotspot, then retry."
     }
     return nil
   }

@@ -46,7 +46,6 @@ class FirmwareTest {
     private fun firmware(
         fault: String = "",
         busy: Boolean = false,
-        streaming: Boolean = true,
         test: suspend DeviceSession.(Connections) -> Unit,
     ) {
         val elf = System.getenv("BRIDGE_ELF")
@@ -65,11 +64,7 @@ class FirmwareTest {
                     withTimeout(15_000) {
                         session.connect()
                         val result = session.state.first { it.connection == Connection.CONNECTED || it.connection == Connection.FAILED }
-                        assertEquals(Connection.CONNECTED, result.connection, result.toString())
-                        if (streaming) {
-                            session.audioDirection()
-                            for (id in Port.entries) session.lines(id)
-                        }
+                        if (!busy) assertEquals(Connection.CONNECTED, result.connection, result.toString())
                         session.test(transport)
                     }
                 } finally {
@@ -85,7 +80,7 @@ class FirmwareTest {
     }
 
     @Test
-    fun coldStartSelectApplyAndReadBack() = firmware("factory", streaming = false) { network ->
+    fun coldStartSelectApplyAndReadBack() = firmware("factory") {
         val initial = refresh()
         assertEquals(0, initial.status.model)
         assertEquals(7, initial.status.slot)
@@ -102,15 +97,13 @@ class FirmwareTest {
         assertEquals(Storage.SAVED, applied.status.storage)
         assertEquals(ResultCode.STALE, assertFailsWith<BridgeException> { applyConfig(selected, selected.config) }.code)
         assertEquals(edited, refresh().config)
-        assertEquals(setOf(Endpoint.CONTROL), network.sockets.keys)
-        requestReception()
         state.first { it.connection == Connection.CONNECTED && it.reception == Reception.RECEIVING }
         assertEquals(Direction.RX, audioDirection())
         assertEquals(ResultCode.DENIED, assertFailsWith<BridgeException> { write(Port.A, byteArrayOf(1)) }.code)
     }
 
     @Test
-    fun settingsRoundTripAfterReconnectWithoutOpeningStreamEndpoints() = firmware(streaming = false) { network ->
+    fun settingsRoundTripAfterReconnect() = firmware { network ->
         val snapshot = refresh()
         val edit = snapshot.settings.withPreset(Preset.DIGITAL).withAdc(Adc.HIGH)
             .withDb10(Preset.DIGITAL, false, -123).withMute(Preset.VOICE, true, true)
@@ -128,7 +121,7 @@ class FirmwareTest {
         connect()
         val restored = state.first { it.connection == Connection.CONNECTED || it.connection == Connection.FAILED }
         assertEquals(edit.config, restored.snapshot?.config)
-        assertEquals(setOf(Endpoint.CONTROL), network.sockets.keys)
+        assertEquals(Endpoint.entries.toSet(), network.sockets.keys)
     }
 
     @Test
@@ -204,14 +197,7 @@ class FirmwareTest {
     }
 
     @Test
-    fun occupiedPortAllowsConfigurationUntilSerialIsRequested() = firmware(busy = true, streaming = false) { network ->
-        val base = refresh()
-        editConfig(base.settings.withSpeed(25))
-        submitConfig(requireNotNull(currentState.draft))
-        val applied = state.first { it.configChange != ChangeState.APPLYING }
-        assertEquals(25, applied.snapshot?.config?.wpm)
-        assertEquals(setOf(Endpoint.CONTROL), network.sockets.keys)
-        assertFailsWith<BridgeException> { lines(Port.A) }
+    fun occupiedPortRejectsEntireSession() = firmware(busy = true) { network ->
         val result = state.first { it.connection == Connection.FAILED && it.control.connection == Connection.CLOSED }
         assertEquals(Failure.OCCUPIED, result.a.failure)
         assertEquals(null, result.snapshot)
@@ -281,7 +267,7 @@ class FirmwareTest {
                 }
                 state.first { it.transmitting && it.outputs == PTT }
                 network.drop(id)
-                state.first { (if (id == Endpoint.AUDIO) it.audio else it.control).connection == Connection.RETRYING }
+                state.first { it.connection == Connection.RETRYING }
                 send.await()
                 if (id == Endpoint.CONTROL) assertEquals(Direction.RX, audioDirection())
                 else assertEquals(0, refresh().status.outputs)

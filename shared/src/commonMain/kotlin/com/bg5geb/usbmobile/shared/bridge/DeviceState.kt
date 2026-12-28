@@ -144,34 +144,43 @@ data class SessionState(
     val canConnect get() = connection == Connection.CLOSED || connection == Connection.FAILED
     val saving get() = configChange == ChangeState.APPLYING || snapshot?.status?.storage == Storage.SAVING
     val showSaveActions get() = saving || draft != null || canRetrySave
-    private val canChange get() = control.connection == Connection.CONNECTED && modelChange != ChangeState.APPLYING &&
-        !saving && txChange != ChangeState.APPLYING
+    private val canChange get() = connection == Connection.CONNECTED && control.connection == Connection.CONNECTED &&
+        modelChange != ChangeState.APPLYING && !saving && txChange != ChangeState.APPLYING
     val canChooseModel get() = canChange && draft == null && snapshot?.presetState?.selectable == true
     val canEnableTx get() = canChange && snapshot?.presetState == PresetState.SELECTED && snapshot.status.txDisabled
-    val canEdit get() = canChange && snapshot?.presetState == PresetState.SELECTED && draft?.samePreset(snapshot) != false
-    val settings get() = snapshot?.let { latest -> draft?.takeIf { it.samePreset(latest) } ?: latest.settings }
+    val canEdit get() = canChange && snapshot?.presetState == PresetState.SELECTED &&
+        draft?.let { it.base.connection === snapshot.connection && it.samePreset(snapshot) } != false
+    val settings get() = snapshot?.let { latest ->
+        draft?.takeIf { it.base.connection === latest.connection && it.samePreset(latest) } ?: latest.settings
+    }
     val canApply get() = canEdit && draft != null && draft.problem == null
     val canRetrySave get() = canEdit && draft == null && snapshot?.status?.storage == Storage.FAILED
-    val occupied get() = listOf(control, a, b).any { it.failure == Failure.OCCUPIED }
+    val occupied get() = listOf(control, audio, a, b).any { it.failure == Failure.OCCUPIED }
 }
 
 // NOTE: 提交期间保留原修改，直到异步存储结束。换子板或机型时暂存修改，不能套用到其他接线。
+// NOTE: 控制连接变化后可能已切到另一台 USB，必须丢弃旧草稿。
 internal fun SessionState.syncEdits(): SessionState {
     val latest = snapshot ?: return this
     val local = draft ?: return this
-    if (configChange == ChangeState.APPLYING || !local.samePreset(latest)) return this
+    if (configChange == ChangeState.APPLYING) return this
+    if (local.base.connection !== latest.connection) return copy(draft = null)
+    if (!local.samePreset(latest)) return this
     val merged = local.merged(latest)
     val pending = merged.takeIf { it.config != latest.config || latest.status.storage == Storage.FAILED }
     return if (pending === draft) this else copy(draft = pending)
 }
 
-// NOTE: 重连后仅恢复编辑，旧连接上的保存和解除禁发不能重放。
+// NOTE: 断连或进入新会话后清空草稿，避免旧连接的未保存修改串写到另一台 USB。
 internal fun SessionState.reset(connection: Connection = Connection.CLOSED) = SessionState(
     connection = connection,
-    draft = draft,
-    configChange = if (configChange == ChangeState.APPLYING) ChangeState.UNCONFIRMED else configChange,
-    txChange = if (txChange == ChangeState.APPLYING) ChangeState.UNCONFIRMED else txChange,
-    saveNotice = if (configChange == ChangeState.APPLYING) SaveNotice(change = ChangeState.UNCONFIRMED) else saveNotice,
+    configChange = if (configChange == ChangeState.APPLYING) ChangeState.UNCONFIRMED else ChangeState.IDLE,
+    txChange = if (txChange == ChangeState.APPLYING) ChangeState.UNCONFIRMED else ChangeState.IDLE,
+    saveNotice = when {
+        connection == Connection.CONNECTING -> null
+        configChange == ChangeState.APPLYING -> SaveNotice(change = ChangeState.UNCONFIRMED)
+        else -> saveNotice
+    },
 )
 
 internal fun SessionState.withEndpoint(id: Endpoint, value: EndpointState): SessionState {
@@ -181,11 +190,11 @@ internal fun SessionState.withEndpoint(id: Endpoint, value: EndpointState): Sess
         Endpoint.A -> copy(a = value)
         Endpoint.B -> copy(b = value)
     }
-    val connections = listOf(changed.control, changed.a, changed.b)
+    val connections = listOf(changed.control, changed.audio, changed.a, changed.b)
     val status = when {
         connections.any { it.connection == Connection.FAILED } -> Connection.FAILED
         connections.any { it.connection == Connection.RETRYING } -> Connection.RETRYING
-        changed.control.connection == Connection.CONNECTED -> Connection.CONNECTED
+        connections.all { it.connection == Connection.CONNECTED } -> Connection.CONNECTED
         else -> Connection.CONNECTING
     }
     return changed.copy(connection = status)

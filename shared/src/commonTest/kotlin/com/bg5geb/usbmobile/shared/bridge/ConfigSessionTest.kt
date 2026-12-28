@@ -20,7 +20,7 @@ class ConfigSessionTest {
 
     @Test
     fun localEditsSendOneCompleteConfigAndWaitForStorage() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val control = network.control
             val base = session.refresh()
             val edited = base.settings.withAdc(Adc.HIGH).withPreset(Preset.DIGITAL)
@@ -55,14 +55,14 @@ class ConfigSessionTest {
             assertNull(saved.saveNotice)
             assertFalse(saved.showSaveActions)
             assertEquals(edited.config, session.refresh().config)
-            assertEquals(listOf(Endpoint.CONTROL), network.attempts)
+            assertEquals(Endpoint.entries.toSet(), network.sockets.keys)
             assertTrue(control.sent.none { it.data.u8(0) in 5..6 })
         }
     }
 
     @Test
     fun persistenceFailureRestoresActionsOnceAndRetryUsesEffectiveValues() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val control = network.control
             val edited = session.refresh().settings.withSpeed(32)
             session.editConfig(edited)
@@ -98,7 +98,7 @@ class ConfigSessionTest {
 
     @Test
     fun invalidAndRejectedChangesRemainEditableAndDoNotRepeat() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val original = session.refresh().settings
             val invalid = original.withUsage(Contact.CW, original.config.ptt.usage)
             session.editConfig(invalid)
@@ -123,7 +123,7 @@ class ConfigSessionTest {
 
     @Test
     fun pollingMergesChangesAndLocalEditsWinOnTheSameField() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val control = network.control
             val base = session.refresh()
             val edited = base.settings.withSpeed(16).withDb10(Preset.VOICE, true, -17)
@@ -147,7 +147,7 @@ class ConfigSessionTest {
 
     @Test
     fun staleApplyMergesAndRetriesWithinOneSave() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val control = network.control
             val base = session.refresh()
             val edited = base.settings.withSpeed(16).withDb10(Preset.VOICE, true, -17)
@@ -168,7 +168,7 @@ class ConfigSessionTest {
 
     @Test
     fun matchingReadbackClearsActionsWithoutAnotherWrite() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val edited = session.refresh().settings.withSpeed(15)
             session.editConfig(edited)
             network.control.config = edited.config.encode()
@@ -183,7 +183,7 @@ class ConfigSessionTest {
 
     @Test
     fun repeatedStaleResponsesStopAndLeaveChangesEditable() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val edited = session.refresh().settings.withSpeed(15)
             session.editConfig(edited)
             network.control.applyResult = ResultCode.STALE
@@ -198,7 +198,7 @@ class ConfigSessionTest {
 
     @Test
     fun timeoutAndDisconnectNeverReplayAnApplyEvenAtTheSameEpoch() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val control = network.control
             val edited = session.refresh().settings.withSwap(true)
             session.editConfig(edited)
@@ -207,29 +207,76 @@ class ConfigSessionTest {
             session.state.first { it.control.connection == Connection.RETRYING }
             val restored = session.state.first { it.connection == Connection.CONNECTED }
             assertEquals(ChangeState.UNCONFIRMED, restored.configChange)
-            assertTrue(restored.canApply)
-            assertEquals(edited.config, restored.draft?.config)
+            assertEquals(ChangeState.UNCONFIRMED, restored.saveNotice?.change)
+            assertNull(restored.draft)
             assertEquals(1, control.writes(Op.APPLY).size)
             session.submitConfig(edited)
+            runCurrent()
+            assertTrue(network.control.writes(Op.APPLY).isEmpty())
             session.disconnect()
             session.state.first { it.connection == Connection.CLOSED }
             session.connect()
             session.state.first { it.connection == Connection.CONNECTED }
+            assertNull(session.currentState.draft)
             session.submitConfig(edited)
             runCurrent()
-            assertTrue(session.currentState.canApply)
             assertTrue(network.control.writes(Op.APPLY).isEmpty())
-            session.submitConfig(assertNotNull(session.currentState.draft))
-            runCurrent()
-            assertEquals(1, network.control.writes(Op.APPLY).size)
-            assertFalse(session.currentState.showSaveActions)
             assertTrue(session.currentState.canEdit)
         }
     }
 
     @Test
+    fun unsavedEditsNeverCrossWriteToAnotherDeviceAfterReconnect() = runTest {
+        device { session, network ->
+            // 1. 显式断开后连到同子板、同机型的第二台 USB
+            val first = session.refresh()
+            session.editConfig(first.settings.withDb10(Preset.VOICE, true, 125))
+            assertNotNull(session.currentState.draft)
+            session.disconnect()
+            session.state.first { it.connection == Connection.CLOSED }
+            assertNull(session.currentState.draft)
+            session.connect()
+            session.state.first { it.connection == Connection.CONNECTED }
+            assertNull(session.currentState.draft)
+            val second = assertNotNull(session.currentState.snapshot)
+            assertEquals(first.config.voice.txDb10, second.config.voice.txDb10)
+            val onlySpeed = second.settings.withSpeed(28)
+            session.editConfig(onlySpeed)
+            session.submitConfig(onlySpeed)
+            runCurrent()
+            assertEquals(first.config.voice.txDb10, decodeConfig(network.control.config).voice.txDb10)
+            assertEquals(28, decodeConfig(network.control.config).wpm)
+
+            // 2. 切到后台切换热点再返回前台
+            session.editConfig(assertNotNull(session.currentState.snapshot).settings.withDb10(Preset.VOICE, true, 150))
+            assertNotNull(session.currentState.draft)
+            session.setForeground(false)
+            session.state.first { it.connection == Connection.CLOSED }
+            assertNull(session.currentState.draft)
+            session.setForeground(true)
+            session.state.first { it.connection == Connection.CONNECTED }
+            assertNull(session.currentState.draft)
+
+            // 3. 控制口闪断重连（可能已切到另一台同预设 USB）
+            val beforeDrop = assertNotNull(session.currentState.snapshot)
+            session.editConfig(beforeDrop.settings.withDb10(Preset.VOICE, true, 180))
+            assertNotNull(session.currentState.draft)
+            network.control.close()
+            session.state.first { it.control.connection == Connection.RETRYING }
+            session.state.first { it.connection == Connection.CONNECTED }
+            assertNull(session.currentState.draft)
+            val afterDrop = assertNotNull(session.currentState.snapshot).settings.withSwap(true)
+            session.editConfig(afterDrop)
+            session.submitConfig(afterDrop)
+            runCurrent()
+            assertEquals(first.config.voice.txDb10, decodeConfig(network.control.config).voice.txDb10)
+            assertTrue(decodeConfig(network.control.config).swap)
+        }
+    }
+
+    @Test
     fun inhibitIsIndependentOfEditsAndOnlyUnlocksTheCurrentDeviceState() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val control = network.control
             val edited = session.refresh().settings.withMode(KeyMode.ULTIMATIC)
             session.editConfig(edited)
@@ -257,7 +304,7 @@ class ConfigSessionTest {
 
     @Test
     fun okReplyWithDifferentEffectiveValuesCannotClearEdits() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val edited = session.refresh().settings.withLimit(Contact.PTT, 30)
             session.editConfig(edited)
             network.control.acceptConfig = false
@@ -272,7 +319,7 @@ class ConfigSessionTest {
 
     @Test
     fun lostEnableReplyIsNeverResentOrFollowedByAKeyPress() = runTest {
-        device(streaming = false) { session, network ->
+        device { session, network ->
             val control = network.control
             session.inhibitTx()
             runCurrent()
@@ -286,22 +333,6 @@ class ConfigSessionTest {
             assertEquals(listOf(1, 0), control.writes(Op.DISABLE).map { it.data.u8(1) })
             advanceTimeBy(2000)
             assertTrue(network.control.sent.none { it.data.u8(0) in 4..6 })
-        }
-    }
-
-    @Test
-    fun failedAudioDoesNotBlockSettingsAndWaitsForRetry() = runTest {
-        device(streaming = false) { session, network ->
-            network.blocked.add(Endpoint.AUDIO)
-            session.requestReception()
-            advanceTimeBy(3000)
-            assertEquals(Connection.FAILED, session.currentState.audio.connection)
-            assertTrue(session.currentState.canEdit)
-            assertEquals(listOf(Endpoint.CONTROL, Endpoint.AUDIO), network.attempts)
-            network.blocked.clear()
-            session.requestReception()
-            session.state.first { it.receivingAudio }
-            assertEquals(2, network.attempts.count { it == Endpoint.AUDIO })
         }
     }
 }

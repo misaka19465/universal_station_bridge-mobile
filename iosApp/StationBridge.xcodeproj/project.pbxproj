@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		5A7679050DA43EB56BE7D857 /* StationBridgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 191D9625EF28894E5B47E53A /* StationBridgeApp.swift */; };
 		9B3484DF89904121955C70C1 /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF41 /* ConnectionView.swift */; };
+		9B3484DF89904121955C70C8 /* LocalNetworkAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF48 /* LocalNetworkAccess.swift */; };
 		9B3484DF89904121955C70C4 /* ModelPresetSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF44 /* ModelPresetSection.swift */; };
 		9B3484DF89904121955C70C7 /* ConfigFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF47 /* ConfigFields.swift */; };
 		9B3484DF89904121955C70C6 /* ConfigView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF46 /* ConfigView.swift */; };
@@ -18,6 +19,7 @@
 		6499AC40BAE2F5DC03C982DF /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23E5F8930E39A4B143FEEE4 /* LocalizationTests.swift */; };
 		8BA9F3AEB2B310C37AB63746 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E4075A86C2DA14FBFD833080 /* Localizable.xcstrings */; };
 		AAF100957AF84004C6B5E03D /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 4F073F2CE0144AE43635BF91 /* InfoPlist.xcstrings */; };
+		C1F2A84B93D047A18E2F5A01 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C1F2A84B93D047A18E2F5A02 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,6 +35,7 @@
 /* Begin PBXFileReference section */
 		191D9625EF28894E5B47E53A /* StationBridgeApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StationBridgeApp.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF41 /* ConnectionView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ConnectionView.swift; sourceTree = "<group>"; };
+		8304FD2C57D04121AD2FAF48 /* LocalNetworkAccess.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalNetworkAccess.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF44 /* ModelPresetSection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ModelPresetSection.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF47 /* ConfigFields.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ConfigFields.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF46 /* ConfigView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ConfigView.swift; sourceTree = "<group>"; };
@@ -44,6 +47,7 @@
 		92A85E3C8DFE4B3028932A52 /* StationBridgeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StationBridgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B23E5F8930E39A4B143FEEE4 /* LocalizationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
 		E4075A86C2DA14FBFD833080 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		C1F2A84B93D047A18E2F5A02 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +82,7 @@
 			children = (
 				191D9625EF28894E5B47E53A /* StationBridgeApp.swift */,
 				8304FD2C57D04121AD2FAF41 /* ConnectionView.swift */,
+				8304FD2C57D04121AD2FAF48 /* LocalNetworkAccess.swift */,
 				8304FD2C57D04121AD2FAF44 /* ModelPresetSection.swift */,
 				8304FD2C57D04121AD2FAF47 /* ConfigFields.swift */,
 				8304FD2C57D04121AD2FAF46 /* ConfigView.swift */,
@@ -86,6 +91,7 @@
 				8304FD2C57D04121AD2FAF43 /* SettingsView.swift */,
 				4F073F2CE0144AE43635BF91 /* InfoPlist.xcstrings */,
 				E4075A86C2DA14FBFD833080 /* Localizable.xcstrings */,
+				C1F2A84B93D047A18E2F5A02 /* Assets.xcassets */,
 			);
 			name = StationBridge;
 			path = StationBridge;
@@ -191,6 +197,7 @@
 			files = (
 				AAF100957AF84004C6B5E03D /* InfoPlist.xcstrings in Resources */,
 				8BA9F3AEB2B310C37AB63746 /* Localizable.xcstrings in Resources */,
+				C1F2A84B93D047A18E2F5A01 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -240,6 +247,7 @@
 			files = (
 				5A7679050DA43EB56BE7D857 /* StationBridgeApp.swift in Sources */,
 				9B3484DF89904121955C70C1 /* ConnectionView.swift in Sources */,
+				9B3484DF89904121955C70C8 /* LocalNetworkAccess.swift in Sources */,
 				9B3484DF89904121955C70C4 /* ModelPresetSection.swift in Sources */,
 				9B3484DF89904121955C70C7 /* ConfigFields.swift in Sources */,
 				9B3484DF89904121955C70C6 /* ConfigView.swift in Sources */,
@@ -344,13 +352,14 @@
 		210F7068264EA5A785846E4A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_CFBundleDisplayName = "USB Mobile";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "This app uses the local network to connect to USB and read its settings, audio, and serial data.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -457,13 +466,14 @@
 		929AE5DC7D41E5EAD42304C2 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_KEY_CFBundleDisplayName = "USB Mobile";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "This app uses the local network to connect to USB and read its settings, audio, and serial data.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

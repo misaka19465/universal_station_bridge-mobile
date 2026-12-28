@@ -109,19 +109,14 @@ internal class Network : Transport {
     override fun close() = Unit
 }
 
-internal suspend fun TestScope.device(streaming: Boolean = true, block: suspend (DeviceSession, Network) -> Unit) {
+internal suspend fun TestScope.device(block: suspend (DeviceSession, Network) -> Unit) {
     val network = Network()
     val session = DeviceSession(network, StandardTestDispatcher(testScheduler))
     try {
         session.connect()
         session.state.first { it.connection == Connection.CONNECTED }
-        assertEquals(setOf(Endpoint.CONTROL), network.sockets.keys)
-        if (streaming) {
-            session.audioDirection()
-            for (port in Port.entries) session.lines(port)
-            assertEquals(Endpoint.entries.toSet(), network.sockets.keys)
-            network.sockets.values.forEach { it.sent.clear() }
-        }
+        assertEquals(Endpoint.entries.toSet(), network.sockets.keys)
+        network.sockets.values.forEach { it.sent.clear() }
         block(session, network)
     } finally {
         session.close()

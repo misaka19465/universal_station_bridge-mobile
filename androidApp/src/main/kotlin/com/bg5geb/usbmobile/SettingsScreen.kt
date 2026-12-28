@@ -92,6 +92,7 @@ private fun WidthRow(preferences: AppPreferences) {
     InlineNumber(
         label = R.string.spectrum_width,
         display = stringResource(R.string.width_hz, preferences.spectrumWidth),
+        current = preferences.spectrumWidth,
         initial = preferences.spectrumWidth.toString(),
         hint = stringResource(R.string.width_range, SpectrumWidth.minimumHz, SpectrumWidth.maximumHz),
         parse = SpectrumWidth::parseHz,

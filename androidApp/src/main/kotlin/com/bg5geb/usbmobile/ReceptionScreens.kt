@@ -23,19 +23,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bg5geb.usbmobile.shared.DigitalMode
 import com.bg5geb.usbmobile.shared.bridge.Connection
-import com.bg5geb.usbmobile.shared.bridge.Failure
 import com.bg5geb.usbmobile.shared.bridge.Reception
 import com.bg5geb.usbmobile.shared.bridge.SessionState
 
 @Composable
-internal fun SpectrumScreen(state: SessionState, openDevice: () -> Unit, retry: () -> Unit) {
+internal fun SpectrumScreen(state: SessionState, openDevice: () -> Unit) {
     Page(R.string.spectrum) {
-        ReceptionPanel(state, R.drawable.ic_spectrum, R.string.spectrum_status, openDevice, retry)
+        ReceptionPanel(state, R.drawable.ic_spectrum, R.string.spectrum_status, openDevice)
     }
 }
 
 @Composable
-internal fun DecodeScreen(state: SessionState, openDevice: () -> Unit, retry: () -> Unit) {
+internal fun DecodeScreen(state: SessionState, openDevice: () -> Unit) {
     var mode by rememberSaveable { mutableStateOf(DigitalMode.FT8) }
     Page(R.string.decode) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.large) {
@@ -46,17 +45,15 @@ internal fun DecodeScreen(state: SessionState, openDevice: () -> Unit, retry: ()
                 { stringResource(R.string.mode_period, it.name, it.periodSeconds) },
             ) { mode = it }
         }
-        ReceptionPanel(state, R.drawable.ic_decode, R.string.decode_status, openDevice, retry)
+        ReceptionPanel(state, R.drawable.ic_decode, R.string.decode_status, openDevice)
     }
 }
 
 @Composable
-private fun ReceptionPanel(state: SessionState, icon: Int, description: Int, openDevice: () -> Unit, retry: () -> Unit) {
+private fun ReceptionPanel(state: SessionState, icon: Int, description: Int, openDevice: () -> Unit) {
     val online = state.connection == Connection.CONNECTED
-    val failed = state.audio.connection == Connection.FAILED
     val detail = when {
         !online -> R.string.reception_connect
-        failed -> if (state.audio.failure == Failure.OCCUPIED) R.string.audio_busy else R.string.audio_failed
         state.reception == Reception.SILENT -> R.string.signal_steps
         state.reception == Reception.MUTED -> R.string.muted_help
         else -> description
@@ -81,7 +78,6 @@ private fun ReceptionPanel(state: SessionState, icon: Int, description: Int, ope
                 textAlign = TextAlign.Center,
             )
         }
-        if (online && failed) Button(onClick = retry) { Text(stringResource(R.string.retry)) }
         if (!online) Button(onClick = openDevice) { Text(stringResource(R.string.go_device)) }
     }
 }

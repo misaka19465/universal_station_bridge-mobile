@@ -16,13 +16,18 @@ struct ConfigView: View {
   let group: ConfigGroup
   let state: SessionState
   let session: DeviceSession
+  let onLocalNotice: (LocalizedStringKey) -> Void
+  @State private var invalidInputs: [UUID: LocalizedStringKey] = [:]
 
   var body: some View {
     Form {
       if let snapshot = state.snapshot, snapshot.presetState == .selected, let settings = state.settings {
         if group == .audio { AudioMeters(meters: snapshot.status.meters) }
-        ConfigFields(group: group, draft: settings, edit: session.editConfig, status: snapshot.status)
-          .disabled(!state.canEdit)
+        ConfigFields(
+          group: group, draft: settings, edit: session.editConfig, status: snapshot.status,
+          invalidInputs: $invalidInputs
+        )
+        .disabled(!state.canEdit)
         if (group == .serial || group == .keying) && snapshot.status.usbConnected && settings.affectsComputer {
           Text("This change may interrupt control over the USB port.")
             .font(.footnote).foregroundStyle(.secondary)
@@ -39,7 +44,10 @@ struct ConfigView: View {
     }
     .scrollDismissesKeyboard(.interactively)
     .safeAreaInset(edge: .bottom, alignment: .trailing) {
-      ConfigActions(state: state, session: session)
+      ConfigActions(
+        state: state, session: session,
+        invalidHint: invalidInputs.values.first, onInvalid: onLocalNotice
+      )
     }
     .navigationTitle(group.title)
     .navigationBarTitleDisplayMode(.inline)
@@ -73,49 +81,65 @@ struct ConfigNumberRow: View {
   let label: LocalizedStringKey
   let value: Int32
   let type: ConfigNumber
+  @Binding var invalidInputs: [UUID: LocalizedStringKey]
   let update: (Int32) -> Void
+  @State private var id = UUID()
   @State private var input = ""
   @State private var editing = false
   @State private var original: Int32 = 0
   @Environment(\.isEnabled) private var enabled
   @FocusState private var focused: Bool
 
+  private var valid: Bool { !editing || type.parse(input: input) != nil }
+
   var body: some View {
-    if editing {
-      let valid = type.parse(input: input) != nil
-      LabeledContent(label) {
-        HStack {
-          TextField(label, text: $input)
-            .keyboardType(type.radix == 16 || type == .gain ? .asciiCapable : .numberPad)
-            .textInputAutocapitalization(.characters)
-            .autocorrectionDisabled()
-            .multilineTextAlignment(.trailing)
-            .focused($focused)
-            .onAppear { focused = true }
-            .onChange(of: input) { text in
-              update(type.parse(input: text)?.int32Value ?? original)
-            }
-            .onSubmit { if valid { editing = false } }
-          Button("Done") { editing = false }
-            .buttonStyle(.borderless)
-            .disabled(!valid)
+    Group {
+      if editing {
+        LabeledContent(label) {
+          HStack {
+            TextField(label, text: $input)
+              .keyboardType(type.radix == 16 || type == .gain ? .asciiCapable : .numberPad)
+              .textInputAutocapitalization(.characters)
+              .autocorrectionDisabled()
+              .multilineTextAlignment(.trailing)
+              .focused($focused)
+              .onAppear { focused = true }
+              .onChange(of: input) { text in
+                update(type.parse(input: text)?.int32Value ?? original)
+              }
+              .onSubmit { if valid { editing = false } }
+            Button("Done") { editing = false }
+              .buttonStyle(.borderless)
+              .disabled(!valid)
+          }
         }
+        .onChange(of: value) { current in
+          if let parsed = type.parse(input: input), parsed.int32Value != current { editing = false }
+        }
+        .onChange(of: enabled) { if !$0 { editing = false } }
+        .onChange(of: focused) { if !$0 { editing = false } }
+        if !valid { Text(type.hint).font(.footnote).foregroundStyle(.red) }
+      } else {
+        Button {
+          original = value
+          input = type.format(value: value)
+          editing = true
+        } label: {
+          LabeledContent(label) { display.foregroundStyle(.tint) }
+        }
+        .buttonStyle(.plain)
       }
-      .onChange(of: value) { current in
-        if let parsed = type.parse(input: input), parsed.int32Value != current { editing = false }
-      }
-      .onChange(of: enabled) { if !$0 { editing = false } }
-      .onChange(of: focused) { if !$0 { editing = false } }
-      if !valid { Text(type.hint).font(.footnote).foregroundStyle(.red) }
+    }
+    .onChange(of: valid) { syncValidation($0) }
+    .onAppear { syncValidation(valid) }
+    .onDisappear { invalidInputs.removeValue(forKey: id) }
+  }
+
+  private func syncValidation(_ isValid: Bool) {
+    if isValid {
+      invalidInputs.removeValue(forKey: id)
     } else {
-      Button {
-        original = value
-        input = type.format(value: value)
-        editing = true
-      } label: {
-        LabeledContent(label) { display.foregroundStyle(.tint) }
-      }
-      .buttonStyle(.plain)
+      invalidInputs[id] = type.hint
     }
   }
 

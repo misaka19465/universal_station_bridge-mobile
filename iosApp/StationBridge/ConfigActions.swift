@@ -33,9 +33,20 @@ struct InhibitControl: View {
   }
 }
 
+struct LocalNotice: Equatable {
+  let id = UUID()
+  let message: LocalizedStringKey
+
+  static func == (lhs: LocalNotice, rhs: LocalNotice) -> Bool {
+    lhs.id == rhs.id
+  }
+}
+
 struct ConfigActions: View {
   let state: SessionState
   let session: DeviceSession
+  var invalidHint: LocalizedStringKey? = nil
+  var onInvalid: (LocalizedStringKey) -> Void = { _ in }
 
   var body: some View {
     if state.showSaveActions {
@@ -56,7 +67,11 @@ struct ConfigActions: View {
             .accessibilityLabel("Discard changes")
           }
           Button {
-            if let settings = state.settings { session.submitConfig(draft: settings) }
+            if let invalidHint {
+              onInvalid(invalidHint)
+            } else if let settings = state.settings {
+              session.submitConfig(draft: settings)
+            }
           } label: {
             Image(systemName: "square.and.arrow.down.fill")
               .foregroundStyle(.white)
@@ -79,23 +94,34 @@ struct ConfigActions: View {
 struct SaveFeedback: View {
   let state: SessionState
   let session: DeviceSession
+  @Binding var localNotice: LocalNotice?
 
   var body: some View {
     if let notice = state.saveNotice {
-      message(notice)
-        .font(.callout)
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-        .shadow(color: .black.opacity(0.15), radius: 4)
-        .padding()
-        .allowsHitTesting(false)
+      banner(message(notice))
         .task(id: notice) {
           try? await Task.sleep(for: .seconds(3))
           if !Task.isCancelled { session.dismissNotice(notice: notice) }
         }
+    } else if let notice = localNotice {
+      banner(Text(notice.message))
+        .task(id: notice) {
+          try? await Task.sleep(for: .seconds(3))
+          if !Task.isCancelled && localNotice == notice { localNotice = nil }
+        }
     }
+  }
+
+  private func banner(_ content: Text) -> some View {
+    content
+      .font(.callout)
+      .multilineTextAlignment(.center)
+      .padding(.horizontal, 18)
+      .padding(.vertical, 12)
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+      .shadow(color: .black.opacity(0.15), radius: 4)
+      .padding()
+      .allowsHitTesting(false)
   }
 
   private func message(_ notice: SaveNotice) -> Text {

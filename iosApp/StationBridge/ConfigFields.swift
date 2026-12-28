@@ -6,6 +6,7 @@ struct ConfigFields: View {
   let draft: ConfigDraft
   let edit: (ConfigDraft) -> Void
   let status: DeviceStatus
+  @Binding var invalidInputs: [UUID: LocalizedStringKey]
 
   var body: some View {
     switch group {
@@ -145,7 +146,7 @@ struct ConfigFields: View {
   private func number(
     _ label: LocalizedStringKey, _ value: Int32, _ type: ConfigNumber, _ change: @escaping (Int32) -> ConfigDraft
   ) -> some View {
-    ConfigNumberRow(label: label, value: value, type: type) { edit(change($0)) }
+    ConfigNumberRow(label: label, value: value, type: type, invalidInputs: $invalidInputs) { edit(change($0)) }
   }
 }
 

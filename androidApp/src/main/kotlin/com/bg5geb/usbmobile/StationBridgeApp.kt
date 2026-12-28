@@ -27,7 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -64,6 +66,7 @@ internal fun StationBridgeApp(
     var tab by rememberSaveable { mutableStateOf(Tab.DEVICE) }
     var source by rememberSaveable { mutableStateOf<Tab?>(null) }
     val pages = rememberSaveableStateHolder()
+    val invalidInputs = remember { mutableStateMapOf<Any, String>() }
     fun select(destination: Tab) {
         source = null
         tab = destination
@@ -77,16 +80,13 @@ internal fun StationBridgeApp(
     LaunchedEffect(state.connection, source) {
         if (state.connection == Connection.CONNECTED) source?.let(::select)
     }
-    LaunchedEffect(tab, state.control.connection) {
-        if ((tab == Tab.SPECTRUM || tab == Tab.DECODE) &&
-            state.control.connection == Connection.CONNECTED && state.audio.connection == Connection.CLOSED
-        ) session.requestReception()
-    }
     BackHandler(tab != Tab.DEVICE || source != null) { select(source ?: Tab.DEVICE) }
 
     SaveFeedback(state, session)
     Scaffold(
-        floatingActionButton = { if (tab == Tab.DEVICE) ConfigActions(state, session) },
+        floatingActionButton = {
+            if (tab == Tab.DEVICE) ConfigActions(state, session, invalidInputs.values.firstOrNull())
+        },
         modifier = if (preferences.keepAwake && state.receivingAudio) Modifier.keepScreenOn() else Modifier,
         bottomBar = {
             NavigationBar {
@@ -113,12 +113,12 @@ internal fun StationBridgeApp(
         ) {
             pages.SaveableStateProvider(tab.name) {
                 when (tab) {
-                    Tab.DEVICE -> ConnectionScreen(state, permissionDenied, connect, session) {
+                    Tab.DEVICE -> ConnectionScreen(state, permissionDenied, connect, session, invalidInputs) {
                         source = null
                         disconnect()
                     }
-                    Tab.SPECTRUM -> SpectrumScreen(state, ::openDevice, session::requestReception)
-                    Tab.DECODE -> DecodeScreen(state, ::openDevice, session::requestReception)
+                    Tab.SPECTRUM -> SpectrumScreen(state, ::openDevice)
+                    Tab.DECODE -> DecodeScreen(state, ::openDevice)
                     Tab.SETTINGS -> SettingsScreen(preferences)
                 }
             }

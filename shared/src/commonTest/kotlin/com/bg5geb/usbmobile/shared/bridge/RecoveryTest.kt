@@ -112,7 +112,7 @@ class RecoveryTest {
             session.setForeground(true)
             advanceTimeBy(2000)
             assertEquals(Connection.CLOSED, session.currentState.connection)
-            assertEquals(Endpoint.entries.size + 1, network.attempts.size)
+            assertEquals(2 * Endpoint.entries.size, network.attempts.size)
         }
     }
 
@@ -205,6 +205,32 @@ class RecoveryTest {
             session.connect()
             session.state.first { it.connection == Connection.CONNECTED }
             assertTrue(network.sockets.getValue(Endpoint.B).sent.isEmpty())
+        }
+    }
+
+    @Test
+    fun audioFailureDisconnectsAllFourEndpoints() = runTest {
+        val initial = Network().apply { blocked.add(Endpoint.AUDIO) }
+        val rejected = DeviceSession(initial, kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
+        try {
+            rejected.connect()
+            val failed = rejected.state.first { it.connection == Connection.FAILED }
+            assertEquals(Connection.FAILED, failed.audio.connection)
+            assertNull(failed.snapshot)
+            assertTrue(initial.sockets.values.all { it.closed })
+        } finally {
+            rejected.close()
+            rejected.awaitClosed()
+        }
+
+        device { session, network ->
+            network.blocked.add(Endpoint.AUDIO)
+            network.sockets.getValue(Endpoint.AUDIO).close()
+            session.state.first { it.connection == Connection.RETRYING && it.audio.connection == Connection.RETRYING }
+            val failed = session.state.first { it.connection == Connection.FAILED && it.snapshot == null }
+            assertEquals(Connection.FAILED, failed.audio.connection)
+            assertEquals(4, network.attempts.count { it == Endpoint.AUDIO })
+            assertTrue(network.sockets.values.all { it.closed })
         }
     }
 

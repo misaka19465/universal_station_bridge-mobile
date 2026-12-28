@@ -47,6 +47,7 @@ internal fun ConnectionScreen(
     permissionDenied: Boolean,
     connect: () -> Unit,
     session: DeviceSession,
+    invalidInputs: MutableMap<Any, String>,
     disconnect: () -> Unit,
 ) {
     var group by rememberSaveable { mutableStateOf<ConfigGroup?>(null) }
@@ -55,7 +56,7 @@ internal fun ConnectionScreen(
     val snapshot = state.snapshot
     if (selected != null && snapshot != null && snapshot.presetState == PresetState.SELECTED) {
         BackHandler { group = null }
-        ConfigScreen(selected, state, snapshot, session) { group = null }
+        ConfigScreen(selected, state, snapshot, session, invalidInputs) { group = null }
         return
     }
     Page(R.string.app_name, floating = state.showSaveActions, scroll = scroll) {
@@ -67,7 +68,7 @@ internal fun ConnectionScreen(
             val status = snapshot.status
             Section(R.string.device_status) {
                 StatusRow(R.string.usb, stringResource(if (status.usbConnected) R.string.connected else R.string.offline))
-                if (state.audio.connection != Connection.CLOSED) StatusRow(R.string.audio_direction, stringResource(state.audioLabel()))
+                StatusRow(R.string.audio_direction, stringResource(state.audioLabel()))
                 InhibitControl(state, snapshot, session)
             }
             if (snapshot.presetState == PresetState.SELECTED) {

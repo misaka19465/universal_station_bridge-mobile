@@ -30,6 +30,7 @@ private struct StationTabs: View {
   @State private var source: StationTab?
   @AppStorage("theme") private var theme = ThemeChoice.system
   @AppStorage("keepAwake") private var keepAwake = false
+  @State private var localNotice: LocalNotice?
   @Environment(\.scenePhase) private var scenePhase
 
   init(session: DeviceSession) {
@@ -44,19 +45,21 @@ private struct StationTabs: View {
   var body: some View {
     TabView(selection: Binding(get: { tab }, set: select)) {
       NavigationStack {
-        ConnectionView(state: state, session: session) { source = nil }
+        ConnectionView(state: state, session: session, onLocalNotice: { localNotice = LocalNotice(message: $0) }) {
+          source = nil
+        }
       }
       .tabItem { Label("Device", systemImage: "radio") }
       .tag(StationTab.device)
 
       NavigationStack {
-        SpectrumView(state: state, openDevice: openDevice, retry: session.requestReception)
+        SpectrumView(state: state, openDevice: openDevice)
       }
       .tabItem { Label("Spectrum", systemImage: "waveform") }
       .tag(StationTab.spectrum)
 
       NavigationStack {
-        DecodeView(state: state, openDevice: openDevice, retry: session.requestReception)
+        DecodeView(state: state, openDevice: openDevice)
       }
       .tabItem { Label("Decode", systemImage: "text.bubble") }
       .tag(StationTab.decode)
@@ -68,7 +71,7 @@ private struct StationTabs: View {
       .tag(StationTab.settings)
     }
     .overlay(alignment: .top) {
-      SaveFeedback(state: state, session: session)
+      SaveFeedback(state: state, session: session, localNotice: $localNotice)
     }
     .preferredColorScheme(theme.colorScheme)
     .onAppear {
@@ -76,8 +79,6 @@ private struct StationTabs: View {
       UIApplication.shared.isIdleTimerDisabled = preventSleep
     }
     .onChange(of: preventSleep) { UIApplication.shared.isIdleTimerDisabled = $0 }
-    .onChange(of: tab) { _ in requestReception() }
-    .onChange(of: state.control.connection) { _ in requestReception() }
     .onChange(of: state.connection) { connection in
       if connection == .connected, let source {
         select(source)
@@ -87,12 +88,6 @@ private struct StationTabs: View {
       observation?.cancel()
       observation = nil
       UIApplication.shared.isIdleTimerDisabled = false
-    }
-  }
-
-  private func requestReception() {
-    if (tab == .spectrum || tab == .decode) && state.control.connection == .connected && state.audio.connection == .closed {
-      session.requestReception()
     }
   }
 

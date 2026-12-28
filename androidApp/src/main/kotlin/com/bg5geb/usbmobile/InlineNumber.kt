@@ -10,10 +10,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -32,31 +34,38 @@ import androidx.compose.ui.unit.dp
 internal fun InlineNumber(
     label: Int,
     display: String,
+    current: Int,
     initial: String,
     hint: String,
     enabled: Boolean = true,
     keyboard: KeyboardType = KeyboardType.Number,
+    onInvalidChange: (String?) -> Unit = {},
     parse: (String) -> Int?,
     update: (Int) -> Unit,
 ) {
     var input by remember(label, enabled) { mutableStateOf<TextFieldValue?>(null) }
     val value = input
+    val valid = value == null || parse(value.text) != null
+    val reportInvalid by rememberUpdatedState(onInvalidChange)
+    DisposableEffect(valid, hint) {
+        reportInvalid(if (valid) null else hint)
+        onDispose { reportInvalid(null) }
+    }
     if (value == null) {
         PreferenceRow(label, Modifier.clickable(enabled = enabled, role = Role.Button) {
             input = TextFieldValue(initial, selection = TextRange(0, initial.length))
         }, display) { Chevron() }
         return
     }
-    val original = remember { parse(initial) }
+    val original = remember { current }
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
-    val valid = parse(value.text) != null
     OutlinedTextField(
         value = value,
         onValueChange = {
             input = it
             // NOTE: 输入暂时越界时撤回中间值，避免把未输完的数字保存到设备。
-            if (it.text != value.text) (parse(it.text) ?: original)?.let(update)
+            if (it.text != value.text) update(parse(it.text) ?: original)
         },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             .focusRequester(focus).onFocusChanged {
@@ -77,8 +86,8 @@ internal fun InlineNumber(
         keyboardActions = KeyboardActions(onDone = { if (valid) input = null }),
     )
     LaunchedEffect(focus) { focus.requestFocus() }
-    LaunchedEffect(initial) {
-        if (valid && parse(value.text) != parse(initial)) input = null
+    LaunchedEffect(current) {
+        if (valid && parse(value.text) != current) input = null
     }
     BackHandler { input = null }
 }

@@ -15,8 +15,6 @@
     <string name="inhibit_help">启用后，USB接口也无法发射或写入串口。</string>
     <string name="inhibit_rejected">全局禁发设置失败，请重试。</string>
     <string name="inhibit_unknown">未能确认全局禁发状态，请检查 USB 和电台。</string>
-    <string name="audio_busy">音频连接已被占用，仍可配置 USB。</string>
-    <string name="audio_failed">音频连接失败，仍可配置 USB。</string>
     <string name="levels">音频电平</string>
     <string name="rx_level">接收峰值</string>
     <string name="tx_level">发射峰值</string>

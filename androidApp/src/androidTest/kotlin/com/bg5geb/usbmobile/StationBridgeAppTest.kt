@@ -119,27 +119,75 @@ class StationBridgeAppTest {
     @Test
     fun inlineNumbersDropIncompleteInputAndReflectDiscardedEdits() {
         val speed = mutableStateOf(20)
+        val invalid = mutableStateOf<String?>(null)
         compose.activityRule.scenario.onActivity { activity ->
             activity.setContent {
                 val value = speed.value.toString()
-                InlineNumber(R.string.speed, value, value, activity.getString(R.string.speed_help),
-                    parse = ConfigNumber.WPM::parse) { speed.value = it }
+                InlineNumber(
+                    label = R.string.speed,
+                    display = value,
+                    current = speed.value,
+                    initial = value,
+                    hint = activity.getString(R.string.speed_help),
+                    onInvalidChange = { invalid.value = it },
+                    parse = ConfigNumber.WPM::parse,
+                ) { speed.value = it }
             }
         }
         text(R.string.speed).performClick()
         val editor = compose.onNode(hasSetTextAction())
         editor.performTextReplacement("6")
-        compose.runOnIdle { assertEquals(6, speed.value) }
+        compose.runOnIdle {
+            assertEquals(6, speed.value)
+            assertEquals(null, invalid.value)
+        }
         editor.performTextReplacement("61")
         text(R.string.done).assertIsNotEnabled()
-        compose.runOnIdle { assertEquals(20, speed.value) }
+        compose.runOnIdle {
+            assertEquals(20, speed.value)
+            assertEquals(compose.activity.getString(R.string.speed_help), invalid.value)
+        }
         editor.performTextReplacement("26")
         compose.runOnIdle {
             assertEquals(26, speed.value)
+            assertEquals(null, invalid.value)
             speed.value = 20
         }
         editor.assertDoesNotExist()
         compose.onNodeWithText("20").assertExists()
+    }
+
+    @Test
+    fun invalidVidInputRevertsUnsetOriginalInsteadOfKeepingValidPrefix() {
+        val vid = mutableStateOf(0)
+        val invalid = mutableStateOf<String?>(null)
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                val formatted = ConfigNumber.VID.format(vid.value)
+                InlineNumber(
+                    label = R.string.vid,
+                    display = formatted,
+                    current = vid.value,
+                    initial = formatted,
+                    hint = activity.getString(R.string.vid_help),
+                    onInvalidChange = { invalid.value = it },
+                    parse = ConfigNumber.VID::parse,
+                ) { vid.value = it }
+            }
+        }
+        text(R.string.vid).performClick()
+        val editor = compose.onNode(hasSetTextAction())
+        editor.performTextReplacement("1234")
+        compose.runOnIdle {
+            assertEquals(0x1234, vid.value)
+            assertEquals(null, invalid.value)
+        }
+        editor.performTextReplacement("12345")
+        text(R.string.done).assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(0, vid.value)
+            assertEquals(compose.activity.getString(R.string.vid_help), invalid.value)
+        }
     }
 
     @Test

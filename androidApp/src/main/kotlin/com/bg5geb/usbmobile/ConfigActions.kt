@@ -68,10 +68,11 @@ internal fun SaveFeedback(state: SessionState, session: DeviceSession) {
 }
 
 @Composable
-internal fun ConfigActions(state: SessionState, session: DeviceSession) {
+internal fun ConfigActions(state: SessionState, session: DeviceSession, invalidInput: String? = null) {
     if (!state.showSaveActions) return
     val settings = state.settings
     val draft = state.draft
+    val context = LocalContext.current
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -100,8 +101,12 @@ internal fun ConfigActions(state: SessionState, session: DeviceSession) {
             val label = if (state.canRetrySave) R.string.retry_save else R.string.save
             FloatingActionButton(
                 onClick = {
-                    focus.clearFocus()
-                    session.submitConfig(settings)
+                    if (invalidInput != null) {
+                        Toast.makeText(context, invalidInput, Toast.LENGTH_LONG).show()
+                    } else {
+                        focus.clearFocus()
+                        session.submitConfig(settings)
+                    }
                 },
                 containerColor = colors.primary, contentColor = colors.onPrimary,
             ) {

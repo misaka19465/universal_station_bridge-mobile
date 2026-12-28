@@ -2,6 +2,7 @@ package com.bg5geb.usbmobile
 
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -36,11 +37,12 @@ internal fun ConfigScreen(
     state: SessionState,
     snapshot: DeviceSnapshot,
     session: DeviceSession,
+    invalidInputs: MutableMap<Any, String>,
     back: () -> Unit,
 ) {
     Page(group.title(), back, state.showSaveActions) {
         val settings = state.settings ?: return@Page
-        Editor(settings, session::editConfig, snapshot.status, state.canEdit).Fields(group)
+        Editor(settings, session::editConfig, snapshot.status, state.canEdit, invalidInputs).Fields(group)
         if (group in listOf(ConfigGroup.SERIAL, ConfigGroup.KEYING) &&
             snapshot.status.usbConnected && settings.affectsComputer
         ) ConfigNote(R.string.computer_impact)
@@ -52,6 +54,7 @@ internal class Editor(
     val edit: (ConfigDraft) -> Unit,
     val status: DeviceStatus,
     val enabled: Boolean,
+    private val invalidInputs: MutableMap<Any, String>,
 ) {
     @Composable
     fun <T : Any> Choice(label: Int, value: T, choices: List<T>, title: @Composable (T) -> String, update: (T) -> ConfigDraft) {
@@ -65,13 +68,26 @@ internal class Editor(
 
     @Composable
     fun Number(label: Int, value: Int, type: ConfigNumber, update: (Int) -> ConfigDraft) {
+        val key = remember { Any() }
         val display = when {
             type == ConfigNumber.GAIN -> stringResource(R.string.gain_db, value / 10.0)
             type == ConfigNumber.USAGE && value == 0 -> stringResource(R.string.line_off)
             else -> type.format(value)
         }
         val keyboard = if (type.radix == 16 || type == ConfigNumber.GAIN) KeyboardType.Ascii else KeyboardType.Number
-        InlineNumber(label, display, type.format(value), stringResource(type.hint()), enabled, keyboard, type::parse) {
+        InlineNumber(
+            label = label,
+            display = display,
+            current = value,
+            initial = type.format(value),
+            hint = stringResource(type.hint()),
+            enabled = enabled,
+            keyboard = keyboard,
+            onInvalidChange = { message ->
+                if (message == null) invalidInputs.remove(key) else invalidInputs[key] = message
+            },
+            parse = type::parse,
+        ) {
             edit(update(it))
         }
     }

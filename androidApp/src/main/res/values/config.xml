@@ -15,8 +15,6 @@
     <string name="inhibit_help">Also blocks transmission and serial writes through the USB port.</string>
     <string name="inhibit_rejected">Couldn’t change TX inhibit. Try again.</string>
     <string name="inhibit_unknown">Couldn’t confirm TX inhibit. Check USB and the radio.</string>
-    <string name="audio_busy">The audio connection is in use. You can still configure USB.</string>
-    <string name="audio_failed">Audio connection failed. You can still configure USB.</string>
     <string name="levels">Audio levels</string>
     <string name="rx_level">RX peak</string>
     <string name="tx_level">TX peak</string>

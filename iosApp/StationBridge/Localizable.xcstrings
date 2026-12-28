@@ -1123,23 +1123,6 @@
         }
       }
     },
-    "USB didn’t respond. Check the hotspot and local network access, then retry." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "USB didn’t respond. Check the hotspot and local network access, then retry."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "USB 未响应。请检查热点连接和本地网络权限，再重试。"
-          }
-        }
-      }
-    },
     "Phone audio" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1867,40 +1850,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未能确认全局禁发状态，请检查 USB 和电台。"
-          }
-        }
-      }
-    },
-    "The audio connection is in use. You can still configure USB." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The audio connection is in use. You can still configure USB."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音频连接已被占用，仍可配置 USB。"
-          }
-        }
-      }
-    },
-    "Audio connection failed. You can still configure USB." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio connection failed. You can still configure USB."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音频连接失败，仍可配置 USB。"
           }
         }
       }
@@ -3312,6 +3261,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请核对电台和接线，再选择机型。"
+          }
+        }
+      }
+    },
+    "In App Settings, allow Local Network so the app can reach USB." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In App Settings, allow Local Network so the app can reach USB."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“应用设置”中允许访问本地网络，以便连接 USB。"
+          }
+        }
+      }
+    },
+    "USB didn’t respond. Check that you’re still on the correct USB hotspot, then retry." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB didn’t respond. Check that you’re still on the correct USB hotspot, then retry."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB 未响应。请确认手机仍连着对应的 USB 热点，再重试。"
           }
         }
       }
