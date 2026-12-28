@@ -51,7 +51,9 @@ class ProtocolTest {
             cw = config.cw.copy(usage = 0xe7, limitSeconds = 3600), swap = true, wpm = 60,
         )
         assertEquals(edited, decodeConfig(edited.encode()))
-        assertFalse(edited.copy(ptt = edited.ptt.copy(usb = Mapping.A_RTS)).isValidFor(model))
+        val rts = edited.copy(ptt = edited.ptt.copy(usb = Mapping.A_RTS))
+        assertTrue(rts.isValidFor(model))
+        assertEquals(rts, decodeConfig(rts.encode()))
         assertFalse(edited.copy(a = edited.b.copy(target = edited.b.target.copy(hubPort = 2))).isValidFor(model))
         assertFalse(edited.copy(ptt = edited.cw).isValidFor(model))
         assertFalse(edited.copy(wpm = 61).isValidFor(model))

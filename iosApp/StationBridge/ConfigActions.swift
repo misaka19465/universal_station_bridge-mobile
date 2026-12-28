@@ -139,7 +139,7 @@ private extension ConfigProblem {
     switch self {
     case .target: return "Check VID and PID. Use the CP2105 target for 10C4:EA70."
     case .overlap: return "Ports A and B overlap. Check the socket and interface number."
-    case .line: return "Check keying. Unbound ports and handshake RTS lines can’t be mapped."
+    case .line: return "Unbound ports can’t be used for keying."
     case .duplicateLine: return "PTT and CW can’t share a line from the same source."
     case .duplicateKey: return "Assign different keyboard keys to PTT and CW."
     default: return "Check the values and the selected radio model."

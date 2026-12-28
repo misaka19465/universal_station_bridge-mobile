@@ -3180,19 +3180,19 @@
         }
       }
     },
-    "Check keying. Unbound ports and handshake RTS lines can’t be mapped.": {
+    "Unbound ports can’t be used for keying.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check keying. Unbound ports and handshake RTS lines can’t be mapped."
+            "value": "Unbound ports can’t be used for keying."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请核对键控映射。未绑定的串口和握手占用的 RTS 不能用于键控。"
+            "value": "未绑定的串口不能用于键控。"
           }
         }
       }

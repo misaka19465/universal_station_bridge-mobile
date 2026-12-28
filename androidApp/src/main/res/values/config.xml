@@ -91,7 +91,7 @@
     <string name="config_rejected">Couldn’t save. Check the settings.</string>
     <string name="config_unconfirmed">Couldn’t confirm the save. Try again.</string>
     <string name="invalid_target">Check VID and PID. Use the CP2105 target for 10C4:EA70.</string>
-    <string name="invalid_line">Check keying. Unbound ports and handshake RTS lines can’t be mapped.</string>
+    <string name="invalid_line">Unbound ports can’t be used for keying.</string>
     <string name="overlap">Ports A and B overlap. Check the socket and interface number.</string>
     <string name="applying_config">Saving…</string>
 </resources>

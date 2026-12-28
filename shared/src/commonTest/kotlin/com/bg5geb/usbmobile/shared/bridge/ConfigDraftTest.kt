@@ -48,19 +48,19 @@ class ConfigDraftTest {
     }
 
     @Test
-    fun assigningPortsPreservesMappingsButRejectsOverlapAndReservedLines() {
+    fun assigningPortsPreservesMappingsButRejectsOverlapAndUnboundLines() {
         val draft = base.settings
         assertFalse(TargetKind.SLOT_UART in draft.targets)
-        assertTrue(Mapping.A_DTR in draft.mappings)
-        assertFalse(Mapping.A_RTS in draft.mappings)
+        assertEquals(Mapping.entries, draft.mappings)
         val overlap = draft.withInterface(Port.A, 1)
         assertEquals(ConfigProblem.OVERLAP, overlap.withHub(Port.A, 1).problem)
         assertNull(overlap.withHub(Port.A, 1).withHub(Port.B, 2).problem)
         val rs232 = draft.withKind(Port.B, TargetKind.RS232)
-        assertEquals(ConfigProblem.LINE, rs232.problem)
+        assertNull(rs232.problem)
         assertEquals(draft.config.ptt, rs232.config.ptt)
-        assertTrue(Mapping.B_DTR in rs232.mappings && Mapping.B_RTS !in rs232.mappings)
+        assertEquals(Mapping.entries, rs232.mappings)
         val off = draft.withKind(Port.B, TargetKind.NONE)
+        assertEquals(listOf(Mapping.OFF, Mapping.A_DTR, Mapping.A_RTS), off.mappings)
         assertTrue(off.affectsComputer)
         assertEquals(Routing(SerialTarget(TargetKind.NONE), Writer.USB), off.config.b)
         assertEquals(ConfigProblem.LINE, off.problem)
@@ -69,6 +69,25 @@ class ConfigDraftTest {
         assertEquals(ConfigProblem.TARGET, acm.problem)
         assertEquals(ConfigProblem.TARGET, acm.withVid(Port.A, 0x10c4).withPid(Port.A, 0xea70).problem)
         assertNull(acm.withVid(Port.A, 0x1234).withPid(Port.A, 0xfffe).withInterface(Port.A, 255).problem)
+    }
+
+    @Test
+    fun rtsIsAvailableForEitherContactAndSourceOnHandshakePorts() {
+        val model = requireNotNull(base.currentModel)
+        val slot = model.copy(targetMask = model.targetMask or (1 shl TargetKind.SLOT_UART.ordinal), handshake = true)
+        val drafts = listOf(
+            base.settings,
+            base.settings.withKind(Port.A, TargetKind.RS232),
+            base.copy(models = listOf(slot)).settings.withKind(Port.A, TargetKind.SLOT_UART),
+        )
+        for (draft in drafts) {
+            assertTrue(Mapping.A_RTS in draft.mappings)
+            for (contact in Contact.entries) for (source in Writer.entries) {
+                val mapped = draft.withMapping(contact, source, Mapping.A_RTS)
+                assertNull(mapped.problem)
+                assertEquals(ConfigProblem.LINE, mapped.withKind(Port.A, TargetKind.NONE).problem)
+            }
+        }
     }
 
     @Test

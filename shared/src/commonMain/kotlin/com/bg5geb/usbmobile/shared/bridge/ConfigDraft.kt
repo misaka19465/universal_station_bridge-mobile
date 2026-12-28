@@ -16,7 +16,7 @@ enum class Contact(val bit: Int) {
 data class ConfigDraft internal constructor(val base: DeviceSnapshot, val config: DeviceConfig = base.config) {
     val model get() = base.currentModel
     val targets get() = TargetKind.entries.filter { model?.supports(it) == true }
-    val mappings get() = model?.let { profile -> Mapping.entries.filter { config.supports(it, profile) } }.orEmpty()
+    val mappings get() = if (model == null) emptyList() else Mapping.entries.filter(config::supports)
     val affectsComputer get() = config.a != base.config.a || config.b != base.config.b ||
         config.ptt.usb != base.config.ptt.usb || config.cw.usb != base.config.cw.usb
 

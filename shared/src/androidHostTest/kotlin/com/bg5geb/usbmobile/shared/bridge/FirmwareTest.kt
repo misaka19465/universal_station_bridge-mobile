@@ -103,6 +103,23 @@ class FirmwareTest {
     }
 
     @Test
+    fun enhancedRtsCanKeyAndReturnToNormalSerialUse() = firmware {
+        val initial = refresh()
+        val mapped = initial.settings.withMapping(Contact.PTT, Writer.WEBSOCKET, Mapping.A_RTS)
+            .withMapping(Contact.CW, Writer.USB, Mapping.A_RTS)
+        assertEquals(mapped.config, applyConfig(initial, mapped.config).config)
+        setSignals(Port.A, 0)
+        setSignals(Port.A, 2)
+        val pressed = refresh()
+        assertEquals(PTT, pressed.status.outputs)
+        assertEquals(0, applyConfig(pressed, initial.config).status.outputs)
+        setSignals(Port.A, 0)
+        setSignals(Port.A, 2)
+        assertEquals(0, refresh().status.outputs)
+        setSignals(Port.A, 0)
+    }
+
+    @Test
     fun settingsRoundTripAfterReconnect() = firmware { network ->
         val snapshot = refresh()
         val edit = snapshot.settings.withPreset(Preset.DIGITAL).withAdc(Adc.HIGH)

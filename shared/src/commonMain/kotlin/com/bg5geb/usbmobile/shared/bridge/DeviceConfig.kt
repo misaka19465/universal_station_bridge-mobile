@@ -30,13 +30,6 @@ data class SerialTarget(
     internal fun overlaps(other: SerialTarget) =
         kind != TargetKind.NONE && (hubPort == 0 || other.hubPort == 0 || hubPort == other.hubPort) &&
             copy(hubPort = other.hubPort) == other
-
-    internal fun handshake(model: RadioModel) = when (kind) {
-        TargetKind.RS232 -> true
-        TargetKind.SLOT_UART -> model.handshake
-        TargetKind.USB_CP2105 -> interfaceNumber == 0
-        else -> false
-    }
 }
 
 data class RadioModel(
@@ -102,15 +95,13 @@ data class DeviceConfig(
             !profile.supports(a.target.kind) || !profile.supports(b.target.kind) ||
             (ptt.enabled && profile.contacts and PTT == 0) || (cw.enabled && profile.contacts and CW == 0)
         ) return false
-        return listOf(ptt.usb, ptt.webSocket, cw.usb, cw.webSocket).all { supports(it, profile) }
+        return listOf(ptt.usb, ptt.webSocket, cw.usb, cw.webSocket).all(::supports)
     }
 
-    // NOTE: 固件允许盒内 DTR 键控，即使物理串口没有 DTR 引脚。
-    internal fun supports(line: Mapping, profile: RadioModel) = when (line) {
+    // NOTE: 键控截获的是来源端的控制线，目标串口无需具备相应的物理引脚。
+    internal fun supports(line: Mapping) = when (line) {
         Mapping.OFF -> true
-        Mapping.A_DTR -> a.target.kind != TargetKind.NONE
-        Mapping.A_RTS -> a.target.kind != TargetKind.NONE && !a.target.handshake(profile)
-        Mapping.B_DTR -> b.target.kind != TargetKind.NONE
-        Mapping.B_RTS -> b.target.kind != TargetKind.NONE && !b.target.handshake(profile)
+        Mapping.A_DTR, Mapping.A_RTS -> a.target.kind != TargetKind.NONE
+        Mapping.B_DTR, Mapping.B_RTS -> b.target.kind != TargetKind.NONE
     }
 }
