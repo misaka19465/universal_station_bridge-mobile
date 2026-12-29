@@ -62,9 +62,9 @@ class ConfigDraftTest {
         val off = draft.withKind(Port.B, TargetKind.NONE)
         assertEquals(listOf(Mapping.OFF, Mapping.A_DTR, Mapping.A_RTS), off.mappings)
         assertTrue(off.affectsComputer)
-        assertEquals(Routing(SerialTarget(TargetKind.NONE), Writer.USB), off.config.b)
+        assertEquals(SerialTarget(TargetKind.NONE), off.config.b)
         assertEquals(ConfigProblem.LINE, off.problem)
-        assertEquals(draft.config.b.target, off.withKind(Port.B, TargetKind.USB_CP2105).config.b.target)
+        assertEquals(draft.config.b, off.withKind(Port.B, TargetKind.USB_CP2105).config.b)
         val acm = draft.withKind(Port.A, TargetKind.USB_ACM)
         assertEquals(ConfigProblem.TARGET, acm.problem)
         assertEquals(ConfigProblem.TARGET, acm.withVid(Port.A, 0x10c4).withPid(Port.A, 0xea70).problem)
@@ -82,9 +82,10 @@ class ConfigDraftTest {
         )
         for (draft in drafts) {
             assertTrue(Mapping.A_RTS in draft.mappings)
-            for (contact in Contact.entries) for (source in Writer.entries) {
+            for (contact in Contact.entries) for (source in LineSource.entries) {
                 val mapped = draft.withMapping(contact, source, Mapping.A_RTS)
                 assertNull(mapped.problem)
+                assertTrue(mapped.affectsComputer)
                 assertEquals(ConfigProblem.LINE, mapped.withKind(Port.A, TargetKind.NONE).problem)
             }
         }
@@ -93,9 +94,9 @@ class ConfigDraftTest {
     @Test
     fun keyLinesAreUniquePerSourceAndContactsDependOnPreset() {
         val draft = base.settings
-        val duplicate = draft.withMapping(Contact.CW, Writer.USB, Mapping.B_RTS)
+        val duplicate = draft.withMapping(Contact.CW, LineSource.USB, Mapping.B_RTS)
         assertEquals(ConfigProblem.DUPLICATE_LINE, duplicate.problem)
-        val distinct = duplicate.withMapping(Contact.PTT, Writer.USB, Mapping.A_DTR)
+        val distinct = duplicate.withMapping(Contact.PTT, LineSource.USB, Mapping.A_DTR)
         assertNull(distinct.problem)
         assertTrue(distinct.affectsComputer)
         assertEquals(ConfigProblem.DUPLICATE_KEY, distinct.withUsage(Contact.PTT, 5).problem)
@@ -116,9 +117,9 @@ class ConfigDraftTest {
         val phone = original.settings.withHub(Port.A, 2).withPid(Port.A, 0x4321)
         val device = original.settings.withHub(Port.A, 1).withVid(Port.A, 0x6789).withInterface(Port.A, 7)
         val merged = phone.merged(base.copy(epoch = 9, config = device.config))
-        assertEquals(SerialTarget(TargetKind.USB_ACM, 2, 7, 0x6789, 0x4321), merged.config.a.target)
+        assertEquals(SerialTarget(TargetKind.USB_ACM, 2, 7, 0x6789, 0x4321), merged.config.a)
         assertNull(merged.problem)
-        assertEquals(phone.config.a.target, phone.merged(base).config.a.target)
+        assertEquals(phone.config.a, phone.merged(base).config.a)
     }
 
     @Test

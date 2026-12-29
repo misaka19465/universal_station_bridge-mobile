@@ -36,7 +36,7 @@ class SaveNotice internal constructor(
 )
 
 data class PortStatus(
-    val routing: Routing,
+    val target: SerialTarget,
     val ready: Boolean,
     val overflow: Long,
     val capabilities: Int,

@@ -1,7 +1,7 @@
 package com.bg5geb.usbmobile.shared.bridge
 
 enum class Port { A, B }
-enum class Writer { USB, WEBSOCKET }
+enum class LineSource { USB, WEBSOCKET }
 enum class TargetKind { NONE, RS232, SLOT_UART, USB_ACM, USB_CP2105 }
 enum class Mapping { OFF, A_DTR, A_RTS, B_DTR, B_RTS }
 enum class KeyMode { STRAIGHT, IAMBIC_A, BUG, IAMBIC_B, ULTIMATIC }
@@ -49,10 +49,6 @@ data class RadioModel(
     fun supports(kind: TargetKind) = kind == TargetKind.NONE || targetMask and (1 shl kind.ordinal) != 0
 }
 
-data class Routing(val target: SerialTarget, val writer: Writer) {
-    internal fun valid() = target.valid() && (target.kind != TargetKind.NONE || writer == Writer.USB)
-}
-
 /** 增益以 0.1 dB 为单位。静音不会覆盖原增益。 */
 data class Gain(val rxDb10: Int, val txDb10: Int, val rxMuted: Boolean, val txMuted: Boolean) {
     internal fun valid() = rxDb10 in -900..240 && txDb10 in -900..240
@@ -69,8 +65,8 @@ data class KeyBinding(val usb: Mapping, val webSocket: Mapping, val usage: Int, 
 data class DeviceConfig(
     val slot: Int,
     val model: Int,
-    val a: Routing,
-    val b: Routing,
+    val a: SerialTarget,
+    val b: SerialTarget,
     val ptt: KeyBinding,
     val cw: KeyBinding,
     val keyMode: KeyMode,
@@ -88,11 +84,11 @@ data class DeviceConfig(
             ptt.valid() && cw.valid() && (ptt.usage == 0 || ptt.usage != cw.usage) &&
             (ptt.usb == Mapping.OFF || ptt.usb != cw.usb) &&
             (ptt.webSocket == Mapping.OFF || ptt.webSocket != cw.webSocket) &&
-            a.valid() && b.valid() && !a.target.overlaps(b.target)
+            a.valid() && b.valid() && !a.overlaps(b)
 
     fun isValidFor(profile: RadioModel): Boolean {
         if (!valid() || profile.id != model ||
-            !profile.supports(a.target.kind) || !profile.supports(b.target.kind) ||
+            !profile.supports(a.kind) || !profile.supports(b.kind) ||
             (ptt.enabled && profile.contacts and PTT == 0) || (cw.enabled && profile.contacts and CW == 0)
         ) return false
         return listOf(ptt.usb, ptt.webSocket, cw.usb, cw.webSocket).all(::supports)
@@ -101,7 +97,7 @@ data class DeviceConfig(
     // NOTE: 键控截获的是来源端的控制线，目标串口无需具备相应的物理引脚。
     internal fun supports(line: Mapping) = when (line) {
         Mapping.OFF -> true
-        Mapping.A_DTR, Mapping.A_RTS -> a.target.kind != TargetKind.NONE
-        Mapping.B_DTR, Mapping.B_RTS -> b.target.kind != TargetKind.NONE
+        Mapping.A_DTR, Mapping.A_RTS -> a.kind != TargetKind.NONE
+        Mapping.B_DTR, Mapping.B_RTS -> b.kind != TargetKind.NONE
     }
 }

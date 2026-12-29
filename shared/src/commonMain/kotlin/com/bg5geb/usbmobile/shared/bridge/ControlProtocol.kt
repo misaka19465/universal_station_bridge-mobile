@@ -17,10 +17,10 @@ private fun ByteArray.bit(i: Int): Boolean {
     return u8(i) != 0
 }
 
-private fun ByteArray.routing(writer: Int, i: Int) = Routing(
-    SerialTarget(enumValue(u8(i)), u8(i + 1), u8(i + 2), u16(i + 3), u16(i + 5)),
-    enumValue(u8(writer)),
-)
+private const val CONFIG_VERSION = 2
+
+private fun ByteArray.target(i: Int) =
+    SerialTarget(enumValue(u8(i)), u8(i + 1), u8(i + 2), u16(i + 3), u16(i + 5))
 
 private fun ByteArray.gain(i: Int): Gain {
     expectFrame(u8(i + 4) <= 3)
@@ -31,9 +31,10 @@ private fun ByteArray.key(i: Int) =
     KeyBinding(enumValue(u8(5 + i)), enumValue(u8(7 + i)), u8(9 + i), u16(16 + 2 * i))
 
 internal fun decodeConfig(bytes: ByteArray): DeviceConfig = with(bytes) {
-    expectFrame(size == 44 && u8(0) == 1)
+    // NOTE: 版本 2 在配置和状态中各保留两个零字节，串口目标等字段的偏移不变。
+    expectFrame(size == 44 && u8(0) == CONFIG_VERSION && u16(3) == 0)
     DeviceConfig(
-        u8(1), u8(2), routing(3, 30), routing(4, 37), key(0), key(1),
+        u8(1), u8(2), target(30), target(37), key(0), key(1),
         enumValue(u8(11)), u8(12), bit(13), enumValue(u8(14)), enumValue(u8(15)), gain(20), gain(25),
     ).also { expectFrame(it.valid()) }
 }
@@ -42,8 +43,7 @@ internal fun DeviceConfig.encode(): ByteArray {
     if (!valid()) reject(ResultCode.INVALID)
     val bytes = ByteArray(44)
     fun put(i: Int, value: Int) { bytes[i] = value.toByte() }
-    fun putRoute(i: Int, route: Routing) = with(route.target) {
-        put(3 + i, route.writer.ordinal)
+    fun putTarget(i: Int, target: SerialTarget) = with(target) {
         val offset = 30 + 7 * i
         put(offset, kind.ordinal)
         put(offset + 1, hubPort)
@@ -62,11 +62,11 @@ internal fun DeviceConfig.encode(): ByteArray {
         bytes.put16(i + 2, gain.txDb10)
         put(i + 4, (if (gain.rxMuted) 1 else 0) or (if (gain.txMuted) 2 else 0))
     }
-    put(0, 1)
+    put(0, CONFIG_VERSION)
     put(1, slot)
     put(2, model)
-    putRoute(0, a)
-    putRoute(1, b)
+    putTarget(0, a)
+    putTarget(1, b)
     putKey(0, ptt)
     putKey(1, cw)
     put(11, keyMode.ordinal)
@@ -80,21 +80,21 @@ internal fun DeviceConfig.encode(): ByteArray {
 }
 
 private fun ByteArray.port(i: Int) = PortStatus(
-    routing(11 + i, 34 + 7 * i), u8(7) and (1 shl i) != 0, u32(26 + 4 * i),
+    target(34 + 7 * i), u8(7) and (1 shl i) != 0, u32(26 + 4 * i),
     u8(48 + i), enumValue(u8(50 + i)),
 ).also {
-    expectFrame(it.routing.valid() && it.capabilities <= 7 &&
-        (!it.ready || (it.routing.target.kind != TargetKind.NONE && it.error == ResultCode.OK)))
+    expectFrame(it.target.valid() && it.capabilities <= 7 &&
+        (!it.ready || (it.target.kind != TargetKind.NONE && it.error == ResultCode.OK)))
 }
 
 internal fun decodeStatus(bytes: ByteArray): DeviceStatus = with(bytes) {
-    expectFrame(size == 56 && u8(0) <= 8 && u8(1) < 32 && (7..10).all { u8(it) <= 3 })
+    expectFrame(size == 56 && u16(11) == 0 && u8(0) <= 8 && u8(1) < 32 && (7..10).all { u8(it) <= 3 })
     fun peak(i: Int) = i16(i).takeUnless { it == Short.MIN_VALUE.toInt() }
     DeviceStatus(
         u8(0), u8(1), u8(2), u32(3), u8(8), u8(9), u8(10), port(0), port(1),
         Meters(enumValue(u8(13)), peak(14), peak(16), u32(18), u32(22)), u32(52),
     ).also { s ->
-        expectFrame(s.outputs and s.readyKeys == s.outputs && !s.a.routing.target.overlaps(s.b.routing.target))
+        expectFrame(s.outputs and s.readyKeys == s.outputs && !s.a.target.overlaps(s.b.target))
         expectFrame(!s.txDisabled || (s.outputs == 0 && !s.playingTx))
         expectFrame(if (s.model == 0) s.txDisabled else !s.slotFault && s.modelMask and (1L shl s.model) != 0L)
     }

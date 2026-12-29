@@ -52,7 +52,7 @@
     <string name="pid">PID</string>
     <string name="vid_help">十六进制 · 0001–FFFE</string>
     <string name="pid_help">十六进制 · 0000–FFFF</string>
-    <string name="writer">写端</string>
+    <string name="shared_serial_help">USB接口和 WebSocket 共用串口参数。两端同时发送时，指令可能交错。</string>
     <string name="websocket">WebSocket</string>
     <string name="port_state">端口状态</string>
     <string name="ready">已就绪</string>

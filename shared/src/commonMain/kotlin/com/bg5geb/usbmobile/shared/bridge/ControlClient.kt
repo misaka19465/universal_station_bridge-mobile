@@ -29,7 +29,7 @@ internal class ControlClient(
                 expectFrame(catalog.slot == status.slot && catalog.model == status.model)
                 expectFrame(catalog.models.sumOf { 1L shl it.id } == status.modelMask)
                 expectFrame(settings.slot == status.slot && settings.model == status.model)
-                expectFrame(settings.a == status.a.routing && settings.b == status.b.routing)
+                expectFrame(settings.a == status.a.target && settings.b == status.b.target)
                 if (settings.model != 0) {
                     expectFrame(catalog.models.any { settings.isValidFor(it) })
                 }

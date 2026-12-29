@@ -63,7 +63,6 @@ class ReceptionSessionNativeHostTest {
                     val op = frame.data.u8(0)
                     val body = when (op) {
                         2 -> statusBytes.copyOf().apply {
-                            configBytes.copyInto(this, 11, 3, 5)
                             configBytes.copyInto(this, 34, 30, 44)
                             this[13] = configBytes[15]
                             put16(52, 0)

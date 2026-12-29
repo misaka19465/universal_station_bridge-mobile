@@ -270,13 +270,18 @@ class DeviceSession internal constructor(
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun lines(port: Port) = device().serial(port).lines()
 
+    /** 与电脑 USB接口共用线路编码。两端都可修改，实际生效的设置可通过 [lines] 查询。 */
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun setCoding(port: Port, coding: LineCoding) = device().serial(port).coding(coding)
 
+    /** 更新 WebSocket 的 DTR（位值 1）和 RTS（位值 2）。传 0 只撤销本端请求。 */
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun setSignals(port: Port, value: Int) = device().serial(port).signals(value)
 
-    /** 成功时返回确认提交长度。失败见 [BridgeException.confirmedBytes]，不得据此推断电台已执行。 */
+    /**
+     * 与电脑 USB接口共用发送队列，长消息可能与另一端的数据交错。两端都能收到电台的应答。
+     * 成功时返回确认提交长度。失败见 [BridgeException.confirmedBytes]，不得据此推断电台已执行。
+     */
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun write(port: Port, data: ByteArray) = device().serial(port).write(data)
 

@@ -25,7 +25,7 @@ class ConfigSessionTest {
             val base = session.refresh()
             val edited = base.settings.withAdc(Adc.HIGH).withPreset(Preset.DIGITAL)
                 .withDb10(Preset.DIGITAL, false, -132).withMute(Preset.VOICE, true, true)
-                .withWriter(Port.B, Writer.USB).withMode(KeyMode.BUG).withSpeed(51).withSwap(true)
+                .withHub(Port.B, 1).withMode(KeyMode.BUG).withSpeed(51).withSwap(true)
                 .withUsage(Contact.CW, 0x65).withLimit(Contact.PTT, 3600)
             assertFalse(session.currentState.showSaveActions)
             session.editConfig(edited)

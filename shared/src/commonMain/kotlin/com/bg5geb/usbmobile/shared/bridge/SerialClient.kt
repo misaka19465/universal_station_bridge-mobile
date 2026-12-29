@@ -15,16 +15,16 @@ internal class SerialClient(
     private val nextStream: () -> Long,
 ) {
     private var stream = 0L
-    private var route: Routing? = null
+    private var target: SerialTarget? = null
 
     fun opened() {
         stream = nextStream()
-        route = state.value.snapshot?.status?.port(port)?.routing
+        target = state.value.snapshot?.status?.port(port)?.target
     }
 
     fun receive(bytes: ByteArray) {
-        val routing = state.value.snapshot?.status?.port(port)?.routing
-        if (routing != null && route != routing) opened()
+        val current = state.value.snapshot?.status?.port(port)?.target
+        if (current != null && target != current) opened()
         if (!incoming.tryEmit(SerialChunk(port, stream, bytes))) throw BridgeException(Failure.OVERFLOW)
     }
 
@@ -55,9 +55,9 @@ internal class SerialClient(
                 if (before != null && !before.matches(now)) reject(ResultCode.STALE)
                 val status = now.status.port(port)
                 if (!status.ready) reject(ResultCode.NOT_READY)
-                if (now.status.txDisabled || status.routing.writer != Writer.WEBSOCKET) reject(ResultCode.DENIED)
+                if (now.status.txDisabled) reject(ResultCode.DENIED)
             }
-            // NOTE: 控制口恢复期间其余端点仍可用。固件对每条串口命令独立核对实际路由和写端。
+            // NOTE: 控制口恢复期间其余端点仍可用。固件对每条串口命令独立核对实际路由和禁发状态。
             serialReply(peer.request(frame).text(), command, frame.data.size)
         }
     }

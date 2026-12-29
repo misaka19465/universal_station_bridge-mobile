@@ -60,7 +60,6 @@ internal class Wire(val id: Endpoint) : Socket {
                     2 -> statusBytes.copyOf().apply {
                         this[9] = if (pressed) 1 else 0
                         if (inhibited) this[2] = (u8(2) or 1).toByte()
-                        config.copyInto(this, 11, 3, 5)
                         config.copyInto(this, 34, 30, 44)
                         this[13] = config[15]
                         put16(52, storage)

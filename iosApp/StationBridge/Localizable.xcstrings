@@ -2517,19 +2517,19 @@
         }
       }
     },
-    "Writer": {
+    "The USB port and WebSocket share serial settings. Commands sent at the same time may interleave.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Writer"
+            "value": "The USB port and WebSocket share serial settings. Commands sent at the same time may interleave."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "写端"
+            "value": "USB接口和 WebSocket 共用串口参数。两端同时发送时，指令可能交错。"
           }
         }
       }

@@ -14,13 +14,13 @@ import com.bg5geb.usbmobile.shared.bridge.ConfigGroup
 import com.bg5geb.usbmobile.shared.bridge.ConfigNumber
 import com.bg5geb.usbmobile.shared.bridge.Contact
 import com.bg5geb.usbmobile.shared.bridge.KeyMode
+import com.bg5geb.usbmobile.shared.bridge.LineSource
 import com.bg5geb.usbmobile.shared.bridge.Mapping
 import com.bg5geb.usbmobile.shared.bridge.Meters
 import com.bg5geb.usbmobile.shared.bridge.Port
 import com.bg5geb.usbmobile.shared.bridge.Preset
 import com.bg5geb.usbmobile.shared.bridge.ResultCode
 import com.bg5geb.usbmobile.shared.bridge.TargetKind
-import com.bg5geb.usbmobile.shared.bridge.Writer
 import kotlin.math.roundToInt
 
 @Composable
@@ -45,6 +45,7 @@ internal fun Editor.Fields(group: ConfigGroup) {
         }
         ConfigGroup.SERIAL -> {
             for (port in Port.entries) SerialFields(port)
+            ConfigNote(R.string.shared_serial_help)
         }
         ConfigGroup.KEYING -> {
             for (contact in Contact.entries) KeyFields(contact)
@@ -93,11 +94,10 @@ private fun Editor.AudioFields() {
 
 @Composable
 private fun Editor.SerialFields(port: Port) {
-    val route = draft.route(port)
-    val target = route.target
+    val target = draft.target(port)
     Section(port.title()) {
         val current = status.port(port)
-        if (current.routing.target.kind != TargetKind.NONE) {
+        if (current.target.kind != TargetKind.NONE) {
             val state = when {
                 current.error != ResultCode.OK -> R.string.driver_error
                 current.ready -> R.string.ready
@@ -123,11 +123,6 @@ private fun Editor.SerialFields(port: Port) {
                 }) { draft.withInterface(port, it) }
             }
         }
-        if (target.kind != TargetKind.NONE) {
-            Choice(R.string.writer, route.writer, Writer.entries, { stringResource(it.title()) }) {
-                draft.withWriter(port, it)
-            }
-        }
     }
 }
 
@@ -146,8 +141,8 @@ private fun Editor.KeyFields(contact: Contact) {
             return@Section
         }
         val key = draft.key(contact)
-        for (source in Writer.entries) {
-            val current = if (source == Writer.USB) key.usb else key.webSocket
+        for (source in LineSource.entries) {
+            val current = if (source == LineSource.USB) key.usb else key.webSocket
             Choice(source.title(), current, draft.mappings, { stringResource(it.title()) }) {
                 draft.withMapping(contact, source, it)
             }
@@ -160,7 +155,7 @@ private fun Editor.KeyFields(contact: Contact) {
 private fun Preset.title() = if (this == Preset.VOICE) R.string.voice else R.string.digital
 private fun Port.title() = if (this == Port.A) R.string.port_a else R.string.port_b
 private fun Contact.title() = if (this == Contact.PTT) R.string.ptt else R.string.cw
-private fun Writer.title() = if (this == Writer.USB) R.string.usb else R.string.websocket
+private fun LineSource.title() = if (this == LineSource.USB) R.string.usb else R.string.websocket
 private fun TargetKind.title() = when (this) {
     TargetKind.NONE -> R.string.unbound
     TargetKind.RS232 -> R.string.rs232

@@ -11,11 +11,9 @@ import com.bg5geb.usbmobile.shared.bridge.KeyBinding
 import com.bg5geb.usbmobile.shared.bridge.Mapping
 import com.bg5geb.usbmobile.shared.bridge.Op
 import com.bg5geb.usbmobile.shared.bridge.ResultCode
-import com.bg5geb.usbmobile.shared.bridge.Routing
 import com.bg5geb.usbmobile.shared.bridge.SerialTarget
 import com.bg5geb.usbmobile.shared.bridge.Socket
 import com.bg5geb.usbmobile.shared.bridge.Transport
-import com.bg5geb.usbmobile.shared.bridge.Writer
 import com.bg5geb.usbmobile.shared.bridge.catalogBytes
 import com.bg5geb.usbmobile.shared.bridge.configBytes
 import com.bg5geb.usbmobile.shared.bridge.decodeCatalog
@@ -94,8 +92,8 @@ class ReceptionSessionCommonTest {
                             val targetModel = decodeCatalog(catalogBytes).models.first { it.id == model }
                             val updated = decodeConfig(config).copy(
                                 model = model,
-                                a = Routing(SerialTarget(targetModel.defaultA), Writer.USB),
-                                b = Routing(SerialTarget(targetModel.defaultB), Writer.USB),
+                                a = SerialTarget(targetModel.defaultA),
+                                b = SerialTarget(targetModel.defaultB),
                                 ptt = KeyBinding(Mapping.OFF, Mapping.OFF, 0, 180),
                                 cw = KeyBinding(Mapping.OFF, Mapping.OFF, 0, 30),
                             )
@@ -108,7 +106,6 @@ class ReceptionSessionCommonTest {
                             val body = statusBytes.copyOf().apply {
                                 this[1] = model.toByte()
                                 if (txDisabled) this[2] = (u8(2) or 1).toByte()
-                                config.copyInto(this, 11, 3, 5)
                                 config.copyInto(this, 34, 30, 44)
                                 this[13] = config[15]
                                 // 无目标端口不能标为 ready

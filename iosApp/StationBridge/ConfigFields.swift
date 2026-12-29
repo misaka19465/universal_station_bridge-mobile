@@ -25,6 +25,8 @@ struct ConfigFields: View {
     case .serial:
       serial(.a)
       serial(.b)
+      Text("The USB port and WebSocket share serial settings. Commands sent at the same time may interleave.")
+        .font(.footnote).foregroundStyle(.secondary)
     case .keying:
       key(.ptt)
       key(.cw)
@@ -57,11 +59,10 @@ struct ConfigFields: View {
   }
 
   private func serial(_ port: Shared.Port) -> some View {
-    let route = draft.route(port: port)
-    let target = route.target
+    let target = draft.target(port: port)
     return Section(port.title) {
       let current = status.port(port: port)
-      if current.routing.target.kind != .none {
+      if current.target.kind != .none {
         LabeledContent("Port status") {
           if current.error != .ok { Text("Connection error") }
           else { Text(current.ready ? LocalizedStringKey("Ready") : "Not ready") }
@@ -90,11 +91,6 @@ struct ConfigFields: View {
           }
         }
       }
-      if target.kind != .none {
-        choice("Writer", route.writer, [.usb, .websocket], { $0.title }) {
-          draft.withWriter(port: port, writer: $0)
-        }
-      }
     }
   }
 
@@ -111,7 +107,7 @@ struct ConfigFields: View {
         }
       }
       if draft.supports(contact: contact) {
-        ForEach([Writer.usb, .websocket], id: \.self) { source in
+        ForEach([LineSource.usb, .websocket], id: \.self) { source in
           let line = source == .usb ? key.usb : key.webSocket
           choice(source.title, line, draft.mappings, { $0.title }) {
             draft.withMapping(contact: contact, source: source, line: $0)
@@ -158,7 +154,7 @@ extension Contact {
   var title: LocalizedStringKey { self == .ptt ? "PTT" : "CW" }
 }
 
-extension Writer {
+extension LineSource {
   var title: LocalizedStringKey { self == .usb ? "USB port" : "WebSocket" }
 }
 

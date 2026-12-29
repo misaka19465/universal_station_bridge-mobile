@@ -18,12 +18,13 @@ data class ConfigDraft internal constructor(val base: DeviceSnapshot, val config
     val targets get() = TargetKind.entries.filter { model?.supports(it) == true }
     val mappings get() = if (model == null) emptyList() else Mapping.entries.filter(config::supports)
     val affectsComputer get() = config.a != base.config.a || config.b != base.config.b ||
-        config.ptt.usb != base.config.ptt.usb || config.cw.usb != base.config.cw.usb
+        config.ptt.usb != base.config.ptt.usb || config.cw.usb != base.config.cw.usb ||
+        config.ptt.webSocket != base.config.ptt.webSocket || config.cw.webSocket != base.config.cw.webSocket
 
     val problem: ConfigProblem? get() = with(config) {
         when {
             !a.valid() || !b.valid() -> ConfigProblem.TARGET
-            a.target.overlaps(b.target) -> ConfigProblem.OVERLAP
+            a.overlaps(b) -> ConfigProblem.OVERLAP
             ptt.usage != 0 && ptt.usage == cw.usage -> ConfigProblem.DUPLICATE_KEY
             (ptt.usb != Mapping.OFF && ptt.usb == cw.usb) ||
                 (ptt.webSocket != Mapping.OFF && ptt.webSocket == cw.webSocket) -> ConfigProblem.DUPLICATE_LINE
@@ -53,27 +54,20 @@ data class ConfigDraft internal constructor(val base: DeviceSnapshot, val config
             keep(old.usage, edited.usage, current.usage),
             keep(old.limitSeconds, edited.limitSeconds, current.limitSeconds),
         )
-        fun route(old: Routing, edited: Routing, current: Routing): Routing {
-            val before = old.target
-            val local = edited.target
-            val remote = current.target
-            val target = when {
-                before == local && (edited.writer == old.writer || remote.kind != TargetKind.NONE) -> remote
-                before.kind != local.kind || before.kind != remote.kind -> local
-                else -> remote.copy(
-                    hubPort = keep(before.hubPort, local.hubPort, remote.hubPort),
-                    interfaceNumber = keep(before.interfaceNumber, local.interfaceNumber, remote.interfaceNumber),
-                    vid = keep(before.vid, local.vid, remote.vid),
-                    pid = keep(before.pid, local.pid, remote.pid),
-                )
-            }
-            return Routing(target, if (target.kind == TargetKind.NONE) Writer.USB
-                else keep(old.writer, edited.writer, current.writer))
+        fun target(before: SerialTarget, local: SerialTarget, remote: SerialTarget) = when {
+            before == local -> remote
+            before.kind != local.kind || before.kind != remote.kind -> local
+            else -> remote.copy(
+                hubPort = keep(before.hubPort, local.hubPort, remote.hubPort),
+                interfaceNumber = keep(before.interfaceNumber, local.interfaceNumber, remote.interfaceNumber),
+                vid = keep(before.vid, local.vid, remote.vid),
+                pid = keep(before.pid, local.pid, remote.pid),
+            )
         }
         val old = base.config
         val current = latest.config
         return ConfigDraft(latest, current.copy(
-            a = route(old.a, config.a, current.a), b = route(old.b, config.b, current.b),
+            a = target(old.a, config.a, current.a), b = target(old.b, config.b, current.b),
             ptt = key(old.ptt, config.ptt, current.ptt), cw = key(old.cw, config.cw, current.cw),
             voice = gain(old.voice, config.voice, current.voice),
             digital = gain(old.digital, config.digital, current.digital),
@@ -102,28 +96,24 @@ data class ConfigDraft internal constructor(val base: DeviceSnapshot, val config
         return withGain(preset, if (tx) gain.copy(txMuted = muted) else gain.copy(rxMuted = muted))
     }
 
-    fun route(port: Port) = if (port == Port.A) config.a else config.b
+    fun target(port: Port) = if (port == Port.A) config.a else config.b
 
-    private fun withRoute(port: Port, route: Routing) =
-        copy(config = if (port == Port.A) config.copy(a = route) else config.copy(b = route))
-
-    fun withWriter(port: Port, writer: Writer) = withRoute(port, route(port).copy(writer = writer))
+    private fun withTarget(port: Port, target: SerialTarget) =
+        copy(config = if (port == Port.A) config.copy(a = target) else config.copy(b = target))
 
     fun withKind(port: Port, kind: TargetKind): ConfigDraft {
-        val old = route(port)
-        if (kind == old.target.kind) return this
+        if (kind == target(port).kind) return this
         val target = when (kind) {
             TargetKind.USB_CP2105 -> SerialTarget(kind, interfaceNumber = port.ordinal, vid = 0x10c4, pid = 0xea70)
             else -> SerialTarget(kind)
         }
-        return withRoute(port, Routing(target, if (kind == TargetKind.NONE) Writer.USB else old.writer))
+        return withTarget(port, target)
     }
 
-    private fun withTarget(port: Port, target: SerialTarget) = withRoute(port, route(port).copy(target = target))
-    fun withHub(port: Port, value: Int) = withTarget(port, route(port).target.copy(hubPort = value))
-    fun withInterface(port: Port, value: Int) = withTarget(port, route(port).target.copy(interfaceNumber = value))
-    fun withVid(port: Port, value: Int) = withTarget(port, route(port).target.copy(vid = value))
-    fun withPid(port: Port, value: Int) = withTarget(port, route(port).target.copy(pid = value))
+    fun withHub(port: Port, value: Int) = withTarget(port, target(port).copy(hubPort = value))
+    fun withInterface(port: Port, value: Int) = withTarget(port, target(port).copy(interfaceNumber = value))
+    fun withVid(port: Port, value: Int) = withTarget(port, target(port).copy(vid = value))
+    fun withPid(port: Port, value: Int) = withTarget(port, target(port).copy(pid = value))
 
     fun key(contact: Contact) = if (contact == Contact.PTT) config.ptt else config.cw
     fun supports(contact: Contact) = (model?.contacts ?: 0) and contact.bit != 0
@@ -131,9 +121,9 @@ data class ConfigDraft internal constructor(val base: DeviceSnapshot, val config
     private fun withKey(contact: Contact, key: KeyBinding) =
         copy(config = if (contact == Contact.PTT) config.copy(ptt = key) else config.copy(cw = key))
 
-    fun withMapping(contact: Contact, source: Writer, line: Mapping): ConfigDraft {
+    fun withMapping(contact: Contact, source: LineSource, line: Mapping): ConfigDraft {
         val key = key(contact)
-        return withKey(contact, if (source == Writer.USB) key.copy(usb = line) else key.copy(webSocket = line))
+        return withKey(contact, if (source == LineSource.USB) key.copy(usb = line) else key.copy(webSocket = line))
     }
 
     fun withUsage(contact: Contact, value: Int) = withKey(contact, key(contact).copy(usage = value))

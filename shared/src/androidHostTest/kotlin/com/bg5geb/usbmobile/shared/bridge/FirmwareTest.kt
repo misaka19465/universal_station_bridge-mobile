@@ -89,7 +89,7 @@ class FirmwareTest {
         val selected = selectModel(initial, 4)
         assertTrue(selected.status.txDisabled)
         val edited = selected.config.copy(
-            a = selected.config.a.copy(writer = Writer.WEBSOCKET),
+            a = selected.config.a.copy(hubPort = 1),
             digital = Gain(-360, 15, false, true),
         )
         val applied = applyConfig(selected, edited)
@@ -105,8 +105,8 @@ class FirmwareTest {
     @Test
     fun enhancedRtsCanKeyAndReturnToNormalSerialUse() = firmware {
         val initial = refresh()
-        val mapped = initial.settings.withMapping(Contact.PTT, Writer.WEBSOCKET, Mapping.A_RTS)
-            .withMapping(Contact.CW, Writer.USB, Mapping.A_RTS)
+        val mapped = initial.settings.withMapping(Contact.PTT, LineSource.WEBSOCKET, Mapping.A_RTS)
+            .withMapping(Contact.CW, LineSource.USB, Mapping.A_RTS)
         assertEquals(mapped.config, applyConfig(initial, mapped.config).config)
         setSignals(Port.A, 0)
         setSignals(Port.A, 2)
@@ -124,7 +124,7 @@ class FirmwareTest {
         val snapshot = refresh()
         val edit = snapshot.settings.withPreset(Preset.DIGITAL).withAdc(Adc.HIGH)
             .withDb10(Preset.DIGITAL, false, -123).withMute(Preset.VOICE, true, true)
-            .withWriter(Port.A, Writer.USB).withMapping(Contact.CW, Writer.USB, Mapping.A_DTR)
+            .withHub(Port.A, 1).withMapping(Contact.CW, LineSource.USB, Mapping.A_DTR)
             .withUsage(Contact.CW, 0xe3).withLimit(Contact.PTT, 90)
             .withMode(KeyMode.IAMBIC_B).withSpeed(24).withSwap(true)
         editConfig(edit)
