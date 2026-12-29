@@ -267,13 +267,6 @@ object DecodeMath {
         return freqHz.roundToInt().toString()
     }
 
-    /** 5 格信号强度条格数（0..5），与 FT8AF SignalBar 映射一致。 */
-    fun signalBarCount(snr: Int): Int {
-        if (snr == Ft8Constants.SNR_UNKNOWN) return 0
-        val norm = ((snr + 25).toFloat() / 30f).coerceIn(0f, 1f)
-        return (norm * 5f).toInt().coerceIn(0, 5)
-    }
-
     /** 距离当前周期结束的剩余整秒数（向上取整），供极简进度条右侧倒计时显示。 */
     fun remainingSeconds(remainingMillis: Long): Int =
         ((remainingMillis.coerceAtLeast(0L) + 999L) / 1000L).toInt()

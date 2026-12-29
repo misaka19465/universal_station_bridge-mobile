@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,22 +30,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,7 +59,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -64,9 +66,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -81,97 +83,29 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.Reception
 import com.bg5geb.usbmobile.shared.bridge.SessionState
-import com.bg5geb.usbmobile.shared.ft8.Ft8Constants
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import com.bg5geb.usbmobile.shared.reception.AudioInputLevel
 import com.bg5geb.usbmobile.shared.reception.AudioLevelStatus
 import com.bg5geb.usbmobile.shared.reception.DecodeFilterCounts
 import com.bg5geb.usbmobile.shared.reception.DecodeMath
 import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
-import com.bg5geb.usbmobile.shared.reception.FilteredFt8Slot
-import com.bg5geb.usbmobile.shared.reception.FilteredTextSlot
 import com.bg5geb.usbmobile.shared.reception.ModeOutput
 import com.bg5geb.usbmobile.shared.reception.ModeResultKind
 import com.bg5geb.usbmobile.shared.reception.ReceptionModeDescriptor
 import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
 import com.bg5geb.usbmobile.shared.reception.ReceptionStatus
+import com.bg5geb.usbmobile.shared.reception.SnrQuality
 import com.bg5geb.usbmobile.shared.reception.SpectrumMath
 import com.bg5geb.usbmobile.shared.reception.TextDecodeItem
 import com.bg5geb.usbmobile.shared.reception.WaterfallMessageKind
 import com.bg5geb.usbmobile.shared.reception.formatUtcTime
 import kotlin.math.roundToInt
-
-/**
- * 与 FT8AF 解码页一致的语义色（适配明暗主题，保持高可读性与低噪感）。
- */
-private data class DecodePalette(
-    val accentEven: Color,
-    val accentEvenSoft: Color,
-    val accentOdd: Color,
-    val accentOddSoft: Color,
-    val toMeBg: Color,
-    val toMeBorder: Color,
-    val toMeText: Color,
-    val cqBg: Color,
-    val cqBorder: Color,
-    val levelGood: Color,
-    val levelLow: Color,
-    val levelWarn: Color,
-    val levelClip: Color,
-    val barEmpty: Color,
-)
-
-@Composable
-private fun rememberDecodePalette(): DecodePalette {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
-    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
-    return remember(isDark, surfaceContainer, outlineVariant) {
-        if (isDark) {
-            DecodePalette(
-                accentEven = Color(0xFFFFAF5E),
-                accentEvenSoft = Color(0x24FFAF5E),
-                accentOdd = Color(0xFF5CD6E8),
-                accentOddSoft = Color(0x245CD6E8),
-                toMeBg = Color(0x1C5CD6E8),
-                toMeBorder = Color(0x4D5CD6E8),
-                toMeText = Color(0xFF5CD6E8),
-                cqBg = surfaceContainer,
-                cqBorder = outlineVariant,
-                levelGood = Color(0xFF4ADE80),
-                levelLow = Color(0xFF5CD6E8),
-                levelWarn = Color(0xFFFACC15),
-                levelClip = Color(0xFFEF4444),
-                barEmpty = Color(0x2E94A3B8),
-            )
-        } else {
-            DecodePalette(
-                accentEven = Color(0xFFD97706),
-                accentEvenSoft = Color(0x1FD97706),
-                accentOdd = Color(0xFF0E7490),
-                accentOddSoft = Color(0x1A0E7490),
-                toMeBg = Color(0x180E7490),
-                toMeBorder = Color(0x4D0E7490),
-                toMeText = Color(0xFF0E7490),
-                cqBg = surfaceContainer,
-                cqBorder = outlineVariant,
-                levelGood = Color(0xFF16A34A),
-                levelLow = Color(0xFF0284C7),
-                levelWarn = Color(0xFFCA8A04),
-                levelClip = Color(0xFFDC2626),
-                barEmpty = Color(0x240F172A),
-            )
-        }
-    }
-}
 
 private data class InspectedMessage(
     val text: String,
@@ -240,7 +174,7 @@ internal fun DecodeScreen(
                     painterResource(R.drawable.ic_info),
                     contentDescription = null,
                     modifier = Modifier.size(40.dp).testTag("decode_mode_info"),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    tint = MaterialTheme.colorScheme.outline,
                 )
                 Text(
                     text = stringResource(R.string.select_mode_first),
@@ -253,14 +187,12 @@ internal fun DecodeScreen(
         return
     }
 
-    val palette = rememberDecodePalette()
     var inspected by remember { mutableStateOf<InspectedMessage?>(null) }
 
     val isTextMode = activeMode.resultKind == ModeResultKind.TEXT_MESSAGES
     val isFt8 = receptionState.activeIsFt8
     val ownCallsign = preferences.callsign
     val showWeakPrefix = preferences.showWeakPrefix
-    val compactMode = preferences.compactDecodeRows
     val sortOrder = preferences.decodeSortOrder
     val activeFilter = preferences.decodeFilter
 
@@ -377,8 +309,6 @@ internal fun DecodeScreen(
         DecodeTopBar(
             state = state,
             receptionState = receptionState,
-            isTextMode = isTextMode,
-            compactMode = compactMode,
             searchOpen = searchOpen || searchQuery.isNotEmpty(),
             showSearchAction = showSearchAction,
             canClear = hasAnyResults && reception != null,
@@ -391,7 +321,6 @@ internal fun DecodeScreen(
                     searchOpen = !searchOpen
                 }
             },
-            onToggleCompact = { preferences.compactDecodeRows = !compactMode },
             onClear = { reception?.clearHistory() },
         )
 
@@ -400,7 +329,6 @@ internal fun DecodeScreen(
                 state = state,
                 receptionState = receptionState,
                 activeMode = activeMode,
-                palette = palette,
             )
         }
 
@@ -410,7 +338,6 @@ internal fun DecodeScreen(
                 counts = filterCounts,
                 query = searchQuery,
                 searchVisible = searchOpen || searchQuery.isNotEmpty(),
-                palette = palette,
                 onSelectFilter = { preferences.decodeFilter = it },
                 onQueryChange = { searchQuery = it },
             )
@@ -461,7 +388,6 @@ internal fun DecodeScreen(
                                 TimeGroupDivider(
                                     utc = entry.utc,
                                     count = entry.count,
-                                    compact = compactMode,
                                 )
                             }
                             is DecodeListItem.Ft8Row -> {
@@ -471,8 +397,6 @@ internal fun DecodeScreen(
                                     snr = entry.message.snr,
                                     timeSec = entry.message.timeSec,
                                     freqHz = entry.message.freqHz,
-                                    compact = compactMode,
-                                    palette = palette,
                                     onClick = {
                                         val msg = entry.message
                                         inspected = InspectedMessage(
@@ -501,8 +425,6 @@ internal fun DecodeScreen(
                                     snr = entry.item.snr,
                                     timeSec = entry.item.timeSec,
                                     freqHz = entry.item.freqHz,
-                                    compact = compactMode,
-                                    palette = palette,
                                     onClick = {
                                         val item = entry.item
                                         inspected = InspectedMessage(
@@ -585,9 +507,10 @@ private fun DecodeModeSelector(
         Row(
             modifier = Modifier
                 .testTag("decode_mode_selector")
-                .clip(RoundedCornerShape(8.dp))
+                .clip(MaterialTheme.shapes.small)
                 .clickable(role = Role.Button) { modeMenuExpanded = true }
-                .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
+                .minimumInteractiveComponentSize()
+                .padding(end = 4.dp)
                 .semantics {
                     heading()
                     contentDescription = "$modeContentDesc $activeLabel"
@@ -599,7 +522,7 @@ private fun DecodeModeSelector(
                 text = activeLabel,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Icon(
                 painter = painterResource(R.drawable.ic_chevron),
@@ -645,18 +568,16 @@ private fun DecodeModeSelector(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DecodeTopBar(
     state: SessionState,
     receptionState: ReceptionState,
-    isTextMode: Boolean,
-    compactMode: Boolean,
     searchOpen: Boolean,
     showSearchAction: Boolean,
     canClear: Boolean,
     onSelectMode: (ReceptionModeDescriptor) -> Unit,
     onToggleSearch: () -> Unit,
-    onToggleCompact: () -> Unit,
     onClear: () -> Unit,
 ) {
     val abnormalStatusLabel: Int? = when {
@@ -677,45 +598,41 @@ private fun DecodeTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
+        FlowRow(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             DecodeModeSelector(receptionState, onSelectMode)
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.utc_clock, formatUtcTime(receptionState.sync.utcMillis)),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                if (abnormalStatusLabel != null) {
-                    val dotColor = if (receptionState.status == ReceptionStatus.TRANSMITTING) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.tertiary
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
-                        )
-                        Text(
-                            text = stringResource(abnormalStatusLabel),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = dotColor,
-                            maxLines = 1,
-                        )
-                    }
+            Text(
+                text = stringResource(R.string.utc_clock, formatUtcTime(receptionState.sync.utcMillis)),
+                style = MaterialTheme.typography.labelMedium,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            if (abnormalStatusLabel != null) {
+                val dotColor = if (receptionState.status == ReceptionStatus.TRANSMITTING) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.tertiary
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                    Text(
+                        text = stringResource(abnormalStatusLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = dotColor,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -727,15 +644,6 @@ private fun DecodeTopBar(
                         painter = painterResource(R.drawable.ic_search),
                         contentDescription = stringResource(R.string.search_decodes),
                         tint = if (searchOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (isTextMode) {
-                IconButton(onClick = onToggleCompact) {
-                    Icon(
-                        painter = painterResource(if (compactMode) R.drawable.ic_view_expanded else R.drawable.ic_view_compact),
-                        contentDescription = stringResource(if (compactMode) R.string.expanded_view else R.string.compact_view),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -752,154 +660,122 @@ private fun DecodeTopBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CycleTelemetryBar(
     state: SessionState,
     receptionState: ReceptionState,
     activeMode: ReceptionModeDescriptor,
-    palette: DecodePalette,
 ) {
     val sync = receptionState.sync
     val isImage = activeMode.resultKind == ModeResultKind.IMAGE
     val imageOutput = receptionState.activeImageOutput
     val progress = (if (isImage) imageOutput?.progress ?: 0f else sync.progress).coerceIn(0f, 1f)
-    val parityColor = if (sync.isEvenSlot) palette.accentEven else palette.accentOdd
-    val paritySoft = if (sync.isEvenSlot) palette.accentEvenSoft else palette.accentOddSoft
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val colors = MaterialTheme.colorScheme
+    val showCycle = !isImage && sync.hasFixedPeriod
+    val oddCycle = showCycle && !sync.isEvenSlot
 
     val effectiveLevel = receptionState.audioLevel
         ?: state.snapshot?.status?.meters?.rxPeakDb10?.let { SpectrumMath.levelFromPeakDbfs(it / 10f) }
 
     Column(Modifier.fillMaxWidth()) {
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (!isImage && sync.hasFixedPeriod) {
+            if (showCycle) {
                 val parityLabel = when {
                     receptionState.activeIsFt8 && sync.isEvenSlot -> R.string.cycle_even
                     receptionState.activeIsFt8 -> R.string.cycle_odd
                     sync.isEvenSlot -> R.string.cycle_even_generic
                     else -> R.string.cycle_odd_generic
                 }
-                Text(
-                    text = stringResource(parityLabel),
-                    color = parityColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(paritySoft)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(trackColor),
+                Surface(
+                    shape = MaterialTheme.shapes.extraSmall,
+                    color = if (oddCycle) colors.tertiaryContainer else colors.primaryContainer,
+                    contentColor = if (oddCycle) colors.onTertiaryContainer else colors.onPrimaryContainer,
                 ) {
-                    if (progress > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress)
-                                .fillMaxHeight()
-                                .background(parityColor),
-                        )
-                    }
-                }
-
-                Text(
-                    text = "${DecodeMath.remainingSeconds(sync.remainingMillis)}s",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(24.dp),
-                )
-            } else if (isImage) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(trackColor),
-                ) {
-                    if (progress > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
-                }
-                if (imageOutput != null && imageOutput.hasImage) {
                     Text(
-                        text = "${imageOutput.completedLines}/${imageOutput.totalLines.coerceAtLeast(imageOutput.completedLines)}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = stringResource(parityLabel),
+                        style = MaterialTheme.typography.labelMedium,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            if (showCycle || isImage) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = if (oddCycle) colors.tertiary else colors.primary,
+                    modifier = Modifier.weight(1f).width(40.dp),
+                )
+                val progressLabel = when {
+                    showCycle -> stringResource(R.string.cycle_remaining, DecodeMath.remainingSeconds(sync.remainingMillis))
+                    imageOutput?.hasImage == true -> stringResource(
+                        R.string.image_line_progress,
+                        imageOutput.completedLines,
+                        imageOutput.totalLines.coerceAtLeast(imageOutput.completedLines),
+                    )
+                    else -> null
+                }
+                if (progressLabel != null) {
+                    Text(
+                        text = progressLabel,
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
                         maxLines = 1,
                     )
                 }
-            } else {
-                Spacer(Modifier.weight(1f))
             }
-
-            RxLevelMeter(level = effectiveLevel, palette = palette)
+            RxLevelMeter(effectiveLevel)
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        HorizontalDivider()
     }
 }
 
 @Composable
-private fun RxLevelMeter(
-    level: AudioInputLevel?,
-    palette: DecodePalette,
-) {
+private fun RxLevelMeter(level: AudioInputLevel?) {
     val effective = level ?: AudioInputLevel.SILENCE
+    val colors = MaterialTheme.colorScheme
     val barColor = when (effective.status) {
-        AudioLevelStatus.SILENT -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-        AudioLevelStatus.LOW -> palette.levelLow
-        AudioLevelStatus.GOOD -> palette.levelGood
-        AudioLevelStatus.HIGH -> palette.levelWarn
-        AudioLevelStatus.CLIPPING -> palette.levelClip
+        AudioLevelStatus.SILENT -> colors.outline
+        AudioLevelStatus.LOW -> colors.secondary
+        AudioLevelStatus.GOOD -> colors.primary
+        AudioLevelStatus.HIGH -> colors.tertiary
+        AudioLevelStatus.CLIPPING -> colors.error
     }
     val dbfsText = if (level == null || effective.peakDbfs <= AudioInputLevel.MIN_DBFS + 1f) {
         "--"
     } else {
-        "${effective.peakDbfs.roundToInt()} dB"
+        stringResource(R.string.rx_peak_db, effective.peakDbfs.roundToInt())
     }
     val barWidth = 48.dp
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.semantics(mergeDescendants = true) {},
     ) {
         Text(
-            text = "RX",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = stringResource(R.string.rx_meter),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
             fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
         )
         Box(
             modifier = Modifier
                 .width(barWidth)
-                .height(7.dp)
-                .clip(RoundedCornerShape(3.5.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .height(8.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceContainerHighest),
         ) {
             if (effective.rmsFraction > 0f) {
                 Box(
@@ -921,16 +797,12 @@ private fun RxLevelMeter(
         }
         Text(
             text = dbfsText,
-            color = if (effective.status == AudioLevelStatus.CLIPPING) {
-                palette.levelClip
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            color = if (effective.status == AudioLevelStatus.CLIPPING) colors.error else colors.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
             fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
-            textAlign = TextAlign.End,
             maxLines = 1,
-            modifier = Modifier.width(38.dp),
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(min = 44.dp * LocalDensity.current.fontScale),
         )
     }
 }
@@ -941,23 +813,16 @@ private fun DecodeFilterBar(
     counts: DecodeFilterCounts,
     query: String,
     searchVisible: Boolean,
-    palette: DecodePalette,
     onSelectFilter: (DecodeMessageFilter) -> Unit,
     onQueryChange: (String) -> Unit,
 ) {
-    val pillShape = RoundedCornerShape(999.dp)
     val options = listOf(
         Triple(DecodeMessageFilter.ALL, R.string.filter_all, counts.all),
         Triple(DecodeMessageFilter.CQ, R.string.filter_cq, counts.cq),
         Triple(DecodeMessageFilter.TO_ME, R.string.filter_to_me, counts.toMe),
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -969,30 +834,21 @@ private fun DecodeFilterBar(
                 val isSelected = selected == filter
                 val base = stringResource(labelRes)
                 val label = if (count > 0) stringResource(R.string.filter_count, base, count) else base
-                val bg = if (isSelected) palette.accentEvenSoft else MaterialTheme.colorScheme.surfaceContainer
-                val border = if (isSelected) palette.accentEven.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
-                val textColor = if (isSelected) palette.accentEven else MaterialTheme.colorScheme.onSurfaceVariant
-
-                Row(
-                    modifier = Modifier
-                        .height(32.dp)
-                        .clip(pillShape)
-                        .background(bg, pillShape)
-                        .border(1.dp, border, pillShape)
-                        .clickable(role = Role.Tab) { onSelectFilter(filter) }
-                        .padding(horizontal = 14.dp)
-                        .testTag("decode_filter_${filter.name}")
-                        .semantics { this.selected = isSelected },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = label,
-                        color = textColor,
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                }
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectFilter(filter) },
+                    label = { Text(label, maxLines = 1) },
+                    leadingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            )
+                        }
+                    } else null,
+                    modifier = Modifier.testTag("decode_filter_${filter.name}"),
+                )
             }
         }
 
@@ -1034,37 +890,23 @@ private fun DecodeFilterBar(
 }
 
 @Composable
-private fun TimeGroupDivider(
-    utc: String,
-    count: Int,
-    compact: Boolean,
-) {
+private fun TimeGroupDivider(utc: String, count: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = if (compact) 4.dp else 6.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        )
+        HorizontalDivider(Modifier.weight(1f))
         Text(
-            text = "$utc · $count",
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
+            text = stringResource(R.string.decode_time_group, utc, count),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
             fontFamily = FontFamily.Monospace,
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.semantics { heading() },
         )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        )
+        HorizontalDivider(Modifier.weight(1f))
     }
 }
 
@@ -1075,206 +917,76 @@ private fun DecodeMessageRow(
     snr: Int,
     timeSec: Float,
     freqHz: Float,
-    compact: Boolean,
-    palette: DecodePalette,
     onClick: () -> Unit,
 ) {
-    val isToMe = kind == WaterfallMessageKind.TO_ME
-    val isCq = kind == WaterfallMessageKind.CQ
-    val isOtherQso = !isToMe && !isCq
-
-    val shape = RoundedCornerShape(10.dp)
-    val bgColor = when {
-        isToMe -> palette.toMeBg
-        isCq -> palette.cqBg
-        else -> Color.Transparent
-    }
-    val borderColor = when {
-        isToMe -> palette.toMeBorder
-        isCq -> palette.cqBorder
-        else -> Color.Transparent
-    }
-    val accentBarColor = when {
-        isToMe -> palette.toMeText
-        isCq -> palette.accentEven
-        else -> null
-    }
-    val messageColor = when {
-        isToMe -> palette.toMeText
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    val snrColor = when {
-        snr == Ft8Constants.SNR_UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
-        snr >= -5 -> palette.levelGood
-        snr >= -12 -> palette.levelLow
-        snr >= -18 -> palette.levelWarn
-        else -> palette.levelClip
-    }
-    val dtColor = if (DecodeMath.isClockDriftWarning(timeSec)) {
-        palette.levelWarn
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val colors = MaterialTheme.colorScheme
+    val toMe = kind == WaterfallMessageKind.TO_ME
+    val cq = kind == WaterfallMessageKind.CQ
+    val contentColor = if (toMe) colors.onPrimaryContainer else colors.onSurface
+    val metricColor = if (toMe) colors.onPrimaryContainer else colors.onSurfaceVariant
+    val metricStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
+    val metricWidth = 32.dp * LocalDensity.current.fontScale
+    val quality = DecodeMath.classifySnr(snr)
+    val drift = DecodeMath.isClockDriftWarning(timeSec)
+    val description = stringResource(
+        R.string.decode_message_description,
+        text,
+        DecodeMath.formatSnr(snr),
+        DecodeMath.formatFreqHz(freqHz),
+        DecodeMath.formatDt(timeSec),
+    )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (isOtherQso) 0.82f else 1f)
-            .padding(horizontal = 12.dp, vertical = if (compact) 1.5.dp else 3.dp)
-            .clip(shape)
-            .background(bgColor, shape)
-            .border(1.dp, borderColor, shape)
+            .semantics { contentDescription = description }
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(
-                start = 0.dp,
-                end = 12.dp,
-                top = if (compact) 5.dp else 8.dp,
-                bottom = if (compact) 5.dp else 8.dp,
-            )
-            .semantics(mergeDescendants = true) {},
+            .minimumInteractiveComponentSize()
+            .padding(horizontal = 8.dp)
+            .background(if (toMe) colors.primaryContainer else Color.Transparent, MaterialTheme.shapes.small)
+            .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (accentBarColor != null) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(if (compact) 16.dp else 36.dp)
-                    .background(accentBarColor, RoundedCornerShape(99.dp)),
-            )
-            Spacer(Modifier.width(9.dp))
-        } else {
-            Spacer(Modifier.width(12.dp))
-        }
-
-        if (compact) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = text,
-                    color = messageColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    fontWeight = if (isToMe || isCq) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = DecodeMath.formatCompactSnr(snr),
-                    color = snrColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(28.dp),
-                )
-                Text(
-                    text = DecodeMath.formatCompactFreq(freqHz),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(34.dp),
-                )
-                Text(
-                    text = DecodeMath.formatCompactDt(timeSec),
-                    color = dtColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    modifier = Modifier.width(30.dp),
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = text,
-                    color = messageColor,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 14.sp,
-                    fontWeight = if (isToMe || isCq) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SignalBars(
-                        snr = snr,
-                        activeColor = snrColor,
-                        emptyColor = palette.barEmpty,
-                    )
-                    Text(
-                        text = DecodeMath.formatSnr(snr),
-                        color = snrColor,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    if (freqHz.isFinite() && freqHz > 0f) {
-                        Text(
-                            text = DecodeMath.formatFreqHz(freqHz),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                        )
-                    }
-                    if (timeSec.isFinite()) {
-                        Text(
-                            text = DecodeMath.formatDt(timeSec),
-                            color = dtColor,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SignalBars(
-    snr: Int,
-    activeColor: Color,
-    emptyColor: Color,
-    width: Dp = 26.dp,
-    height: Dp = 11.dp,
-) {
-    val total = 5
-    val filled = DecodeMath.signalBarCount(snr)
-    val gap = 2.dp
-    val barWidth = (width - gap * (total - 1)) / total
-    val shape = RoundedCornerShape(1.dp)
-
-    Row(
-        modifier = Modifier.height(height),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        for (i in 0 until total) {
-            val barHeight = 3.dp + (height - 3.dp) * (i.toFloat() / (total - 1).toFloat())
-            Box(
-                modifier = Modifier
-                    .width(barWidth)
-                    .height(barHeight)
-                    .clip(shape)
-                    .background(if (i < filled) activeColor else emptyColor),
-            )
-        }
+        Text(
+            text = text,
+            color = if (cq) colors.primary else contentColor,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = when {
+                toMe -> FontWeight.Bold
+                cq -> FontWeight.SemiBold
+                else -> FontWeight.Normal
+            },
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = DecodeMath.formatCompactSnr(snr),
+            color = if (quality == SnrQuality.STRONG || quality == SnrQuality.GOOD) contentColor else metricColor,
+            style = metricStyle,
+            fontWeight = if (quality == SnrQuality.STRONG) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+        )
+        Text(
+            text = DecodeMath.formatCompactFreq(freqHz),
+            color = metricColor,
+            style = metricStyle,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.widthIn(min = metricWidth),
+        )
+        Text(
+            text = DecodeMath.formatCompactDt(timeSec),
+            color = if (drift && !toMe) colors.error else metricColor,
+            style = metricStyle,
+            fontWeight = if (drift) FontWeight.Bold else FontWeight.Medium,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.widthIn(min = metricWidth),
+        )
     }
 }
 
@@ -1412,7 +1124,7 @@ private fun FilteredEmptyState(
                 },
             ),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(14.dp))
@@ -1484,7 +1196,7 @@ private fun ReceptionEmptyState(
             painterResource(R.drawable.ic_decode),
             contentDescription = null,
             modifier = Modifier.size(40.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            tint = MaterialTheme.colorScheme.outline,
         )
         Spacer(Modifier.height(12.dp))
         Text(
@@ -1498,7 +1210,7 @@ private fun ReceptionEmptyState(
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
@@ -1523,6 +1235,7 @@ private fun MessageDetailSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

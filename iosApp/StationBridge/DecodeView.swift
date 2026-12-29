@@ -4,60 +4,6 @@ import Shared
 import SwiftUI
 import UIKit
 
-private struct DecodePalette {
-  let accentEven: Color
-  let accentEvenSoft: Color
-  let accentOdd: Color
-  let accentOddSoft: Color
-  let toMeBg: Color
-  let toMeBorder: Color
-  let toMeText: Color
-  let cqBg: Color
-  let cqBorder: Color
-  let levelGood: Color
-  let levelLow: Color
-  let levelWarn: Color
-  let levelClip: Color
-  let barEmpty: Color
-
-  static func forScheme(_ scheme: ColorScheme) -> DecodePalette {
-    if scheme == .dark {
-      return DecodePalette(
-        accentEven: Color(red: 1.0, green: 0xAF / 255.0, blue: 0x5E / 255.0),
-        accentEvenSoft: Color(red: 1.0, green: 0xAF / 255.0, blue: 0x5E / 255.0).opacity(0.14),
-        accentOdd: Color(red: 0x5C / 255.0, green: 0xD6 / 255.0, blue: 0xE8 / 255.0),
-        accentOddSoft: Color(red: 0x5C / 255.0, green: 0xD6 / 255.0, blue: 0xE8 / 255.0).opacity(0.14),
-        toMeBg: Color(red: 0x5C / 255.0, green: 0xD6 / 255.0, blue: 0xE8 / 255.0).opacity(0.11),
-        toMeBorder: Color(red: 0x5C / 255.0, green: 0xD6 / 255.0, blue: 0xE8 / 255.0).opacity(0.30),
-        toMeText: Color(red: 0x5C / 255.0, green: 0xD6 / 255.0, blue: 0xE8 / 255.0),
-        cqBg: Color(.secondarySystemGroupedBackground),
-        cqBorder: Color(.separator).opacity(0.45),
-        levelGood: Color(red: 0x4A / 255.0, green: 0xDE / 255.0, blue: 0x80 / 255.0),
-        levelLow: Color(red: 0x5C / 255.0, green: 0xD6 / 255.0, blue: 0xE8 / 255.0),
-        levelWarn: Color(red: 0xFA / 255.0, green: 0xCC / 255.0, blue: 0x15 / 255.0),
-        levelClip: Color(red: 0xEF / 255.0, green: 0x44 / 255.0, blue: 0x44 / 255.0),
-        barEmpty: Color(red: 0x94 / 255.0, green: 0xA3 / 255.0, blue: 0xB8 / 255.0).opacity(0.18)
-      )
-    }
-    return DecodePalette(
-      accentEven: Color(red: 0xD9 / 255.0, green: 0x77 / 255.0, blue: 0x06 / 255.0),
-      accentEvenSoft: Color(red: 0xD9 / 255.0, green: 0x77 / 255.0, blue: 0x06 / 255.0).opacity(0.12),
-      accentOdd: Color(red: 0x0E / 255.0, green: 0x74 / 255.0, blue: 0x90 / 255.0),
-      accentOddSoft: Color(red: 0x0E / 255.0, green: 0x74 / 255.0, blue: 0x90 / 255.0).opacity(0.10),
-      toMeBg: Color(red: 0x0E / 255.0, green: 0x74 / 255.0, blue: 0x90 / 255.0).opacity(0.09),
-      toMeBorder: Color(red: 0x0E / 255.0, green: 0x74 / 255.0, blue: 0x90 / 255.0).opacity(0.30),
-      toMeText: Color(red: 0x0E / 255.0, green: 0x74 / 255.0, blue: 0x90 / 255.0),
-      cqBg: Color(.secondarySystemGroupedBackground),
-      cqBorder: Color(.separator).opacity(0.45),
-      levelGood: Color(red: 0x16 / 255.0, green: 0xA3 / 255.0, blue: 0x4A / 255.0),
-      levelLow: Color(red: 0x02 / 255.0, green: 0x84 / 255.0, blue: 0xC7 / 255.0),
-      levelWarn: Color(red: 0xCA / 255.0, green: 0x8A / 255.0, blue: 0x04 / 255.0),
-      levelClip: Color(red: 0xDC / 255.0, green: 0x26 / 255.0, blue: 0x26 / 255.0),
-      barEmpty: Color(red: 0x0F / 255.0, green: 0x17 / 255.0, blue: 0x2A / 255.0).opacity(0.14)
-    )
-  }
-}
-
 private struct InspectedMessage: Identifiable {
   let id = UUID()
   let text: String
@@ -89,17 +35,14 @@ struct DecodeView: View {
   let reception: ReceptionSession
   let openDevice: () -> Void
 
-  @Environment(\.colorScheme) private var colorScheme
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("decodeFilter") private var decodeFilterRaw = "ALL"
   @AppStorage("decodeSortOrder") private var decodeSortOrderRaw = "NEWEST_FIRST"
   @AppStorage("showWeakPrefix") private var showWeakPrefix = false
-  @AppStorage("compactDecodeRows") private var compactMode = false
   @State private var searchQuery = ""
   @State private var searchOpen = false
   @State private var inspected: InspectedMessage?
 
-  private var palette: DecodePalette { DecodePalette.forScheme(colorScheme) }
   private var activeMode: ReceptionModeDescriptor { receptionState.activeMode }
   private var isTextMode: Bool { activeMode.resultKind == .textMessages }
   private var isFt8: Bool { receptionState.activeIsFt8 }
@@ -116,7 +59,7 @@ struct DecodeView: View {
         VStack(spacing: 10) {
           Image(systemName: "info.circle")
             .font(.largeTitle)
-            .foregroundStyle(.secondary.opacity(0.6))
+            .foregroundStyle(.tertiary)
             .accessibilityHidden(true)
           Text("Please select a mode first")
             .font(.headline)
@@ -165,21 +108,17 @@ struct DecodeView: View {
         CycleTelemetryBar(
           state: state,
           receptionState: receptionState,
-          activeMode: activeMode,
-          palette: palette
+          activeMode: activeMode
         )
       }
 
       if isTextMode && (hasAnyResults || activeFilter != .all || !searchQuery.isEmpty) {
         DecodeFilterBar(
-          selected: activeFilter,
+          selected: Binding(get: { activeFilter }, set: { decodeFilterRaw = filterName($0) }),
           counts: counts,
           query: $searchQuery,
-          searchVisible: searchOpen || !searchQuery.isEmpty,
-          palette: palette
-        ) { chosen in
-          decodeFilterRaw = filterName(chosen)
-        }
+          searchVisible: searchOpen || !searchQuery.isEmpty
+        )
       }
 
       if !isTextMode {
@@ -209,7 +148,7 @@ struct DecodeView: View {
             ForEach(flatItems) { entry in
               switch entry {
               case .divider(_, let utc, let count):
-                TimeGroupDivider(utc: utc, count: count, compact: compactMode)
+                TimeGroupDivider(utc: utc, count: count)
               case .ft8(_, let utc, let message, let formatted, let kind):
                 Button {
                   inspected = InspectedMessage(
@@ -232,9 +171,7 @@ struct DecodeView: View {
                     kind: kind,
                     snr: message.snr,
                     timeSec: message.timeSec,
-                    freqHz: message.freqHz,
-                    compact: compactMode,
-                    palette: palette
+                    freqHz: message.freqHz
                   )
                 }
                 .buttonStyle(.plain)
@@ -256,9 +193,7 @@ struct DecodeView: View {
                     kind: kind,
                     snr: item.snr,
                     timeSec: item.timeSec,
-                    freqHz: item.freqHz,
-                    compact: compactMode,
-                    palette: palette
+                    freqHz: item.freqHz
                   )
                 }
                 .buttonStyle(.plain)
@@ -387,40 +322,48 @@ struct DecodeView: View {
           .font(.caption.weight(.semibold))
           .foregroundStyle(.secondary)
       }
+      .frame(minHeight: 44)
+      .contentShape(Rectangle())
     }
     .accessibilityLabel("Mode")
     .accessibilityValue(activeName)
   }
 
   private func topBar(showSearchAction: Bool, canClear: Bool) -> some View {
-    HStack(alignment: .center, spacing: 8) {
+    let clock = Text("\(receptionState.sync.formattedUtc) UTC")
+      .font(.caption.monospacedDigit())
+      .foregroundStyle(.secondary)
+      .lineLimit(1)
+
+    return HStack(spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
-        modeSelector
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 12) {
+            modeSelector
+            clock
+          }
+          VStack(alignment: .leading, spacing: 2) {
+            modeSelector
+            clock
+          }
+        }
 
-        HStack(spacing: 8) {
-          Text("\(receptionState.sync.formattedUtc) UTC")
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-
-          if let statusText = abnormalStatusLabel {
-            let dotColor: Color = receptionState.status == .transmitting ? .red : .orange
-            HStack(spacing: 4) {
-              Circle()
-                .fill(dotColor)
-                .frame(width: 6, height: 6)
-              Text(statusText)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(dotColor)
-                .lineLimit(1)
-            }
+        if let statusText = abnormalStatusLabel {
+          let dotColor: Color = receptionState.status == .transmitting ? .red : .secondary
+          HStack(spacing: 4) {
+            Circle()
+              .fill(dotColor)
+              .frame(width: 6, height: 6)
+            Text(statusText)
+              .font(.caption2.weight(.medium))
+              .foregroundStyle(dotColor)
           }
         }
       }
 
       Spacer(minLength: 4)
 
-      HStack(spacing: 14) {
+      HStack(spacing: 0) {
         if showSearchAction {
           Button {
             if searchOpen && !searchQuery.isEmpty {
@@ -432,18 +375,10 @@ struct DecodeView: View {
           } label: {
             Image(systemName: "magnifyingglass")
               .foregroundStyle(searchOpen || !searchQuery.isEmpty ? Color.accentColor : .secondary)
+              .frame(minWidth: 44, minHeight: 44)
+              .contentShape(Rectangle())
           }
           .accessibilityLabel("Search messages")
-        }
-
-        if isTextMode {
-          Button {
-            compactMode.toggle()
-          } label: {
-            Image(systemName: compactMode ? "rectangle.grid.1x2" : "list.dash")
-              .foregroundStyle(.secondary)
-          }
-          .accessibilityLabel(compactMode ? "Expanded view" : "Compact view")
         }
 
         if canClear {
@@ -452,11 +387,13 @@ struct DecodeView: View {
           } label: {
             Image(systemName: "trash")
               .foregroundStyle(.secondary)
+              .frame(minWidth: 44, minHeight: 44)
+              .contentShape(Rectangle())
           }
           .accessibilityLabel("Clear decoded list")
         }
       }
-      .font(.system(size: 16, weight: .medium))
+      .font(.body.weight(.medium))
     }
     .padding(.horizontal, 16)
     .padding(.top, 10)
@@ -468,79 +405,64 @@ private struct CycleTelemetryBar: View {
   let state: SessionState
   let receptionState: ReceptionState
   let activeMode: ReceptionModeDescriptor
-  let palette: DecodePalette
 
   var body: some View {
     let sync = receptionState.sync
     let isImage = activeMode.resultKind == .image
     let imageOutput = receptionState.activeImageOutput
     let progress = Double(min(max(isImage ? (imageOutput?.progress ?? 0) : sync.progress, 0), 1))
-    let parityColor = sync.isEvenSlot ? palette.accentEven : palette.accentOdd
-    let paritySoft = sync.isEvenSlot ? palette.accentEvenSoft : palette.accentOddSoft
+    let showCycle = !isImage && sync.hasFixedPeriod
     let effectiveLevel: AudioInputLevel? = receptionState.audioLevel ?? state.snapshot?.status.meters.rxPeakDb10.map {
       SpectrumMath.shared.levelFromPeakDbfs(peakDbfs: Float($0.doubleValue / 10.0))
     }
 
+    let cycle = HStack(spacing: 8) {
+      if showCycle {
+        let parityLabel: LocalizedStringKey = if receptionState.activeIsFt8 {
+          sync.isEvenSlot ? "00/30" : "15/45"
+        } else {
+          sync.isEvenSlot ? "Even" : "Odd"
+        }
+        Text(parityLabel)
+          .font(.caption.monospaced().weight(.semibold))
+          .padding(.horizontal, 8)
+          .padding(.vertical, 2)
+          .foregroundStyle(.primary)
+          .background(Color(.secondarySystemFill), in: Capsule())
+      }
+
+      ProgressView(value: progress)
+        .progressViewStyle(.linear)
+        .tint(showCycle && !sync.isEvenSlot ? Color.secondary : .accentColor)
+        .frame(minWidth: 44, idealWidth: 44)
+      if showCycle {
+        Text("\(Int(DecodeMath.shared.remainingSeconds(remainingMillis: sync.remainingMillis))) s")
+      } else if let imageOutput, imageOutput.hasImage {
+        Text("\(Int(imageOutput.completedLines))/\(Int(max(imageOutput.totalLines, imageOutput.completedLines)))")
+      }
+    }
+    .font(.caption.monospacedDigit())
+
+    let meter = RxLevelMeter(level: effectiveLevel)
     VStack(spacing: 0) {
-      HStack(spacing: 8) {
-        if !isImage && sync.hasFixedPeriod {
-          let parityLabel: LocalizedStringKey = if receptionState.activeIsFt8 {
-            sync.isEvenSlot ? "00/30" : "15/45"
-          } else {
-            sync.isEvenSlot ? "Even" : "Odd"
-          }
-          Text(parityLabel)
-            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-            .foregroundStyle(parityColor)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(paritySoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            .lineLimit(1)
-
-          GeometryReader { geo in
-            ZStack(alignment: .leading) {
-              RoundedRectangle(cornerRadius: 2)
-                .fill(Color(.tertiarySystemFill))
-              if progress > 0 {
-                RoundedRectangle(cornerRadius: 2)
-                  .fill(parityColor)
-                  .frame(width: geo.size.width * CGFloat(progress))
-              }
+      Group {
+        if showCycle || isImage {
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+              cycle
+              meter
             }
-          }
-          .frame(height: 4)
-
-          Text("\(DecodeMath.shared.remainingSeconds(remainingMillis: sync.remainingMillis))s")
-            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-            .foregroundStyle(.secondary)
-            .frame(width: 24, alignment: .trailing)
-            .lineLimit(1)
-        } else if isImage {
-          GeometryReader { geo in
-            ZStack(alignment: .leading) {
-              RoundedRectangle(cornerRadius: 2)
-                .fill(Color(.tertiarySystemFill))
-              if progress > 0 {
-                RoundedRectangle(cornerRadius: 2)
-                  .fill(Color.accentColor)
-                  .frame(width: geo.size.width * CGFloat(progress))
-              }
+            VStack(alignment: .trailing, spacing: 4) {
+              cycle
+              meter
             }
-          }
-          .frame(height: 4)
-
-          if let imageOutput, imageOutput.hasImage {
-            Text("\(Int(imageOutput.completedLines))/\(Int(max(imageOutput.totalLines, imageOutput.completedLines)))")
-              .font(.system(size: 11, design: .monospaced))
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
           }
         } else {
-          Spacer()
+          meter.frame(maxWidth: .infinity, alignment: .trailing)
         }
-
-        RxLevelMeter(level: effectiveLevel, palette: palette)
       }
+      .lineLimit(1)
+      .foregroundStyle(.secondary)
       .padding(.horizontal, 16)
       .padding(.vertical, 6)
 
@@ -551,28 +473,21 @@ private struct CycleTelemetryBar: View {
 
 private struct RxLevelMeter: View {
   let level: AudioInputLevel?
-  let palette: DecodePalette
 
   var body: some View {
     let effective = level ?? SpectrumMath.shared.silentLevel
     let color = levelColor(effective.status)
     let barWidth: CGFloat = 48
-    let dbfsText: String = if level == nil || effective.peakDbfs <= -119 {
-      "--"
-    } else {
-      "\(Int(effective.peakDbfs.rounded())) dB"
-    }
 
-    HStack(spacing: 5) {
+    HStack(spacing: 4) {
       Text("RX")
-        .font(.system(size: 10, weight: .bold, design: .monospaced))
-        .foregroundStyle(.secondary)
+        .fontWeight(.semibold)
 
       ZStack(alignment: .leading) {
-        RoundedRectangle(cornerRadius: 3.5)
+        Capsule()
           .fill(Color(.tertiarySystemFill))
         if effective.rmsFraction > 0 {
-          RoundedRectangle(cornerRadius: 3.5)
+          Capsule()
             .fill(color)
             .frame(width: barWidth * CGFloat(effective.rmsFraction))
         }
@@ -584,46 +499,45 @@ private struct RxLevelMeter: View {
         }
       }
       .frame(width: barWidth, height: 7)
-      .clipShape(RoundedRectangle(cornerRadius: 3.5))
+      .clipShape(Capsule())
 
-      Text(dbfsText)
-        .font(.system(size: 10, design: .monospaced))
-        .foregroundStyle(effective.status == .clipping ? palette.levelClip : .secondary)
-        .frame(width: 38, alignment: .trailing)
-        .lineLimit(1)
+      if level == nil || effective.peakDbfs <= SpectrumMath.shared.silentLevel.peakDbfs + 1 {
+        Text(verbatim: "--")
+      } else {
+        Text("\(Int(effective.peakDbfs.rounded())) dB")
+          .foregroundStyle(effective.status == .clipping ? Color.red : .secondary)
+      }
     }
+    .font(.caption2.monospacedDigit())
     .accessibilityElement(children: .combine)
   }
 
   private func levelColor(_ status: AudioLevelStatus) -> Color {
     switch status {
-    case .low: return palette.levelLow
-    case .good: return palette.levelGood
-    case .high: return palette.levelWarn
-    case .clipping: return palette.levelClip
-    default: return Color.secondary.opacity(0.45)
+    case .low: return .secondary
+    case .good: return .accentColor
+    case .high: return .primary
+    case .clipping: return .red
+    default: return Color(.tertiaryLabel)
     }
   }
 }
 
 private struct DecodeFilterBar: View {
-  let selected: DecodeMessageFilter
+  @Binding var selected: DecodeMessageFilter
   let counts: DecodeFilterCounts
   @Binding var query: String
   let searchVisible: Bool
-  let palette: DecodePalette
-  let onSelect: (DecodeMessageFilter) -> Void
 
   var body: some View {
     VStack(spacing: 8) {
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 8) {
-          chip(.all, baseKey: "All", count: Int(counts.all))
-          chip(.cq, baseKey: "CQ", count: Int(counts.cq))
-          chip(.toMe, baseKey: "Mine", count: Int(counts.toMe))
-        }
-        .padding(.horizontal, 16)
+      Picker("Filter", selection: $selected) {
+        filterLabel(String(localized: "All"), count: counts.all).tag(DecodeMessageFilter.all)
+        filterLabel(String(localized: "CQ"), count: counts.cq).tag(DecodeMessageFilter.cq)
+        filterLabel(String(localized: "Mine"), count: counts.toMe).tag(DecodeMessageFilter.toMe)
       }
+      .pickerStyle(.segmented)
+      .padding(.horizontal, 16)
 
       if searchVisible {
         HStack(spacing: 8) {
@@ -639,13 +553,15 @@ private struct DecodeFilterBar: View {
             } label: {
               Image(systemName: "xmark.circle.fill")
                 .foregroundStyle(.secondary)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Clear filter")
           }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.leading, 12)
+        .frame(minHeight: 44)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .padding(.horizontal, 16)
       }
@@ -654,50 +570,28 @@ private struct DecodeFilterBar: View {
     .padding(.bottom, 4)
   }
 
-  private func chip(_ filter: DecodeMessageFilter, baseKey: String, count: Int) -> some View {
-    let isSelected = selected == filter
-    let localizedBase = NSLocalizedString(baseKey, comment: "")
-    let title = count > 0 ? "\(localizedBase) \(count)" : localizedBase
-
-    return Button {
-      onSelect(filter)
-    } label: {
-      Text(title)
-        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-        .foregroundStyle(isSelected ? palette.accentEven : .secondary)
-        .padding(.horizontal, 14)
-        .frame(height: 30)
-        .background(
-          Capsule().fill(isSelected ? palette.accentEvenSoft : Color(.secondarySystemGroupedBackground))
-        )
-        .overlay(
-          Capsule().strokeBorder(isSelected ? palette.accentEven.opacity(0.55) : Color(.separator).opacity(0.45), lineWidth: 1)
-        )
-    }
-    .buttonStyle(.plain)
+  private func filterLabel(_ label: String, count: Int32) -> Text {
+    count > 0 ? Text("\(label) \(Int(count))") : Text(label)
   }
 }
 
 private struct TimeGroupDivider: View {
+  @Environment(\.displayScale) private var displayScale
   let utc: String
   let count: Int
-  let compact: Bool
 
   var body: some View {
     HStack(spacing: 8) {
-      Rectangle()
-        .fill(Color(.separator).opacity(0.5))
-        .frame(height: 0.5)
+      Rectangle().fill(Color(.separator)).frame(height: 1 / displayScale)
       Text("\(utc) · \(count)")
-        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+        .font(.caption.monospacedDigit().weight(.semibold))
         .foregroundStyle(.secondary)
         .fixedSize()
-      Rectangle()
-        .fill(Color(.separator).opacity(0.5))
-        .frame(height: 0.5)
+        .accessibilityAddTraits(.isHeader)
+      Rectangle().fill(Color(.separator)).frame(height: 1 / displayScale)
     }
-    .padding(.horizontal, 14)
-    .padding(.vertical, compact ? 4 : 6)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 4)
   }
 }
 
@@ -707,125 +601,62 @@ private struct DecodeMessageRow: View {
   let snr: Int32
   let timeSec: Float
   let freqHz: Float
-  let compact: Bool
-  let palette: DecodePalette
 
-  private var isToMe: Bool { kind == .toMe }
-  private var isCq: Bool { kind == .cq }
-  private var isOtherQso: Bool { !isToMe && !isCq }
+  @ScaledMetric(relativeTo: .caption) private var metricWidth: CGFloat = 32
 
-  private var snrColor: Color {
-    if snr <= -999 { return .secondary }
-    if snr >= -5 { return palette.levelGood }
-    if snr >= -12 { return palette.levelLow }
-    if snr >= -18 { return palette.levelWarn }
-    return palette.levelClip
+  private var spokenMessage: Text {
+    let signal = DecodeMath.shared.formatSnr(snr: snr)
+    let frequency = DecodeMath.shared.formatFreqHz(freqHz: freqHz)
+    let offset = DecodeMath.shared.formatDt(timeSec: timeSec)
+    return Text("\(text), SNR \(signal), audio frequency \(frequency), time offset \(offset)")
   }
 
   var body: some View {
-    let dtColor: Color = DecodeMath.shared.isClockDriftWarning(timeSec: timeSec) ? palette.levelWarn : .secondary
-    let bgColor: Color = isToMe ? palette.toMeBg : (isCq ? palette.cqBg : .clear)
-    let borderColor: Color = isToMe ? palette.toMeBorder : (isCq ? palette.cqBorder : .clear)
-    let accentBar: Color? = isToMe ? palette.toMeText : (isCq ? palette.accentEven : nil)
-    let msgColor: Color = isToMe ? palette.toMeText : .primary
+    let toMe = kind == .toMe
+    let quality = DecodeMath.shared.classifySnr(snr: snr)
+    let drift = DecodeMath.shared.isClockDriftWarning(timeSec: timeSec)
 
-    HStack(spacing: 0) {
-      if let accentBar {
-        Capsule()
-          .fill(accentBar)
-          .frame(width: 3, height: compact ? 16 : 36)
-          .padding(.trailing, 9)
-      } else {
-        Spacer().frame(width: 12)
-      }
+    HStack(spacing: 8) {
+      Text(text)
+        .font(.footnote.monospaced())
+        .fontWeight(toMe ? .bold : (kind == .cq ? .semibold : .regular))
+        .foregroundStyle(.primary)
+        .truncationMode(.tail)
+        .frame(maxWidth: .infinity, alignment: .leading)
 
-      if compact {
-        HStack(spacing: 8) {
-          Text(text)
-            .font(.system(size: 13, weight: (isToMe || isCq) ? .semibold : .regular, design: .monospaced))
-            .foregroundStyle(msgColor)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: .infinity, alignment: .leading)
+      Text(DecodeMath.shared.formatCompactSnr(snr: snr))
+        .foregroundStyle(quality == .strong || quality == .good ? Color.primary : .secondary)
+        .fontWeight(quality == .strong ? .bold : .medium)
+        .fixedSize()
 
-          Text(DecodeMath.shared.formatCompactSnr(snr: snr))
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
-            .foregroundStyle(snrColor)
-            .frame(width: 28, alignment: .trailing)
+      Text(DecodeMath.shared.formatCompactFreq(freqHz: freqHz))
+        .foregroundStyle(.secondary)
+        .fixedSize()
+        .frame(minWidth: metricWidth, alignment: .trailing)
 
-          Text(DecodeMath.shared.formatCompactFreq(freqHz: freqHz))
-            .font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(.secondary)
-            .frame(width: 34, alignment: .trailing)
-
-          Text(DecodeMath.shared.formatCompactDt(timeSec: timeSec))
-            .font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(dtColor)
-            .frame(width: 30, alignment: .trailing)
-        }
-      } else {
-        VStack(alignment: .leading, spacing: 4) {
-          Text(text)
-            .font(.system(size: 14, weight: (isToMe || isCq) ? .semibold : .medium, design: .monospaced))
-            .foregroundStyle(msgColor)
-            .lineLimit(2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-          HStack(spacing: 10) {
-            SignalBars(snr: snr, activeColor: snrColor, emptyColor: palette.barEmpty)
-
-            Text(DecodeMath.shared.formatSnr(snr: snr))
-              .font(.system(size: 11, weight: .medium, design: .monospaced))
-              .foregroundStyle(snrColor)
-
-            if freqHz.isFinite && freqHz > 0 {
-              Text(DecodeMath.shared.formatFreqHz(freqHz: freqHz))
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.secondary)
-            }
-
-            if timeSec.isFinite {
-              Text(DecodeMath.shared.formatDt(timeSec: timeSec))
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(dtColor)
-            }
-
-            Spacer(minLength: 0)
-          }
-        }
-      }
+      Text(DecodeMath.shared.formatCompactDt(timeSec: timeSec))
+        .foregroundStyle(drift ? Color.red : .secondary)
+        .fontWeight(drift ? .bold : .regular)
+        .fixedSize()
+        .frame(minWidth: metricWidth, alignment: .trailing)
     }
-    .padding(.trailing, 12)
-    .padding(.vertical, compact ? 5 : 8)
-    .background(bgColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    .overlay(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .strokeBorder(borderColor, lineWidth: 1)
+    .font(.caption.monospaced())
+    .lineLimit(1)
+    .padding(8)
+    .background(
+      toMe ? Color(.secondarySystemGroupedBackground) : .clear,
+      in: RoundedRectangle(cornerRadius: 8, style: .continuous)
     )
-    .opacity(isOtherQso ? 0.82 : 1.0)
-    .padding(.horizontal, 12)
-    .padding(.vertical, compact ? 1.5 : 3)
-    .contentShape(Rectangle())
-    .accessibilityElement(children: .combine)
-  }
-}
-
-private struct SignalBars: View {
-  let snr: Int32
-  let activeColor: Color
-  let emptyColor: Color
-
-  var body: some View {
-    let filled = Int(DecodeMath.shared.signalBarCount(snr: snr))
-    HStack(alignment: .bottom, spacing: 2) {
-      ForEach(0..<5, id: \.self) { idx in
-        RoundedRectangle(cornerRadius: 1)
-          .fill(idx < filled ? activeColor : emptyColor)
-          .frame(width: 3.5, height: 3 + 8 * CGFloat(idx) / 4.0)
+    .overlay(alignment: .leading) {
+      if toMe {
+        Capsule().fill(.tint).frame(width: 3).padding(.vertical, 8)
       }
     }
-    .frame(height: 11, alignment: .bottom)
-    .accessibilityHidden(true)
+    .frame(minHeight: 44)
+    .padding(.horizontal, 8)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(spokenMessage)
   }
 }
 
@@ -993,7 +824,7 @@ private struct ReceptionEmptyState: View {
     VStack(spacing: 10) {
       Image(systemName: activeMode.resultKind == .image ? "photo" : "text.bubble")
         .font(.largeTitle)
-        .foregroundStyle(.secondary.opacity(0.6))
+        .foregroundStyle(.tertiary)
         .accessibilityHidden(true)
       Text(title)
         .font(.headline)
@@ -1001,7 +832,7 @@ private struct ReceptionEmptyState: View {
       if let subtitle {
         Text(subtitle)
           .font(.subheadline)
-          .foregroundStyle(.secondary.opacity(0.85))
+          .foregroundStyle(.secondary)
       }
       if !online {
         Button("Go to Device", action: openDevice)

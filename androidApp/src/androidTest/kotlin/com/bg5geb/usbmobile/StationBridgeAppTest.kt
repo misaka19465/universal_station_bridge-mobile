@@ -3,6 +3,7 @@ package com.bg5geb.usbmobile
 import android.content.Context
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -414,22 +415,39 @@ class StationBridgeAppTest {
             }
         }
 
-        // FT8 all messages visible, 00/30 parity shown, and no CQ / weak / clock-offset badges
+        // The message and all three compact measurements share the same line.
         compose.onNodeWithText("CQ JA1ABC PM95").assertIsDisplayed()
+            .assertTextEquals("CQ JA1ABC PM95", "-05", "1200", "+0.2")
+            .assertContentDescriptionEquals(
+                compose.activity.getString(R.string.decode_message_description, "CQ JA1ABC PM95", "-05 dB", "1200 Hz", "+0.2 s"),
+            )
         compose.onNodeWithText("BG5GEB K1XYZ -10").assertIsDisplayed()
-        compose.onNodeWithText("W1AW RR73; BG5GEB <...> -7").assertIsDisplayed()
+        val longMessage = "W1AW RR73; BG5GEB <...> -7"
+        val messageBounds = compose.onNodeWithText(longMessage, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        for (value in listOf("-08", "780", "0.0")) {
+            val metricBounds = compose.onNodeWithText(value, useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            assertEquals(messageBounds.center.y, metricBounds.center.y, 1f)
+        }
         text(R.string.cycle_even).assertIsDisplayed()
+
+        compose.onNodeWithText(longMessage).performClick()
+        text(R.string.message_detail).assertIsDisplayed()
+        compose.onNodeWithText("780 Hz").assertIsDisplayed()
+        text(R.string.cancel).performClick()
 
         // Filter to CQ only via unique filter chip tag
         compose.onNodeWithTag("decode_filter_CQ").performClick()
+        compose.onNodeWithTag("decode_filter_CQ").assertIsSelected()
         compose.onNodeWithText("CQ JA1ABC PM95").assertIsDisplayed()
         compose.onNodeWithText("BG5GEB K1XYZ -10").assertDoesNotExist()
-        compose.onNodeWithText("W1AW RR73; BG5GEB <...> -7").assertDoesNotExist()
+        compose.onNodeWithText(longMessage).assertDoesNotExist()
 
         // Filter to Mine (includes DXpedition second recipient)
         compose.onNodeWithTag("decode_filter_TO_ME").performClick()
         compose.onNodeWithText("BG5GEB K1XYZ -10").assertIsDisplayed()
-        compose.onNodeWithText("W1AW RR73; BG5GEB <...> -7").assertIsDisplayed()
+        compose.onNodeWithText(longMessage).assertIsDisplayed()
         compose.onNodeWithText("CQ JA1ABC PM95").assertDoesNotExist()
 
         // Reset to All and switch state to FT4 text mode; verify separate result & generic parity badge
@@ -447,6 +465,7 @@ class StationBridgeAppTest {
             )
         }
         compose.onNodeWithText("CQ FT4 VK2ZZZ QF56").assertIsDisplayed()
+            .assertTextEquals("CQ FT4 VK2ZZZ QF56", "-03", "1400", "--")
         text(R.string.cycle_even_generic).assertIsDisplayed()
 
         // Switch state to SSTV image mode and verify image progress without FT8 filters

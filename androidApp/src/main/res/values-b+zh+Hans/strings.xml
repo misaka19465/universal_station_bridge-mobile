@@ -88,8 +88,12 @@
     <string name="show_all_messages">显示全部</string>
     <string name="clear_decodes">清空解码结果</string>
     <string name="search_decodes">搜索报文</string>
-    <string name="compact_view">紧凑视图</string>
-    <string name="expanded_view">详细视图</string>
+    <string name="cycle_remaining">%1$d s</string>
+    <string name="rx_meter">RX</string>
+    <string name="rx_peak_db">%1$d dB</string>
+    <string name="image_line_progress">%1$d/%2$d</string>
+    <string name="decode_time_group">%1$s · %2$d</string>
+    <string name="decode_message_description">%1$s，信噪比 %2$s，音频频点 %3$s，时间偏差 %4$s</string>
     <string name="cycle_even">00/30</string>
     <string name="cycle_odd">15/45</string>
     <string name="cycle_even_generic">偶</string>

@@ -42,7 +42,6 @@ internal class AppPreferences(private val store: SharedPreferences) {
         store.edit { putString("decodeSortOrder", it.name) }
     }
     var showWeakPrefix by flag("showWeakPrefix")
-    var compactDecodeRows by flag("compactDecodeRows")
     var sameFrequency by flag("sameFrequency")
     var holdTx by flag("holdTx")
     var txFreqHz by Preference(store.getInt("txFreqHz", DEFAULT_TX_FREQ_HZ)) {
