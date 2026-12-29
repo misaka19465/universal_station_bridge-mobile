@@ -233,7 +233,7 @@ private extension KeyboardKey {
     case .f12: return "F12"
     case .capsLock: return "Caps Lock"
     case .insert: return "Insert"
-    case .delete: return "Delete"
+    case .delete_: return "Delete"
     case .home: return "Home"
     case .end: return "End"
     case .printScreen: return "Print Screen"

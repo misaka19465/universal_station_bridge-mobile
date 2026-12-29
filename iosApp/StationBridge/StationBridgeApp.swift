@@ -67,7 +67,7 @@ private struct StationTabs: View {
   }
 
   var body: some View {
-    TabView(selection: Binding(get: { tab }, set: select)) {
+    TabView(selection: Binding(get: { tab }, set: { select($0) })) {
       NavigationStack {
         ConnectionView(state: state, session: session, onLocalNotice: { localNotice = LocalNotice(message: $0) }) {
           source = nil
