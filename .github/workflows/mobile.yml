@@ -19,6 +19,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Check shared code and build Android APKs
         run: ./gradlew check :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: androidApp/build/outputs/apk/debug/androidApp-debug.apk
+          archive: false
+          if-no-files-found: error
 
   ios:
     runs-on: macos-26
@@ -35,3 +41,26 @@ jobs:
         run: |
           xcodebuild test -project iosApp/StationBridge.xcodeproj \
             -scheme StationBridge -destination 'platform=iOS Simulator,name=iPhone 17'
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild build \
+            -project iosApp/StationBridge.xcodeproj \
+            -scheme StationBridge \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath iosApp/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+          rm -rf iosApp/build/ipa
+          mkdir -p iosApp/build/ipa/Payload
+          cp -R iosApp/build/Build/Products/Release-iphoneos/StationBridge.app iosApp/build/ipa/Payload/
+          test -d iosApp/build/ipa/Payload/StationBridge.app/Frameworks/Shared.framework
+          (cd iosApp/build/ipa && zip -qry StationBridge-unsigned.ipa Payload)
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v7
+        with:
+          path: iosApp/build/ipa/StationBridge-unsigned.ipa
+          archive: false
+          if-no-files-found: error
