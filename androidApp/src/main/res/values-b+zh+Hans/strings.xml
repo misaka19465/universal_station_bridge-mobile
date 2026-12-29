@@ -164,6 +164,7 @@
     <string name="logbook">通联日志</string>
     <string name="import_log">导入日志</string>
     <string name="export_log">导出日志</string>
+    <string name="log_count">共 %1$d 条通联记录</string>
     <string name="confirm_import">导入</string>
     <string name="log_import_summary">将新增 %1$d 条记录，跳过 %2$d 条重复记录和 %3$d 条无效记录。</string>
     <string name="log_callsign_mismatch">有 %1$d 条记录的台站呼号与本台不符。</string>

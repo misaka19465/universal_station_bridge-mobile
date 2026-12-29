@@ -70,6 +70,30 @@ internal class LogbookViewModel(application: Application) : AndroidViewModel(app
 
     var state by mutableStateOf<LogbookState>(LogbookState.Idle)
         private set
+    var recordCount by mutableStateOf<Int?>(null)
+        private set
+
+    init {
+        viewModelScope.launch {
+            session.state.collect { logState ->
+                if (logState.ready) recordCount = logState.stats.totalQsos
+            }
+        }
+        refreshCount()
+    }
+
+    fun refreshCount() {
+        viewModelScope.launch {
+            try {
+                val current = session.currentState
+                recordCount = if (current.ready) current.stats.totalQsos else session.initialize().stats.totalQsos
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 静默忽略被动刷新失败，实际导入导出时再报告错误。
+            }
+        }
+    }
 
     fun inspect(uri: Uri, callsign: String) = transfer(R.string.import_log) {
         val bytes = withContext(Dispatchers.IO) {
@@ -106,6 +130,7 @@ internal class LogbookViewModel(application: Application) : AndroidViewModel(app
 
     fun prepareExport() = transfer(R.string.export_log) {
         val file = session.prepareAdiExport()
+        recordCount = file.recordCount
         if (file.recordCount == 0) LogbookState.Notice(R.string.log_empty) else LogbookState.Export(file)
     }
 

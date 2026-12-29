@@ -26,6 +26,7 @@ final class LogbookController: ObservableObject {
   enum Operation { case importing, exporting }
 
   @Published private(set) var busy: Operation?
+  @Published private(set) var recordCount: Int?
   @Published var choosingFile = false
   @Published private(set) var pending: PendingAdiImport?
   @Published var previewPresented = false
@@ -35,6 +36,12 @@ final class LogbookController: ObservableObject {
   @Published private(set) var exportPresented = false
   @Published private(set) var exportFilename = ""
   @Published private(set) var exportCount = 0
+
+  func refreshCount() async {
+    if let count = try? await IosLogbook.shared.loadRecordCount() {
+      recordCount = count.intValue
+    }
+  }
 
   func summary(_ preview: PendingAdiImport) -> String {
     let new = Int(preview.newRecordsCount)
@@ -75,6 +82,9 @@ final class LogbookController: ObservableObject {
   func confirm(_ preview: PendingAdiImport, onNotice: @escaping (LocalizedStringKey) -> Void) {
     transfer(.importing, onNotice: onNotice) {
       let result = try await preview.confirm()
+      if let count = try? await IosLogbook.shared.loadRecordCount() {
+        self.recordCount = count.intValue
+      }
       onNotice("Contacts imported (\(Int(result.importedCount)))")
     }
   }
@@ -82,6 +92,7 @@ final class LogbookController: ObservableObject {
   func prepareExport(onNotice: @escaping (LocalizedStringKey) -> Void) {
     transfer(.exporting, onNotice: onNotice) {
       let file = try await IosLogbook.shared.prepareExport()
+      self.recordCount = Int(file.recordCount)
       guard file.recordCount > 0 else {
         onNotice("No contacts to export.")
         return
@@ -158,23 +169,31 @@ struct LogbookSection: View {
   let onNotice: (LocalizedStringKey) -> Void
 
   var body: some View {
-    Section("Logbook") {
-      Button { controller.choosingFile = true } label: {
-        HStack {
-          Text("Import log")
-          Spacer()
-          if controller.busy == .importing { ProgressView() }
+    Section {
+      Group {
+        Button { controller.choosingFile = true } label: {
+          HStack {
+            Text("Import log")
+            Spacer()
+            if controller.busy == .importing { ProgressView() }
+          }
+        }
+        Button { controller.prepareExport(onNotice: onNotice) } label: {
+          HStack {
+            Text("Export log")
+            Spacer()
+            if controller.busy == .exporting { ProgressView() }
+          }
         }
       }
-      Button { controller.prepareExport(onNotice: onNotice) } label: {
-        HStack {
-          Text("Export log")
-          Spacer()
-          if controller.busy == .exporting { ProgressView() }
-        }
+      .disabled(controller.busy != nil)
+    } header: {
+      Text("Logbook")
+    } footer: {
+      if let count = controller.recordCount {
+        Text("Contacts (\(count))")
       }
     }
-    .disabled(controller.busy != nil)
   }
 }
 
@@ -186,6 +205,7 @@ extension View {
     onNotice: @escaping (LocalizedStringKey) -> Void
   ) -> some View {
     self
+      .task { await controller.refreshCount() }
       .background {
         Color.clear.fileImporter(
           isPresented: Binding(

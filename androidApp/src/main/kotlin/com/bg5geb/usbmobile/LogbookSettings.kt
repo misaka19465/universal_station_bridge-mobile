@@ -21,9 +21,11 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +48,9 @@ internal fun LogbookSettings(model: LogbookViewModel, callsign: String) {
         ActivityResultContracts.CreateDocument("application/x-adif"),
         model::save,
     )
+    LaunchedEffect(model) {
+        if (model.recordCount == null) model.refreshCount()
+    }
     Section(R.string.logbook) {
         LogAction(R.string.import_log, state) {
             try {
@@ -55,6 +60,14 @@ internal fun LogbookSettings(model: LogbookViewModel, callsign: String) {
             }
         }
         LogAction(R.string.export_log, state, model::prepareExport)
+        model.recordCount?.let { count ->
+            Text(
+                stringResource(R.string.log_count, count),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     when (state) {

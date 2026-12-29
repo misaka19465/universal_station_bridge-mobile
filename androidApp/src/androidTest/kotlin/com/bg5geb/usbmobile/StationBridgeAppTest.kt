@@ -357,11 +357,20 @@ class StationBridgeAppTest {
     fun logbookActionsAreGroupedAndImportPreviewCanBeCancelledAfterRecreation() {
         val model = compose.runOnIdle { ViewModelProvider(compose.activity)[LogbookViewModel::class.java] }
         tab(R.string.settings).performClick()
-        val order = listOf(R.string.hold_tx, R.string.logbook, R.string.import_log, R.string.export_log, R.string.about)
-        val positions = order.map { text(it).fetchSemanticsNode().positionInRoot.y }
+        compose.waitUntil(5_000) { model.recordCount != null }
+        val countText = compose.activity.getString(R.string.log_count, checkNotNull(model.recordCount))
+        val positions = listOf(
+            text(R.string.hold_tx),
+            text(R.string.logbook),
+            text(R.string.import_log),
+            text(R.string.export_log),
+            compose.onNodeWithText(countText),
+            text(R.string.about),
+        ).map { it.fetchSemanticsNode().positionInRoot.y }
         assertEquals(positions.sorted(), positions)
         text(R.string.import_log).performScrollTo().assertIsDisplayed().assertHasClickAction()
         text(R.string.export_log).performScrollTo().assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithText(countText).performScrollTo().assertIsDisplayed()
 
         val file = File.createTempFile("logbook", ".adi", compose.activity.cacheDir)
         try {

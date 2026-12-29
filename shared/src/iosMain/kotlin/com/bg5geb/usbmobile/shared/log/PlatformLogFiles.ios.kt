@@ -49,6 +49,12 @@ object IosLogbook {
     val maxImportBytes: Int get() = AdiImportOptions.MAX_IMPORT_BYTES
 
     @Throws(QsoLogException::class, CancellationException::class)
+    suspend fun loadRecordCount(): Int = withContext(Dispatchers.Default) {
+        val current = session.currentState
+        if (current.ready) current.stats.totalQsos else session.initialize().stats.totalQsos
+    }
+
+    @Throws(QsoLogException::class, CancellationException::class)
     suspend fun prepareImport(data: NSData, callsign: String): PendingAdiImport = withContext(Dispatchers.Default) {
         session.prepareAdiImport(nsDataToByteArray(data, maxBytes = AdiImportOptions.MAX_IMPORT_BYTES), callsign)
     }

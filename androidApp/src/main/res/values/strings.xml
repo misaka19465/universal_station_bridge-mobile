@@ -164,6 +164,7 @@
     <string name="logbook">Logbook</string>
     <string name="import_log">Import log</string>
     <string name="export_log">Export log</string>
+    <string name="log_count">Contacts (%1$d)</string>
     <string name="confirm_import">Import</string>
     <string name="log_import_summary">Ready to import (%1$d)\nSkipped duplicates (%2$d)\nSkipped invalid records (%3$d)</string>
     <string name="log_callsign_mismatch">Different station call sign (%1$d)</string>
