@@ -17,9 +17,11 @@
 package com.bg5geb.usbmobile
 
 import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -66,6 +68,7 @@ import com.bg5geb.usbmobile.shared.reception.ReceptionState
 import com.bg5geb.usbmobile.shared.reception.ReceptionStatus
 import com.bg5geb.usbmobile.shared.reception.SlotSyncState
 import com.bg5geb.usbmobile.shared.reception.TextDecodeItem
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Rule
@@ -148,10 +151,11 @@ class StationBridgeAppTest {
         compose.activityRule.scenario.onActivity { activity ->
             val preferences = AppPreferences(activity.getSharedPreferences("test", Context.MODE_PRIVATE))
             val session = ViewModelProvider(activity)[DeviceViewModel::class.java].session
+            val logbook = ViewModelProvider(activity)[LogbookViewModel::class.java]
             activity.setContent {
                 StationBridgeApp(state.value, preferences, false, connect = {
                     state.value = SessionState(connection = Connection.CONNECTED)
-                }, disconnect = { state.value = SessionState() }, session = session)
+                }, disconnect = { state.value = SessionState() }, session = session, logbook = logbook)
             }
         }
         tab(R.string.decode).performClick()
@@ -346,6 +350,34 @@ class StationBridgeAppTest {
                 showDxcc = original.showDxcc
                 spectrumWidth = original.spectrumWidth
             }
+        }
+    }
+
+    @Test
+    fun logbookActionsAreGroupedAndImportPreviewCanBeCancelledAfterRecreation() {
+        val model = compose.runOnIdle { ViewModelProvider(compose.activity)[LogbookViewModel::class.java] }
+        tab(R.string.settings).performClick()
+        val order = listOf(R.string.hold_tx, R.string.logbook, R.string.import_log, R.string.export_log, R.string.about)
+        val positions = order.map { text(it).fetchSemanticsNode().positionInRoot.y }
+        assertEquals(positions.sorted(), positions)
+        text(R.string.import_log).performScrollTo().assertIsDisplayed().assertHasClickAction()
+        text(R.string.export_log).performScrollTo().assertIsDisplayed().assertHasClickAction()
+
+        val file = File.createTempFile("logbook", ".adi", compose.activity.cacheDir)
+        try {
+            file.writeText("<CALL:5>K1ABC<QSO_DATE:8>20260110<TIME_ON:6>103500<MODE:2>CW<STATION_CALLSIGN:5>BA1AA<EOR>")
+            compose.runOnIdle { model.inspect(Uri.fromFile(file), "BG5GEB") }
+            compose.waitUntil(5_000) { model.state is LogbookState.Preview }
+            compose.activityRule.scenario.recreate()
+            val summary = compose.activity.getString(R.string.log_import_summary, 1, 0, 0)
+            val warning = compose.activity.getString(R.string.log_callsign_mismatch, 1)
+            compose.onNodeWithText("$summary\n$warning").assertIsDisplayed()
+            text(R.string.confirm_import).assertHasClickAction()
+            text(R.string.cancel).performClick()
+            compose.onNode(isDialog()).assertDoesNotExist()
+            compose.runOnIdle { assertEquals(LogbookState.Idle, model.state) }
+        } finally {
+            file.delete()
         }
     }
 

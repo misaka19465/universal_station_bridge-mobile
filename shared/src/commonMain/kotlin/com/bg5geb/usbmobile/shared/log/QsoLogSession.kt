@@ -222,6 +222,15 @@ class QsoLogSession internal constructor(
     )
 
     /**
+     * 为系统文件选择器预检所选日志。调用方将 [bytes] 交给待确认对象持有，之后不得修改。
+     */
+    @Throws(QsoLogException::class, CancellationException::class)
+    suspend fun prepareAdiImport(bytes: ByteArray, expectedStationCallsign: String): PendingAdiImport {
+        val options = AdiImportOptions(expectedStationCallsign = expectedStationCallsign)
+        return PendingAdiImport(this, bytes, options, inspectAdiBytes(bytes, options))
+    }
+
+    /**
      * 导入前预检 `.adi` 字节流（不修改数据库）：
      * 统计将新增条数、将自动跳过的重复条数（含库内重复与文件内重复）以及台站呼号不匹配警告。
      */
@@ -317,17 +326,21 @@ class QsoLogSession internal constructor(
         return importAdiBytes(bytes, options)
     }
 
+    /** 在选择保存位置前生成完整快照，以便空日志或读取失败时不创建文件。 */
+    @Throws(QsoLogException::class, CancellationException::class)
+    suspend fun prepareAdiExport(): AdiExport = exportAdiInternal(AdiWriteOptions.DEFAULT)
+
     /** 将数据库中的全部通联日志按时间正序全量导出为 ADIF 3.1.5 文本。 */
     @Throws(QsoLogException::class, CancellationException::class)
     suspend fun exportAdiText(
         options: AdiWriteOptions = AdiWriteOptions(),
-    ): String = exportAdiInternal(options).first
+    ): String = exportAdiInternal(options).text
 
     /** 将数据库中的全部通联日志按时间正序全量导出为 ADIF 3.1.5 UTF-8 字节数组。 */
     @Throws(QsoLogException::class, CancellationException::class)
     suspend fun exportAdiBytes(
         options: AdiWriteOptions = AdiWriteOptions(),
-    ): ByteArray = exportAdiInternal(options).first.encodeToByteArray()
+    ): ByteArray = exportAdiInternal(options).text.encodeToByteArray()
 
     /** 将数据库中的全部通联日志按时间正序原子写出至目标 `.adi` 文件路径。 */
     @Throws(QsoLogException::class, CancellationException::class)
@@ -335,10 +348,10 @@ class QsoLogSession internal constructor(
         path: String,
         options: AdiWriteOptions = AdiWriteOptions(),
     ): AdiExportResult {
-        val (text, recordCount) = exportAdiInternal(options)
-        val bytes = text.encodeToByteArray()
+        val export = exportAdiInternal(options)
+        val bytes = export.text.encodeToByteArray()
         writeFileSafely(path, bytes)
-        return AdiExportResult(recordCount = recordCount, byteCount = bytes.size)
+        return AdiExportResult(recordCount = export.recordCount, byteCount = bytes.size)
     }
 
     override fun close() {
@@ -370,13 +383,10 @@ class QsoLogSession internal constructor(
         }
     }
 
-    private suspend fun exportAdiInternal(options: AdiWriteOptions): Pair<String, Int> = runDb {
+    private suspend fun exportAdiInternal(options: AdiWriteOptions): AdiExport = runDb {
         store.open()
-        val effectiveOptions = if (options.createdTimestampUtcMillis == null) {
-            options.copy(createdTimestampUtcMillis = clock())
-        } else {
-            options
-        }
+        val created = options.createdTimestampUtcMillis ?: clock()
+        val effectiveOptions = options.copy(createdTimestampUtcMillis = created)
         val sb = StringBuilder(1024)
         if (effectiveOptions.includeHeader) {
             AdiWriter.appendHeader(sb, AdiWriter.defaultHeader(effectiveOptions), effectiveOptions)
@@ -385,7 +395,7 @@ class QsoLogSession internal constructor(
             val adiRecord = QsoAdifMapper.toAdiRecord(qso, effectiveOptions)
             AdiWriter.appendRecord(sb, adiRecord, effectiveOptions)
         }
-        sb.toString() to count
+        AdiExport(sb.toString(), count, created)
     }
 
     private fun refreshState(bumpRevision: Boolean): QsoLogState {

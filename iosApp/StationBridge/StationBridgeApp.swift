@@ -115,7 +115,9 @@ private struct StationTabs: View {
       .tag(StationTab.decode)
 
       NavigationStack {
-        SettingsView(theme: $theme, keepAwake: $keepAwake)
+        SettingsView(theme: $theme, keepAwake: $keepAwake) {
+          localNotice = LocalNotice(message: $0)
+        }
       }
       .tabItem { Label("Settings", systemImage: "gearshape") }
       .tag(StationTab.settings)

@@ -63,7 +63,7 @@ import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 private enum class SettingsSubpage { LICENSES, ABOUT }
 
 @Composable
-internal fun SettingsScreen(preferences: AppPreferences) {
+internal fun SettingsScreen(preferences: AppPreferences, logbook: LogbookViewModel) {
     var subpage by rememberSaveable { mutableStateOf<SettingsSubpage?>(null) }
     val scroll = rememberScrollState()
     when (subpage) {
@@ -87,11 +87,6 @@ internal fun SettingsScreen(preferences: AppPreferences) {
             ) {
                 StationField(R.string.callsign, preferences.callsign, ImeAction.Next) { preferences.callsign = it }
                 StationField(R.string.grid, preferences.grid, ImeAction.Done) { preferences.grid = it }
-                Text(
-                    stringResource(R.string.station_note),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         Section(R.string.display) {
@@ -120,6 +115,7 @@ internal fun SettingsScreen(preferences: AppPreferences) {
             SwitchRow(R.string.same_frequency, preferences.sameFrequency) { preferences.sameFrequency = it }
             SwitchRow(R.string.hold_tx, preferences.holdTx) { preferences.holdTx = it }
         }
+        LogbookSettings(logbook, preferences.callsign)
         Section(R.string.about) {
             HelpRow(R.string.connection_help, R.string.connection_steps)
             HelpRow(R.string.signal_help, R.string.signal_steps)

@@ -16,6 +16,8 @@
 
 package com.bg5geb.usbmobile.shared.log
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * `.adi` 文件预检与导入选项。
  */
@@ -32,6 +34,7 @@ data class AdiImportOptions(
     val readOptions: AdiReadOptions = AdiReadOptions(),
 ) {
     companion object {
+        const val MAX_IMPORT_BYTES = 64 * 1024 * 1024
         val DEFAULT = AdiImportOptions()
     }
 }
@@ -79,3 +82,35 @@ data class AdiExportResult(
     val recordCount: Int,
     val byteCount: Int,
 )
+
+/**
+ * 待确认的导入。保留预检时的原始字节和呼号，确认时无需重新访问外部文件。
+ * 取消时直接释放此对象，不会写入日志库。
+ */
+class PendingAdiImport internal constructor(
+    private val session: QsoLogSession,
+    private val bytes: ByteArray,
+    private val options: AdiImportOptions,
+    preview: AdiImportPreview,
+) {
+    val hasRecords = preview.totalRecordsRead > 0
+    val newRecordsCount = preview.newRecordsCount
+    val totalDuplicateCount = preview.totalDuplicateCount
+    val invalidCount = preview.invalidCount
+    val stationCallsignMismatchCount = preview.stationCallsignMismatchCount
+    val stationCallsignMissingCount = preview.stationCallsignMissingCount
+
+    /** 按确认时的数据库状态再次去重，返回实际写入结果。 */
+    @Throws(QsoLogException::class, CancellationException::class)
+    suspend fun confirm(): AdiImportResult = session.importAdiBytes(bytes, options)
+}
+
+/** 交给系统文件选择器的全量导出快照，文件名和 ADIF 文件头使用同一 UTC 时间。 */
+class AdiExport internal constructor(
+    val text: String,
+    val recordCount: Int,
+    createdUtcMillis: Long,
+) {
+    val fileStem = "USB-${AdifDateTime.formatCreatedTimestamp(createdUtcMillis).replace(' ', '-')}"
+    val fileName = "$fileStem.adi"
+}

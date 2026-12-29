@@ -54,6 +54,7 @@ class DeviceViewModel : ViewModel() {
 
 class MainActivity : ComponentActivity() {
     private val device by viewModels<DeviceViewModel>()
+    private val logbook by viewModels<LogbookViewModel>()
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         device.permissionDenied = !allowed
         if (allowed) device.session.connect()
@@ -96,7 +97,7 @@ class MainActivity : ComponentActivity() {
                 val state by device.session.state.collectAsState()
                 StationBridgeApp(
                     state, preferences, device.permissionDenied,
-                    ::connect, device.session::disconnect, device.session, device.reception,
+                    ::connect, device.session::disconnect, device.session, logbook, device.reception,
                 )
             }
         }

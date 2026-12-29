@@ -81,6 +81,7 @@ internal fun StationBridgeApp(
     connect: () -> Unit,
     disconnect: () -> Unit,
     session: DeviceSession,
+    logbook: LogbookViewModel,
     reception: ReceptionSession? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.DEVICE) }
@@ -155,7 +156,7 @@ internal fun StationBridgeApp(
                     }
                     Tab.SPECTRUM -> SpectrumScreen(state, receptionState, preferences, reception, ::openDevice)
                     Tab.DECODE -> DecodeScreen(state, receptionState, preferences, reception, ::openDevice)
-                    Tab.SETTINGS -> SettingsScreen(preferences)
+                    Tab.SETTINGS -> SettingsScreen(preferences, logbook)
                 }
             }
         }

@@ -362,6 +362,45 @@ class QsoLogSessionTest {
     }
 
     @Test
+    fun documentImportWaitsForConfirmationAndRechecksDuplicatesBeforeExport() = runTest {
+        val session = newMemorySession(StandardTestDispatcher(testScheduler)) {
+            AdifDateTime.toEpochMillis("20261229", "131500")!!
+        }
+        try {
+            assertFalse(session.prepareAdiImport("not ADIF".encodeToByteArray(), "").hasRecords)
+            val first = "<CALL:4>W1AW<QSO_DATE:8>20261229<TIME_ON:6>120000<MODE:3>FT8<EOR>"
+            val second = "<CALL:5>DL1AB<QSO_DATE:8>20261229<TIME_ON:6>130000<MODE:2>CW<STATION_CALLSIGN:5>BA1AA<EOR>"
+            val file = "$first$second$first<MODE:2>CW<EOR>".encodeToByteArray()
+            val pending = session.prepareAdiImport(file, "bg5geb")
+            assertEquals(2, pending.newRecordsCount)
+            assertEquals(1, pending.totalDuplicateCount)
+            assertEquals(1, pending.invalidCount)
+            assertEquals(1, pending.stationCallsignMismatchCount)
+            assertEquals(1, pending.stationCallsignMissingCount)
+            assertEquals(0, session.prepareAdiExport().recordCount)
+
+            session.importAdiText(first)
+            val result = pending.confirm()
+            assertEquals(1, result.importedCount)
+            assertEquals(1, result.stationCallsignMismatchCount)
+
+            val export = session.prepareAdiExport()
+            assertEquals("USB-20261229-131500", export.fileStem)
+            assertEquals("USB-20261229-131500.adi", export.fileName)
+            assertEquals(2, export.recordCount)
+            val doc = AdiReader.parse(export.text)
+            assertEquals("20261229 131500", doc.header?.createdTimestamp)
+            assertEquals(listOf("W1AW", "DL1AB"), doc.records.map { it.get("CALL") })
+            val reimport = session.prepareAdiImport(export.text.encodeToByteArray(), "")
+            assertTrue(reimport.hasRecords)
+            assertEquals(0, reimport.newRecordsCount)
+            assertEquals(2, reimport.totalDuplicateCount)
+        } finally {
+            session.closeAndJoin()
+        }
+    }
+
+    @Test
     fun fullAdiFileExportAndSqlitePersistenceAcrossReopen() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val dbPath = PlatformLogFiles.createTempPath("qso-log-test", ".db")

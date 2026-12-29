@@ -27,6 +27,9 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSData
 import platform.Foundation.NSError
@@ -39,10 +42,29 @@ import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.writeToFile
 import platform.posix.memcpy
 
+/** 在各个窗口间共用一个日志会话。调用方在外部完成安全作用域与文件协调读取后直接交付字节数据。 */
+object IosLogbook {
+    private val session by lazy { QsoLogSession(defaultIosLogDatabasePath()) }
+
+    val maxImportBytes: Int get() = AdiImportOptions.MAX_IMPORT_BYTES
+
+    @Throws(QsoLogException::class, CancellationException::class)
+    suspend fun prepareImport(data: NSData, callsign: String): PendingAdiImport = withContext(Dispatchers.Default) {
+        session.prepareAdiImport(nsDataToByteArray(data, maxBytes = AdiImportOptions.MAX_IMPORT_BYTES), callsign)
+    }
+
+    @Throws(QsoLogException::class, CancellationException::class)
+    suspend fun prepareExport(): AdiExport = withContext(Dispatchers.Default) {
+        session.prepareAdiExport()
+    }
+}
+
 /** 返回 iOS Application Support 目录下默认通联日志 SQLite 文件路径（零参重载便于 Swift 直接调用）。 */
+@Throws(QsoLogException::class)
 fun defaultIosLogDatabasePath(): String = defaultIosLogDatabasePath(DEFAULT_LOG_DB_NAME)
 
 /** 返回 iOS Application Support 目录下指定文件名的通联日志 SQLite 路径。 */
+@Throws(QsoLogException::class)
 fun defaultIosLogDatabasePath(fileName: String): String {
     val fm = NSFileManager.defaultManager
     val baseDir = fm.URLForDirectory(
@@ -51,7 +73,7 @@ fun defaultIosLogDatabasePath(fileName: String): String {
         appropriateForURL = null,
         create = true,
         error = null,
-    )?.path ?: NSTemporaryDirectory()
+    )?.path ?: throw QsoLogException(QsoLogErrorCode.IO_ERROR, message = "Application Support unavailable")
     val cleanBase = baseDir.trimEnd('/')
     val fullPath = "$cleanBase/$fileName"
     platformEnsureParentDirectory(fullPath)
@@ -63,10 +85,16 @@ internal actual fun generateQsoUuid(): String = NSUUID().UUIDString.lowercase()
 internal actual fun platformReadFileBytes(path: String): ByteArray {
     val data = NSData.dataWithContentsOfFile(path)
         ?: throw QsoLogException(QsoLogErrorCode.IO_ERROR, message = "Failed to read file: $path")
+    return nsDataToByteArray(data, source = path)
+}
+
+private fun nsDataToByteArray(data: NSData, maxBytes: Int? = null, source: String? = null): ByteArray {
     val byteCount = data.length
     if (byteCount == 0UL) return ByteArray(0)
-    if (byteCount > Int.MAX_VALUE.toULong()) {
-        throw QsoLogException(QsoLogErrorCode.IO_ERROR, message = "File too large to read: $path ($byteCount bytes)")
+    val limit = (maxBytes ?: Int.MAX_VALUE).toULong()
+    if (byteCount > limit) {
+        val label = source?.let { ": $it" }.orEmpty()
+        throw QsoLogException(QsoLogErrorCode.IO_ERROR, message = "File too large to read$label ($byteCount bytes)")
     }
     val out = ByteArray(byteCount.toInt())
     val src = data.bytes ?: return ByteArray(0)

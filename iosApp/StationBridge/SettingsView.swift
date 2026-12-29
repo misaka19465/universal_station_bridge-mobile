@@ -32,6 +32,7 @@ enum ThemeChoice: String {
 struct SettingsView: View {
   @Binding var theme: ThemeChoice
   @Binding var keepAwake: Bool
+  let onNotice: (LocalizedStringKey) -> Void
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("grid") private var grid = ""
   @AppStorage("decodeDepth") private var decodeDepthRaw = "DEEP"
@@ -40,16 +41,13 @@ struct SettingsView: View {
   @AppStorage("showWeakPrefix") private var showWeakPrefix = false
   @AppStorage("sameFrequency") private var sameFrequency = false
   @AppStorage("holdTx") private var holdTx = false
+  @StateObject private var logbook = LogbookController()
 
   var body: some View {
     Form {
-      Section {
+      Section("My station") {
         stationField("Call sign", text: $callsign)
         stationField("Grid locator", text: $grid)
-      } header: {
-        Text("My station")
-      } footer: {
-        Text("Optional for setup and reception. Used when composing messages.")
       }
       Section("Display") {
         Picker("Theme", selection: $theme) {
@@ -82,6 +80,7 @@ struct SettingsView: View {
       } footer: {
         Text("Deep runs multi-pass subtraction for weak signals and uses more CPU.")
       }
+      LogbookSection(controller: logbook, onNotice: onNotice)
       Section("About and help") {
         DisclosureGroup("Connection help") {
           Text("Join USB-XXXXXX in Wi-Fi settings and stay connected even without internet. Tap the link icon in Device and allow local network access. If USB is in use, disconnect the other client first.")
@@ -99,6 +98,7 @@ struct SettingsView: View {
     }
     .scrollDismissesKeyboard(.interactively)
     .navigationTitle("Settings")
+    .logbookTransfers(controller: logbook, callsign: callsign, onNotice: onNotice)
   }
 
   private func stationField(_ label: LocalizedStringKey, text: Binding<String>) -> some View {
