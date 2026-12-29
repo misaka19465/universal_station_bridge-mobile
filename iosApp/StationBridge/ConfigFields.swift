@@ -113,7 +113,19 @@ struct ConfigFields: View {
             draft.withMapping(contact: contact, source: source, line: $0)
           }
         }
-        number("Keyboard HID usage", key.usage, .usage) { draft.withUsage(contact: contact, value: $0) }
+        Picker("Keyboard key (hold)", selection: Binding(
+          get: { key.keyboardKey },
+          set: { edit(draft.withUsage(contact: contact, value: $0.usage)) }
+        )) {
+          ForEach(draft.keyboardKeys, id: \.self) { item in
+            Text(item.title).tag(item)
+          }
+        }
+        .pickerStyle(.menu)
+        if contact == .cw {
+          Text("Typing on a keyboard connected to an isolated USB port sends CW even when no key is mapped. Press Esc to stop sending and clear the queue.")
+            .font(.footnote).foregroundStyle(.secondary)
+        }
         number("Closure limit (s)", key.limitSeconds, .seconds) { draft.withLimit(contact: contact, seconds: $0) }
       } else {
         Text("This preset doesn’t support this contact.")
@@ -193,6 +205,42 @@ private extension Mapping {
     case .aRts: return "A RTS"
     case .bDtr: return "B DTR"
     case .bRts: return "B RTS"
+    default: return "Unmapped"
+    }
+  }
+}
+
+private extension KeyboardKey {
+  var title: LocalizedStringKey {
+    switch self {
+    case .leftCtrl: return "Left Ctrl"
+    case .rightCtrl: return "Right Ctrl"
+    case .leftAlt: return "Left Alt"
+    case .rightAlt: return "Right Alt"
+    case .leftGui: return "Left Win / Cmd"
+    case .rightGui: return "Right Win / Cmd"
+    case .f1: return "F1"
+    case .f2: return "F2"
+    case .f3: return "F3"
+    case .f4: return "F4"
+    case .f5: return "F5"
+    case .f6: return "F6"
+    case .f7: return "F7"
+    case .f8: return "F8"
+    case .f9: return "F9"
+    case .f10: return "F10"
+    case .f11: return "F11"
+    case .f12: return "F12"
+    case .capsLock: return "Caps Lock"
+    case .insert: return "Insert"
+    case .delete: return "Delete"
+    case .home: return "Home"
+    case .end: return "End"
+    case .printScreen: return "Print Screen"
+    case .scrollLock: return "Scroll Lock"
+    case .pause: return "Pause"
+    case .numLock: return "Num Lock"
+    case .menu: return "Menu"
     default: return "Unmapped"
     }
   }

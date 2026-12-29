@@ -71,7 +71,6 @@ internal class Editor(
         val key = remember { Any() }
         val display = when {
             type == ConfigNumber.GAIN -> stringResource(R.string.gain_db, value / 10.0)
-            type == ConfigNumber.USAGE && value == 0 -> stringResource(R.string.line_off)
             else -> type.format(value)
         }
         val keyboard = if (type.radix == 16 || type == ConfigNumber.GAIN) KeyboardType.Ascii else KeyboardType.Number
@@ -94,7 +93,6 @@ internal class Editor(
 }
 
 private fun ConfigNumber.hint() = when (this) {
-    ConfigNumber.USAGE -> R.string.usage_help
     ConfigNumber.INTERFACE -> R.string.interface_help
     ConfigNumber.VID -> R.string.vid_help
     ConfigNumber.PID -> R.string.pid_help

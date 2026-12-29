@@ -17,7 +17,6 @@ class ConfigDraftTest {
         assertEquals(-3, ConfigNumber.GAIN.parse("−0,3"))
         assertEquals(240, ConfigNumber.GAIN.parse("+24"))
         for (text in listOf("", ".", "1.01", "24.1", "-90.1", "1e0")) assertNull(ConfigNumber.GAIN.parse(text))
-        assertEquals("04", ConfigNumber.USAGE.format(4))
         assertEquals("000A", ConfigNumber.PID.format(10))
         assertEquals(0x10c4, ConfigNumber.VID.parse(" 0X10c4 "))
         assertEquals(0, ConfigNumber.PID.parse("0000"))
@@ -29,8 +28,17 @@ class ConfigDraftTest {
         assertNull(ConfigNumber.SECONDS.parse("3601"))
         assertNull(ConfigNumber.WPM.parse("61"))
         assertNull(ConfigNumber.WPM.parse("4"))
-        for (n in listOf(0, 4, 0x65, 0xe0, 0xe7)) assertEquals(n, ConfigNumber.USAGE.parse(n.toString(16)))
-        for (t in listOf("01", "03", "66", "DF", "E8", "0x0x04")) assertNull(ConfigNumber.USAGE.parse(t))
+        for (usage in 0..255) {
+            val expected = usage == 0 || usage in 0x39..0x4a || usage == 0x4c || usage == 0x4d ||
+                usage == 0x53 || usage == 0x65 || (usage in 0xe0..0xe7 && usage != 0xe1 && usage != 0xe5)
+            assertEquals(expected, validUsage(usage))
+            assertEquals(expected, KeyboardKey.fromUsage(usage) != null)
+        }
+        assertEquals(KeyboardKey.entries.size, KeyboardKey.entries.map { it.usage }.toSet().size)
+        for (disallowed in listOf(0x04, 0x1d, 0x1e, 0x27, 0x28, 0x29, 0x2a, 0x2c, 0x38, 0x4b, 0x4e, 0x4f, 0x50, 0x51, 0x52, 0x59, 0xe1, 0xe5)) {
+            assertEquals(ConfigProblem.INVALID, base.settings.withUsage(Contact.PTT, disallowed).problem)
+            assertEquals(ConfigProblem.INVALID, base.settings.withUsage(Contact.CW, disallowed).problem)
+        }
     }
 
     @Test
@@ -99,7 +107,7 @@ class ConfigDraftTest {
         val distinct = duplicate.withMapping(Contact.PTT, LineSource.USB, Mapping.A_DTR)
         assertNull(distinct.problem)
         assertTrue(distinct.affectsComputer)
-        assertEquals(ConfigProblem.DUPLICATE_KEY, distinct.withUsage(Contact.PTT, 5).problem)
+        assertEquals(ConfigProblem.DUPLICATE_KEY, distinct.withUsage(Contact.PTT, 0x3b).problem)
         assertNull(distinct.withUsage(Contact.PTT, 0).withUsage(Contact.CW, 0).problem)
         assertEquals(ConfigProblem.INVALID, distinct.withLimit(Contact.CW, 0).problem)
         val noCw = base.copy(models = listOf(requireNotNull(base.currentModel).copy(contacts = PTT))).settings

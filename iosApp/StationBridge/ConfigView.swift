@@ -146,8 +146,6 @@ struct ConfigNumberRow: View {
   @ViewBuilder private var display: some View {
     if type == .gain {
       Text("\(Double(value) / 10, specifier: "%.1f") dB").monospacedDigit()
-    } else if type == .usage && value == 0 {
-      Text("Unmapped")
     } else {
       Text(verbatim: type.format(value: value)).monospacedDigit()
     }
@@ -157,7 +155,6 @@ struct ConfigNumberRow: View {
 private extension ConfigNumber {
   var hint: LocalizedStringKey {
     switch self {
-    case .usage: return "Hexadecimal · 00 to disable, 04–65 or E0–E7"
     case .interface: return "0–255"
     case .vid: return "Hexadecimal · 0001–FFFE"
     case .pid: return "Hexadecimal · 0000–FFFF"

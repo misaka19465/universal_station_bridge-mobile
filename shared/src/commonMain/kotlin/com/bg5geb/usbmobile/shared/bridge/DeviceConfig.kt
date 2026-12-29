@@ -54,9 +54,25 @@ data class Gain(val rxDb10: Int, val txDb10: Int, val rxMuted: Boolean, val txMu
     internal fun valid() = rxDb10 in -900..240 && txDb10 in -900..240
 }
 
-internal fun validUsage(usage: Int) = usage == 0 || usage in 4..0x65 || usage in 0xe0..0xe7
+enum class KeyboardKey(val usage: Int) {
+    OFF(0x00),
+    LEFT_CTRL(0xe0), RIGHT_CTRL(0xe4),
+    LEFT_ALT(0xe2), RIGHT_ALT(0xe6),
+    LEFT_GUI(0xe3), RIGHT_GUI(0xe7),
+    F1(0x3a), F2(0x3b), F3(0x3c), F4(0x3d), F5(0x3e), F6(0x3f),
+    F7(0x40), F8(0x41), F9(0x42), F10(0x43), F11(0x44), F12(0x45),
+    CAPS_LOCK(0x39), INSERT(0x49), DELETE(0x4c), HOME(0x4a), END(0x4d),
+    PRINT_SCREEN(0x46), SCROLL_LOCK(0x47), PAUSE(0x48), NUM_LOCK(0x53), MENU(0x65);
+
+    companion object {
+        fun fromUsage(usage: Int) = entries.firstOrNull { it.usage == usage }
+    }
+}
+
+internal fun validUsage(usage: Int) = KeyboardKey.fromUsage(usage) != null
 
 data class KeyBinding(val usb: Mapping, val webSocket: Mapping, val usage: Int, val limitSeconds: Int) {
+    val keyboardKey get() = KeyboardKey.fromUsage(usage) ?: KeyboardKey.OFF
     internal fun valid() = limitSeconds in 1..3600 && validUsage(usage)
     internal val enabled get() = usb != Mapping.OFF || webSocket != Mapping.OFF || usage != 0
 }

@@ -14,6 +14,7 @@ import com.bg5geb.usbmobile.shared.bridge.ConfigGroup
 import com.bg5geb.usbmobile.shared.bridge.ConfigNumber
 import com.bg5geb.usbmobile.shared.bridge.Contact
 import com.bg5geb.usbmobile.shared.bridge.KeyMode
+import com.bg5geb.usbmobile.shared.bridge.KeyboardKey
 import com.bg5geb.usbmobile.shared.bridge.LineSource
 import com.bg5geb.usbmobile.shared.bridge.Mapping
 import com.bg5geb.usbmobile.shared.bridge.Meters
@@ -147,9 +148,47 @@ private fun Editor.KeyFields(contact: Contact) {
                 draft.withMapping(contact, source, it)
             }
         }
-        Number(R.string.usage, key.usage, ConfigNumber.USAGE) { draft.withUsage(contact, it) }
+        KeyboardMapping(contact, key.keyboardKey, enabled) { edit(draft.withUsage(contact, it.usage)) }
         Number(R.string.limit, key.limitSeconds, ConfigNumber.SECONDS) { draft.withLimit(contact, it) }
     }
+}
+
+@Composable
+internal fun KeyboardMapping(contact: Contact, current: KeyboardKey, enabled: Boolean, choose: (KeyboardKey) -> Unit) {
+    DropdownRow(R.string.usage, current, KeyboardKey.entries, { stringResource(it.title()) }, enabled, choose)
+    if (contact == Contact.CW) ConfigNote(R.string.keyboard_cw_help)
+}
+
+private fun KeyboardKey.title() = when (this) {
+    KeyboardKey.OFF -> R.string.line_off
+    KeyboardKey.LEFT_CTRL -> R.string.key_left_ctrl
+    KeyboardKey.RIGHT_CTRL -> R.string.key_right_ctrl
+    KeyboardKey.LEFT_ALT -> R.string.key_left_alt
+    KeyboardKey.RIGHT_ALT -> R.string.key_right_alt
+    KeyboardKey.LEFT_GUI -> R.string.key_left_gui
+    KeyboardKey.RIGHT_GUI -> R.string.key_right_gui
+    KeyboardKey.F1 -> R.string.key_f1
+    KeyboardKey.F2 -> R.string.key_f2
+    KeyboardKey.F3 -> R.string.key_f3
+    KeyboardKey.F4 -> R.string.key_f4
+    KeyboardKey.F5 -> R.string.key_f5
+    KeyboardKey.F6 -> R.string.key_f6
+    KeyboardKey.F7 -> R.string.key_f7
+    KeyboardKey.F8 -> R.string.key_f8
+    KeyboardKey.F9 -> R.string.key_f9
+    KeyboardKey.F10 -> R.string.key_f10
+    KeyboardKey.F11 -> R.string.key_f11
+    KeyboardKey.F12 -> R.string.key_f12
+    KeyboardKey.CAPS_LOCK -> R.string.key_caps_lock
+    KeyboardKey.INSERT -> R.string.key_insert
+    KeyboardKey.DELETE -> R.string.key_delete
+    KeyboardKey.HOME -> R.string.key_home
+    KeyboardKey.END -> R.string.key_end
+    KeyboardKey.PRINT_SCREEN -> R.string.key_print_screen
+    KeyboardKey.SCROLL_LOCK -> R.string.key_scroll_lock
+    KeyboardKey.PAUSE -> R.string.key_pause
+    KeyboardKey.NUM_LOCK -> R.string.key_num_lock
+    KeyboardKey.MENU -> R.string.key_menu
 }
 
 private fun Preset.title() = if (this == Preset.VOICE) R.string.voice else R.string.digital

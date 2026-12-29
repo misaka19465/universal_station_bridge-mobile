@@ -2,15 +2,19 @@ package com.bg5geb.usbmobile
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -27,6 +31,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -98,6 +105,57 @@ internal fun <T : Any> ChoiceRow(
             ) {
                 RadioButton(checked, onClick = null)
                 Text(title(option))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun <T : Any> DropdownRow(
+    label: Int,
+    current: T,
+    choices: List<T>,
+    title: @Composable (T) -> String,
+    enabled: Boolean = true,
+    choose: (T) -> Unit,
+) {
+    var expanded by remember(enabled) { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        PreferenceRow(
+            label,
+            Modifier.clickable(enabled = enabled, role = Role.Button) { expanded = true },
+            title(current),
+        ) { Chevron(expanded) }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 320.dp),
+        ) {
+            choices.forEach { option ->
+                val checked = current == option
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = title(option),
+                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    trailingIcon = if (checked) {
+                        {
+                            Icon(
+                                painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else null,
+                    modifier = Modifier.semantics { selected = checked },
+                    onClick = {
+                        expanded = false
+                        if (!checked) choose(option)
+                    },
+                )
             }
         }
     }

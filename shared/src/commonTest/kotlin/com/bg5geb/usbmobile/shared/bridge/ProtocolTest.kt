@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 // NOTE: ESP-IDF Linux test_bridge.elf 默认配置，去掉控制头的固定测试向量。
-internal val configBytes = "02070400000403040304050014000000b4001e0000000000000000000000040000c41070ea040001c41070ea".hexToByteArray()
+internal val configBytes = "0307040000040304033a3b0014000000b4001e0000000000000000000000040000c41070ea040001c41070ea".hexToByteArray()
 internal val statusBytes = "07049e1e000000030300000000000080008000000000000000000000000000000000040000c41070ea040001c41070ea0703000000000000".hexToByteArray()
 internal val catalogBytes = ("07049e04010a000000030000000000000000000000020a010001030100000000000000000000" +
     "030a010001030200000000000000000000041a040401030000000000000000000000").hexToByteArray()
@@ -82,8 +82,11 @@ class ProtocolTest {
         malformed { Op.STATUS.reply("8200".hexToByteArray()) }
         malformed { Op.KEYS.reply("86000000000002".hexToByteArray()) }
         malformed { decodeConfig(configBytes.copyOf(43)) }
-        malformed { decodeConfig(configBytes.copyOf().apply { this[0] = 1 }) }
+        for (version in listOf(1, 2, 4)) {
+            malformed { decodeConfig(configBytes.copyOf().apply { this[0] = version.toByte() }) }
+        }
         for (i in 0..1) {
+            malformed { decodeConfig(configBytes.copyOf().apply { this[9 + i] = 0x04 }) }
             malformed { decodeConfig(configBytes.copyOf().apply { this[3 + i] = 1 }) }
             malformed { decodeStatus(statusBytes.copyOf().apply { this[11 + i] = 1 }) }
         }

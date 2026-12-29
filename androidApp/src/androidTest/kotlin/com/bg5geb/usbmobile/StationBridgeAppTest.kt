@@ -25,7 +25,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import com.bg5geb.usbmobile.shared.bridge.ConfigNumber
 import com.bg5geb.usbmobile.shared.bridge.Connection
+import com.bg5geb.usbmobile.shared.bridge.Contact
 import com.bg5geb.usbmobile.shared.bridge.Dac
+import com.bg5geb.usbmobile.shared.bridge.KeyboardKey
 import com.bg5geb.usbmobile.shared.bridge.RadioModel
 import com.bg5geb.usbmobile.shared.bridge.Rs232
 import com.bg5geb.usbmobile.shared.bridge.SessionState
@@ -170,6 +172,35 @@ class StationBridgeAppTest {
         text(R.string.ts50_adapter).performClick()
         text(R.string.switch_notice).assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(13), submitted) }
+    }
+
+    @Test
+    fun keyboardMappingExplainsCwAndAllowsChangingAndClearingAKey() {
+        val contact = mutableStateOf(Contact.CW)
+        val key = mutableStateOf(KeyboardKey.OFF)
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                Page(R.string.keying) {
+                    Section(if (contact.value == Contact.CW) R.string.cw else R.string.ptt) {
+                        KeyboardMapping(contact.value, key.value, true) { key.value = it }
+                    }
+                }
+            }
+        }
+        text(R.string.keyboard_cw_help).performScrollTo().assertIsDisplayed()
+        text(R.string.usage).performScrollTo().performClick()
+        text(R.string.key_right_ctrl).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(KeyboardKey.RIGHT_CTRL, key.value) }
+        text(R.string.key_right_ctrl).performClick()
+        text(R.string.key_menu).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(KeyboardKey.MENU, key.value) }
+        text(R.string.key_menu).performClick()
+        text(R.string.line_off).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(KeyboardKey.OFF, key.value)
+            contact.value = Contact.PTT
+        }
+        text(R.string.keyboard_cw_help).assertDoesNotExist()
     }
 
     @Test

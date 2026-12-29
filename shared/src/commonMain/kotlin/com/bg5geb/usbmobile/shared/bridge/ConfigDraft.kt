@@ -17,6 +17,7 @@ data class ConfigDraft internal constructor(val base: DeviceSnapshot, val config
     val model get() = base.currentModel
     val targets get() = TargetKind.entries.filter { model?.supports(it) == true }
     val mappings get() = if (model == null) emptyList() else Mapping.entries.filter(config::supports)
+    val keyboardKeys: List<KeyboardKey> get() = KeyboardKey.entries
     val affectsComputer get() = config.a != base.config.a || config.b != base.config.b ||
         config.ptt.usb != base.config.ptt.usb || config.cw.usb != base.config.cw.usb ||
         config.ptt.webSocket != base.config.ptt.webSocket || config.cw.webSocket != base.config.cw.webSocket
@@ -133,14 +134,14 @@ data class ConfigDraft internal constructor(val base: DeviceSnapshot, val config
     fun withSwap(value: Boolean) = copy(config = config.copy(swap = value))
 }
 
-/** 十六进制输入沿用 USB 描述符和 HID 用法表的表示法。 */
+/** 十六进制输入沿用 USB 描述符的表示法。 */
 enum class ConfigNumber(val radix: Int, private val range: IntRange) {
     VID(16, 1..65534), PID(16, 0..65535), INTERFACE(10, 0..255),
-    USAGE(16, 0..255), SECONDS(10, 1..3600), WPM(10, 5..60), GAIN(10, -900..240);
+    SECONDS(10, 1..3600), WPM(10, 5..60), GAIN(10, -900..240);
 
     fun format(value: Int): String = when {
         this == GAIN -> (value / 10.0).toString()
-        radix == 16 -> value.toString(16).uppercase().padStart(if (this == USAGE) 2 else 4, '0')
+        radix == 16 -> value.toString(16).uppercase().padStart(4, '0')
         else -> value.toString()
     }
 
@@ -154,6 +155,6 @@ enum class ConfigNumber(val radix: Int, private val range: IntRange) {
         }
         val digits = if (radix == 16 && text.startsWith("0x", ignoreCase = true)) text.drop(2) else text
         if (digits.any { it.digitToIntOrNull(radix) == null }) return null
-        return digits.toIntOrNull(radix)?.takeIf { it in range && (this != USAGE || validUsage(it)) }
+        return digits.toIntOrNull(radix)?.takeIf { it in range }
     }
 }

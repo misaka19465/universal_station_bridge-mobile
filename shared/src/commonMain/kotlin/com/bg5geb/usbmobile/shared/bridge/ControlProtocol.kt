@@ -17,7 +17,7 @@ private fun ByteArray.bit(i: Int): Boolean {
     return u8(i) != 0
 }
 
-private const val CONFIG_VERSION = 2
+private const val CONFIG_VERSION = 3
 
 private fun ByteArray.target(i: Int) =
     SerialTarget(enumValue(u8(i)), u8(i + 1), u8(i + 2), u16(i + 3), u16(i + 5))
@@ -31,7 +31,7 @@ private fun ByteArray.key(i: Int) =
     KeyBinding(enumValue(u8(5 + i)), enumValue(u8(7 + i)), u8(9 + i), u16(16 + 2 * i))
 
 internal fun decodeConfig(bytes: ByteArray): DeviceConfig = with(bytes) {
-    // NOTE: 版本 2 在配置和状态中各保留两个零字节，串口目标等字段的偏移不变。
+    // NOTE: 版本 3 收紧了键盘直键映射范围，配置和状态仍各保留两个零字节。
     expectFrame(size == 44 && u8(0) == CONFIG_VERSION && u16(3) == 0)
     DeviceConfig(
         u8(1), u8(2), target(30), target(37), key(0), key(1),
@@ -87,7 +87,7 @@ private fun ByteArray.port(i: Int) = PortStatus(
         (!it.ready || (it.target.kind != TargetKind.NONE && it.error == ResultCode.OK)))
 }
 
-// NOTE: 状态和机型列表共用偏移 2 的标志位，版本 2 的最低位保留为零。
+// NOTE: 状态和机型列表共用偏移 2 的标志位，最低位保留为零。
 private fun ByteArray.statusFlags() = u8(2).also { expectFrame(it and 1 == 0) }
 
 internal fun decodeStatus(bytes: ByteArray): DeviceStatus = with(bytes) {
