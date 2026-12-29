@@ -245,7 +245,13 @@ interface ReceptionModeEngine : AutoCloseable {
     fun clearHistory()
 }
 
-/** 接收会话发布的完整状态，供 Android Compose 与 iOS SwiftUI 共用。 */
+/**
+ * 接收会话发布的完整状态，供 Android Compose 与 iOS SwiftUI 共用。
+ *
+ * TODO: 后续在频谱/解码界面接入频率显示与时隙频点标注时，应独立订阅 `RadioFrequencySession.state`
+ * 并读取 `effectiveFreqHz` / `effectiveBand`（忠实表达电台实测频率，仅在无频控或控制失败时回退至手动选择），
+ * 不要展示 `selectedFreqHz` 冒充电台当前频率。
+ */
 data class ReceptionState(
     val active: Boolean = false,
     val status: ReceptionStatus = ReceptionStatus.INACTIVE,

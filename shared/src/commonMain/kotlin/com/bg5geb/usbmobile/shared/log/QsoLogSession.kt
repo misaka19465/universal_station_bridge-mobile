@@ -208,7 +208,12 @@ class QsoLogSession internal constructor(
         matchBaseCallsign = matchBaseCallsign,
     )
 
-    /** O(1) 同步查询单条 FT8 解码报文的 B4 与新网格状态。 */
+    /**
+     * O(1) 同步查询单条 FT8 解码报文的 B4 与新网格状态。
+     *
+     * TODO: 接入电台频率内核后，[band] 应取自 `RigFrequencyState.effectiveBandName`（由电台实测频率推导，
+     * 仅在无频控或控制失败时回退至手动选频），不要直接用 `selectedFreqHz` 推导波段。
+     */
     fun checkFt8Worked(
         message: Ft8Message,
         band: String = "",

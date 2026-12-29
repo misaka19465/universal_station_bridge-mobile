@@ -353,6 +353,10 @@ object QsoDraftBuilder {
     /**
      * 构造 FT8 通联记录草稿。
      * 当 [dialFreqHz] 为正时自动叠加 [audioOffsetHz] 计算实际射频频点并推导波段。
+     *
+     * TODO: 接入电台频率内核后，[dialFreqHz] 与 [band] 必须取自 `RadioFrequencySession` 的
+     * 权威实测/回退频率（`RigFrequencyState.effectiveFreqHz` 或 `frequencyAt(qsoStartUtcMillis)`），
+     * 以忠实记录电台上的实际频率，而非用户手动选择的 `selectedFreqHz`。
      */
     fun forFt8(
         remoteCallsign: String,
@@ -403,7 +407,12 @@ object QsoDraftBuilder {
         qsoStartUtcMillis = qsoStartUtcMillis,
     ).normalized()
 
-    /** 构造通用模式（CW / SSB / FT4 / FM / RTTY 等）通联记录草稿。 */
+    /**
+     * 构造通用模式（CW / SSB / FT4 / FM / RTTY 等）通联记录草稿。
+     *
+     * TODO: 接入电台频率内核后，[freqHz] 与 [band] 必须取自 `RigFrequencyState.effectiveFreqHz`
+     * （或 `RadioFrequencySession.frequencyAt(qsoStartUtcMillis)`），忠实反映电台实际频率而非手动选频值。
+     */
     fun forMode(
         remoteCallsign: String,
         mode: String,
