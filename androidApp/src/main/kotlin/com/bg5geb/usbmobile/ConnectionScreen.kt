@@ -69,7 +69,6 @@ internal fun ConnectionScreen(
             Section(R.string.device_status) {
                 StatusRow(R.string.usb, stringResource(if (status.usbConnected) R.string.connected else R.string.offline))
                 StatusRow(R.string.audio_direction, stringResource(state.audioLabel()))
-                InhibitControl(state, snapshot, session)
             }
             if (snapshot.presetState == PresetState.SELECTED) {
                 ConfigMenu { group = it }

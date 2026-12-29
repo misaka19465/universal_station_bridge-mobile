@@ -217,34 +217,6 @@ class DeviceSession internal constructor(
         }
     }
 
-    /** 启用和禁用全局禁发均立即执行，禁用只作用于点击时的连接和预设。 */
-    fun inhibitTx() = changeInhibit(null)
-
-    fun confirmTxAllowed(base: DeviceSnapshot) = changeInhibit(base)
-
-    private fun changeInhibit(base: DeviceSnapshot?) {
-        val owner = active.value ?: return
-        mutableState.update {
-            if (active.value !== owner || it.control.connection != Connection.CONNECTED ||
-                it.connection == Connection.CONNECTING || it.txChange == ChangeState.APPLYING || it.snapshot == null
-            ) return
-            if (base != null && !it.canEnableTx) return
-            it.copy(txChange = ChangeState.APPLYING)
-        }
-        scope.launch {
-            val result = changeResult {
-                if (device() !== owner.device) reject(ResultCode.STALE)
-                if (base == null) {
-                    owner.device.audio.interrupt()
-                    owner.device.control.disable(null)
-                } else owner.device.control.disable(base)
-            }
-            mutableState.update {
-                if (active.value === owner && it.txChange == ChangeState.APPLYING) it.copy(txChange = result) else it
-            }
-        }
-    }
-
     private suspend fun changeResult(block: suspend () -> Unit) = try {
         block()
         ChangeState.IDLE
@@ -255,17 +227,6 @@ class DeviceSession internal constructor(
             else -> ChangeState.UNCONFIRMED
         }
     }
-
-    @Throws(BridgeException::class, CancellationException::class)
-    suspend fun disableTx(): DeviceSnapshot {
-        val device = device()
-        device.audio.interrupt()
-        return device.control.disable(null)
-    }
-
-    /** 仅供操作者已单独确认解除禁发时调用。 */
-    @Throws(BridgeException::class, CancellationException::class)
-    suspend fun confirmEnableTx(base: DeviceSnapshot) = device().control.disable(base)
 
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun lines(port: Port) = device().serial(port).lines()

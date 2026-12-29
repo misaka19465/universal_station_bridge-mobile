@@ -38,6 +38,20 @@ class ProtocolTest {
     }
 
     @Test
+    fun unselectedModelHasNoActiveOutputsOrRoutes() {
+        val data = ByteArray(56).apply {
+            this[0] = 7
+            this[2] = 2
+            this[3] = 30
+        }
+        assertEquals(0, decodeStatus(data).model)
+        for ((offset, value) in listOf(2 to 32, 8 to PTT, 9 to CW, 10 to PTT, 34 to TargetKind.RS232.ordinal)) {
+            val invalid = data.copyOf().apply { this[offset] = value.toByte() }
+            assertEquals(Failure.MALFORMED, assertFailsWith<BridgeException> { decodeStatus(invalid) }.failure)
+        }
+    }
+
+    @Test
     fun completeConfigRoundTripAndHardwareConstraints() {
         val catalog = decodeCatalog(catalogBytes)
         val model = catalog.models.last()
@@ -75,6 +89,8 @@ class ProtocolTest {
         }
         malformed { decodeCatalog(catalogBytes.copyOf(catalogBytes.size - 1)) }
         malformed { decodeStatus(statusBytes.copyOf(55)) }
+        malformed { decodeStatus(statusBytes.copyOf().apply { this[2] = 1 }) }
+        malformed { decodeCatalog(catalogBytes.copyOf().apply { this[2] = 1 }) }
         malformed { decodePcm(ByteArray(958)) }
         malformed { serialReply("lines 0 9600 8 0 1 0 0 0 0 124", "lines") }
         malformed { serialReply("write 0 2", "write", 3) }

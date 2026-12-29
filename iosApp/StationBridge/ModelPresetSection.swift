@@ -15,7 +15,7 @@ struct ModelPresetSection: View {
       }
       if canChoose {
         DisclosureGroup(isExpanded: $expanded) {
-          Text("Switching presets resets serial routes and turns TX inhibit on.")
+          Text("Switching presets resets serial routes.")
             .font(.footnote).foregroundStyle(.secondary)
           ForEach(snapshot.models, id: \.id) { model in
             let selected = model.id == snapshot.status.model

@@ -50,10 +50,8 @@ internal class ControlClient(
         if (state.value.snapshot?.matches(base) != true) reject(ResultCode.STALE)
     }
 
-    private suspend fun change(base: DeviceSnapshot?, op: Op, payload: ByteArray) = link.use { peer ->
-        // NOTE: 解除禁发指令不携带 epoch，必须在同一事务内重新核对操作者确认的配置。
-        if (op == Op.DISABLE && base != null) sync(peer, full = true)
-        if (base != null) checkBase(base)
+    private suspend fun change(base: DeviceSnapshot, op: Op, payload: ByteArray) = link.use { peer ->
+        checkBase(base)
         try {
             peer.control(op, payload)
         } catch (error: BridgeException) {
@@ -96,16 +94,7 @@ internal class ControlClient(
 
     suspend fun select(base: DeviceSnapshot, model: Int): DeviceSnapshot {
         val snapshot = change(base, Op.SELECT, epochBytes(base.epoch) + byteArrayOf(base.status.slot.toByte(), model.toByte()))
-        if (snapshot.status.slot != base.status.slot || snapshot.status.model != model || !snapshot.status.txDisabled)
-            reject(ResultCode.STALE)
-        return snapshot
-    }
-
-    suspend fun disable(base: DeviceSnapshot?): DeviceSnapshot {
-        val disable = base == null
-        if (!disable && base.status.model == 0) reject(ResultCode.NOT_READY)
-        val snapshot = change(base, Op.DISABLE, byteArrayOf(if (disable) 1 else 0))
-        if (snapshot.status.txDisabled != disable) reject(ResultCode.STALE)
+        if (snapshot.status.slot != base.status.slot || snapshot.status.model != model) reject(ResultCode.STALE)
         return snapshot
     }
 

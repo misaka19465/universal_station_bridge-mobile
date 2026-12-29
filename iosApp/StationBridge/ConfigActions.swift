@@ -1,38 +1,6 @@
 import Shared
 import SwiftUI
 
-struct InhibitControl: View {
-  let state: SessionState
-  let snapshot: DeviceSnapshot
-  let session: DeviceSession
-
-  var body: some View {
-    LabeledContent("TX inhibit") {
-      HStack {
-        Text(snapshot.status.txDisabled ? LocalizedStringKey("On") : "Off")
-        if state.txChange == .applying {
-          ProgressView()
-        } else if !snapshot.status.txDisabled {
-          Button("Enable") { session.inhibitTx() }
-            .buttonStyle(.borderedProminent)
-        } else if state.canEnableTx {
-          Button("Disable") { session.confirmTxAllowed(base: snapshot) }
-            .buttonStyle(.bordered)
-        }
-      }
-    }
-    if snapshot.status.usbConnected {
-      Text("Also blocks transmission and serial writes through the USB port.")
-        .font(.footnote).foregroundStyle(.secondary)
-    }
-    switch state.txChange {
-    case .stale, .rejected: Text("Couldn’t change TX inhibit. Try again.")
-    case .unconfirmed: Text("Couldn’t confirm TX inhibit. Check USB and the radio.")
-    default: EmptyView()
-    }
-  }
-}
-
 struct LocalNotice: Equatable {
   let id = UUID()
   let message: LocalizedStringKey

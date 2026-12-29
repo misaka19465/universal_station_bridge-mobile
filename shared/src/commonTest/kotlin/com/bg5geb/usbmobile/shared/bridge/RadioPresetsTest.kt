@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 class RadioPresetsTest {
     private val models = decodeCatalog(catalogBytes).models
 
-    private fun unselected(slot: Int, flags: Int = 1, choices: List<RadioModel> = models): DeviceSnapshot {
+    private fun unselected(slot: Int, flags: Int = 0, choices: List<RadioModel> = models): DeviceSnapshot {
         val status = decodeStatus(statusBytes).copy(slot = slot, model = 0, flags = flags)
         val config = decodeConfig(configBytes).copy(slot = slot, model = 0)
         return DeviceSnapshot(Any(), 7, status, config, choices)
@@ -42,9 +42,9 @@ class RadioPresetsTest {
             assertFalse(snapshot.presetState.selectable)
         }
         assertEquals(PresetState.UNSTABLE, unselected(8).presetState)
-        assertEquals(PresetState.FAULT, unselected(3, flags = 0x41).presetState)
+        assertEquals(PresetState.FAULT, unselected(3, flags = 0x40).presetState)
         assertEquals(PresetState.UNAVAILABLE, unselected(7, choices = emptyList()).presetState)
-        for (snapshot in listOf(unselected(8), unselected(3, 0x41), unselected(7, choices = emptyList()))) {
+        for (snapshot in listOf(unselected(8), unselected(3, 0x40), unselected(7, choices = emptyList()))) {
             assertFalse(SessionState(connection = Connection.CONNECTED, snapshot = snapshot).canChooseModel)
         }
     }

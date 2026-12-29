@@ -53,11 +53,9 @@ internal class SerialClient(
             val now = state.value.snapshot
             if (!release && now != null) {
                 if (before != null && !before.matches(now)) reject(ResultCode.STALE)
-                val status = now.status.port(port)
-                if (!status.ready) reject(ResultCode.NOT_READY)
-                if (now.status.txDisabled) reject(ResultCode.DENIED)
+                if (!now.status.port(port).ready) reject(ResultCode.NOT_READY)
             }
-            // NOTE: 控制口恢复期间其余端点仍可用。固件对每条串口命令独立核对实际路由和禁发状态。
+            // NOTE: 控制口恢复期间其余端点仍可用。固件对每条串口命令独立核对实际路由和端口就绪状态。
             serialReply(peer.request(frame).text(), command, frame.data.size)
         }
     }

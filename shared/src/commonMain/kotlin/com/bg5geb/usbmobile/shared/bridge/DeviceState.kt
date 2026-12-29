@@ -65,7 +65,6 @@ data class DeviceStatus(
     val storageCode: Long,
 ) {
     val board get() = Daughterboard.fromSlot(slot)
-    val txDisabled get() = flags and 1 != 0
     val webSocketActive get() = flags and 2 != 0
     val usbConnected get() = flags and 4 != 0
     val keyPlugged get() = flags and 8 != 0
@@ -106,7 +105,7 @@ data class DeviceSnapshot internal constructor(
 
     internal fun matches(other: DeviceSnapshot) =
         connection === other.connection && epoch == other.epoch && config == other.config &&
-            models == other.models && status.txDisabled == other.status.txDisabled && status.slotFault == other.status.slotFault
+            models == other.models && status.slotFault == other.status.slotFault
 }
 
 enum class Connection { CLOSED, CONNECTING, CONNECTED, RETRYING, FAILED }
@@ -119,7 +118,7 @@ data class EndpointState(
     val code: ResultCode? = null,
 )
 
-/** [snapshot] 为空时不得推断当前禁发状态或触点已释放。 */
+/** [snapshot] 为空时不得推断触点已释放。 */
 data class SessionState(
     val connection: Connection = Connection.CLOSED,
     val control: EndpointState = EndpointState(),
@@ -133,7 +132,6 @@ data class SessionState(
     val modelChange: ChangeState = ChangeState.IDLE,
     val draft: ConfigDraft? = null,
     val configChange: ChangeState = ChangeState.IDLE,
-    val txChange: ChangeState = ChangeState.IDLE,
     val saveNotice: SaveNotice? = null,
 ) {
     /** 静音和全零样本仍是接收中的音频流。仅确认 RX 方向、尚未收到样本时不计入。 */
@@ -145,9 +143,8 @@ data class SessionState(
     val saving get() = configChange == ChangeState.APPLYING || snapshot?.status?.storage == Storage.SAVING
     val showSaveActions get() = saving || draft != null || canRetrySave
     private val canChange get() = connection == Connection.CONNECTED && control.connection == Connection.CONNECTED &&
-        modelChange != ChangeState.APPLYING && !saving && txChange != ChangeState.APPLYING
+        modelChange != ChangeState.APPLYING && !saving
     val canChooseModel get() = canChange && draft == null && snapshot?.presetState?.selectable == true
-    val canEnableTx get() = canChange && snapshot?.presetState == PresetState.SELECTED && snapshot.status.txDisabled
     val canEdit get() = canChange && snapshot?.presetState == PresetState.SELECTED &&
         draft?.let { it.base.connection === snapshot.connection && it.samePreset(snapshot) } != false
     val settings get() = snapshot?.let { latest ->
@@ -175,7 +172,6 @@ internal fun SessionState.syncEdits(): SessionState {
 internal fun SessionState.reset(connection: Connection = Connection.CLOSED) = SessionState(
     connection = connection,
     configChange = if (configChange == ChangeState.APPLYING) ChangeState.UNCONFIRMED else ChangeState.IDLE,
-    txChange = if (txChange == ChangeState.APPLYING) ChangeState.UNCONFIRMED else ChangeState.IDLE,
     saveNotice = when {
         connection == Connection.CONNECTING -> null
         configChange == ChangeState.APPLYING -> SaveNotice(change = ChangeState.UNCONFIRMED)

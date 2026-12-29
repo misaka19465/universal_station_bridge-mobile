@@ -107,7 +107,7 @@ internal class LiveDevice(
                     val snapshot = control.sync(peer)
                     val status = snapshot.status
                     if (state.value.transmitting &&
-                        (before?.matches(snapshot) != true || status.txDisabled || status.outputs != PTT ||
+                        (before?.matches(snapshot) != true || status.outputs != PTT ||
                             status.timedOut != 0 || !status.audioActive || snapshot.config.gain.txMuted)
                     ) audio.interrupt()
                 }

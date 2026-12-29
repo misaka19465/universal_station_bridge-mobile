@@ -56,7 +56,7 @@ class ConfigSessionTest {
             assertFalse(saved.showSaveActions)
             assertEquals(edited.config, session.refresh().config)
             assertEquals(Endpoint.entries.toSet(), network.sockets.keys)
-            assertTrue(control.sent.none { it.data.u8(0) in 5..6 })
+            assertTrue(control.writes(Op.KEYS).isEmpty())
         }
     }
 
@@ -275,34 +275,6 @@ class ConfigSessionTest {
     }
 
     @Test
-    fun inhibitIsIndependentOfEditsAndOnlyUnlocksTheCurrentDeviceState() = runTest {
-        device { session, network ->
-            val control = network.control
-            val edited = session.refresh().settings.withMode(KeyMode.ULTIMATIC)
-            session.editConfig(edited)
-            session.inhibitTx()
-            runCurrent()
-            val locked = assertNotNull(session.currentState.snapshot)
-            assertTrue(locked.status.txDisabled)
-            assertTrue(session.currentState.canApply)
-            assertEquals(edited.config, session.currentState.draft?.config)
-            assertTrue(session.currentState.canEnableTx)
-            assertEquals(listOf(1), control.writes(Op.DISABLE).map { it.data.u8(1) })
-            control.epoch++
-            session.confirmTxAllowed(locked)
-            runCurrent()
-            assertEquals(ChangeState.STALE, session.currentState.txChange)
-            assertTrue(session.currentState.canEnableTx)
-            session.confirmTxAllowed(assertNotNull(session.currentState.snapshot))
-            runCurrent()
-            assertFalse(assertNotNull(session.currentState.snapshot).status.txDisabled)
-            assertEquals(listOf(1, 0), control.writes(Op.DISABLE).map { it.data.u8(1) })
-            assertTrue(control.writes(Op.KEYS).isEmpty())
-            assertTrue(control.writes(Op.APPLY).isEmpty())
-        }
-    }
-
-    @Test
     fun okReplyWithDifferentEffectiveValuesCannotClearEdits() = runTest {
         device { session, network ->
             val edited = session.refresh().settings.withLimit(Contact.PTT, 30)
@@ -314,25 +286,6 @@ class ConfigSessionTest {
             assertTrue(session.currentState.canApply)
             assertEquals(ChangeState.STALE, session.currentState.saveNotice?.change)
             assertEquals(1, network.control.writes(Op.APPLY).size)
-        }
-    }
-
-    @Test
-    fun lostEnableReplyIsNeverResentOrFollowedByAKeyPress() = runTest {
-        device { session, network ->
-            val control = network.control
-            session.inhibitTx()
-            runCurrent()
-            val locked = assertNotNull(session.currentState.snapshot)
-            control.dropReply = Op.DISABLE
-            session.confirmTxAllowed(locked)
-            session.state.first { it.control.connection == Connection.RETRYING }
-            val restored = session.state.first { it.control.connection == Connection.CONNECTED }
-            assertEquals(ChangeState.UNCONFIRMED, restored.txChange)
-            assertFalse(assertNotNull(restored.snapshot).status.txDisabled)
-            assertEquals(listOf(1, 0), control.writes(Op.DISABLE).map { it.data.u8(1) })
-            advanceTimeBy(2000)
-            assertTrue(network.control.sent.none { it.data.u8(0) in 4..6 })
         }
     }
 }

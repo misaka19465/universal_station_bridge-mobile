@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -13,7 +12,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -28,28 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.bg5geb.usbmobile.shared.bridge.ChangeState
 import com.bg5geb.usbmobile.shared.bridge.ConfigProblem
 import com.bg5geb.usbmobile.shared.bridge.DeviceSession
-import com.bg5geb.usbmobile.shared.bridge.DeviceSnapshot
 import com.bg5geb.usbmobile.shared.bridge.SessionState
-
-@Composable
-internal fun InhibitControl(state: SessionState, snapshot: DeviceSnapshot, session: DeviceSession) {
-    val locked = snapshot.status.txDisabled
-    PreferenceRow(R.string.tx_lock, value = stringResource(if (locked) R.string.enabled else R.string.disabled)) {
-        when {
-            state.txChange == ChangeState.APPLYING -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            !locked -> Button(onClick = session::inhibitTx) { Text(stringResource(R.string.inhibit)) }
-            state.canEnableTx -> TextButton(onClick = { session.confirmTxAllowed(snapshot) }) {
-                Text(stringResource(R.string.allow_tx))
-            }
-        }
-    }
-    if (snapshot.status.usbConnected) ConfigNote(R.string.inhibit_help)
-    when (state.txChange) {
-        ChangeState.STALE, ChangeState.REJECTED -> ConfigNote(R.string.inhibit_rejected, error = true)
-        ChangeState.UNCONFIRMED -> ConfigNote(R.string.inhibit_unknown, error = true)
-        else -> Unit
-    }
-}
 
 @Composable
 internal fun SaveFeedback(state: SessionState, session: DeviceSession) {

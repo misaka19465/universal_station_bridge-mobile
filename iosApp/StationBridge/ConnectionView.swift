@@ -56,7 +56,6 @@ struct ConnectionView: View {
             Text(status.usbConnected ? LocalizedStringKey("Connected") : "Not connected")
           }
           LabeledContent("Phone audio") { Text(state.audioLabel) }
-          InhibitControl(state: state, snapshot: snapshot, session: session)
         }
         if snapshot.presetState == .selected {
           Section("Device settings") {

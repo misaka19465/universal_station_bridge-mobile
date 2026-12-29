@@ -324,23 +324,6 @@
         }
       }
     },
-    "TX inhibit": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TX inhibit"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全局禁发"
-          }
-        }
-      }
-    },
     "Device": {
       "extractionState": "manual",
       "localizations": {
@@ -1446,19 +1429,19 @@
         }
       }
     },
-    "Switching presets resets serial routes and turns TX inhibit on.": {
+    "Switching presets resets serial routes.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switching presets resets serial routes and turns TX inhibit on."
+            "value": "Switching presets resets serial routes."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "切换机型会重置串口路由并启用全局禁发。"
+            "value": "切换机型会重置串口路由。"
           }
         }
       }
@@ -1799,91 +1782,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "请核对参数和已选机型。"
-          }
-        }
-      }
-    },
-    "Enable": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启用"
-          }
-        }
-      }
-    },
-    "Disable": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "禁用"
-          }
-        }
-      }
-    },
-    "Also blocks transmission and serial writes through the USB port.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Also blocks transmission and serial writes through the USB port."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启用后，USB接口也无法发射或写入串口。"
-          }
-        }
-      }
-    },
-    "Couldn’t change TX inhibit. Try again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t change TX inhibit. Try again."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全局禁发设置失败，请重试。"
-          }
-        }
-      }
-    },
-    "Couldn’t confirm TX inhibit. Check USB and the radio.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t confirm TX inhibit. Check USB and the radio."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未能确认全局禁发状态，请检查 USB 和电台。"
           }
         }
       }

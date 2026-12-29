@@ -10,11 +10,6 @@
     <string name="duplicate_line">同一来源的 PTT 和 CW 不能共用一根线。</string>
     <string name="duplicate_key">请为 PTT 和 CW 选择不同的键盘按键。</string>
     <string name="invalid_config">请核对参数和已选机型。</string>
-    <string name="inhibit">启用</string>
-    <string name="allow_tx">禁用</string>
-    <string name="inhibit_help">启用后，USB接口也无法发射或写入串口。</string>
-    <string name="inhibit_rejected">全局禁发设置失败，请重试。</string>
-    <string name="inhibit_unknown">未能确认全局禁发状态，请检查 USB 和电台。</string>
     <string name="levels">音频电平</string>
     <string name="rx_level">接收峰值</string>
     <string name="tx_level">发射峰值</string>

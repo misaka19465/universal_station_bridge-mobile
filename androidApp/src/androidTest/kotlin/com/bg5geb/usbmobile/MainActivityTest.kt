@@ -55,8 +55,6 @@ class MainActivityTest {
         }
         val context = activity.createConfigurationContext(config)
         assertEquals("USB接口", context.getString(R.string.usb))
-        assertEquals("启用", context.getString(R.string.inhibit))
-        assertEquals("禁用", context.getString(R.string.allow_tx))
         val labels = listOf(R.string.empty_slot, R.string.icom, R.string.yaesu, R.string.kenwood, R.string.xiegu)
         assertEquals(listOf("无", "ICOM", "八重洲", "建伍", "协谷"), labels.map { context.getString(it) })
     }

@@ -125,7 +125,7 @@ internal class AudioClient(
 
     private fun checkReady(snapshot: DeviceSnapshot, sampleCount: Int) {
         val status = snapshot.status
-        if (status.txDisabled || snapshot.config.gain.txMuted || status.playingTx || status.outputs != 0)
+        if (snapshot.config.gain.txMuted || status.playingTx || status.outputs != 0)
             reject(ResultCode.DENIED)
         if (status.model == 0 || status.readyKeys and PTT == 0 || status.timedOut and PTT != 0 ||
             sampleCount.toLong() + SAMPLE_RATE / 10 >= snapshot.config.ptt.limitSeconds.toLong() * SAMPLE_RATE

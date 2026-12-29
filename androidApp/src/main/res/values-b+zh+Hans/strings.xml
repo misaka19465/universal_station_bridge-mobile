@@ -16,7 +16,6 @@
     <string name="port_busy">请先断开其他客户端与 USB 的连接，再重试。</string>
     <string name="device_status">USB 状态</string>
     <string name="usb">USB接口</string>
-    <string name="tx_lock">全局禁发</string>
     <string name="enabled">已开启</string>
     <string name="disabled">已关闭</string>
     <string name="save_failed">已生效，保存失败，请重试。</string>
@@ -48,7 +47,7 @@
     <string name="model_stale">切换失败，请重新选择机型。</string>
     <string name="model_rejected">USB 拒绝了选型请求，请核对子板和接线。</string>
     <string name="model_unconfirmed">未能确认当前机型。</string>
-    <string name="switch_notice">切换机型会重置串口路由并启用全局禁发。</string>
+    <string name="switch_notice">切换机型会重置串口路由。</string>
     <string name="yaesu">八重洲</string>
     <string name="icom">ICOM</string>
     <string name="kenwood">建伍</string>

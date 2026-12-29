@@ -17,14 +17,12 @@ internal class Wire(val id: Endpoint) : Socket {
     val sent = mutableListOf<Frame>()
     var closed = false
     var noReply = false
-    var dropReply: Op? = null
     var epoch = 7L
     var pressed = false
     var selectionResult = ResultCode.STALE
     var applyResult = ResultCode.OK
     var acceptConfig = true
     var config = configBytes
-    var inhibited = false
     var storage = 0
 
     init {
@@ -59,7 +57,6 @@ internal class Wire(val id: Endpoint) : Socket {
                 val body = when (op) {
                     2 -> statusBytes.copyOf().apply {
                         this[9] = if (pressed) 1 else 0
-                        if (inhibited) this[2] = (u8(2) or 1).toByte()
                         config.copyInto(this, 34, 30, 44)
                         this[13] = config[15]
                         put16(52, storage)
@@ -75,11 +72,6 @@ internal class Wire(val id: Endpoint) : Socket {
                         epoch++
                         byteArrayOf()
                     }
-                    5 -> {
-                        inhibited = frame.data.u8(1) == 1
-                        epoch++
-                        byteArrayOf()
-                    }
                     64 -> catalogBytes
                     6 -> { pressed = frame.data.u8(1) != 0; byteArrayOf() }
                     else -> error("unexpected control write")
@@ -92,7 +84,7 @@ internal class Wire(val id: Endpoint) : Socket {
             }
             else -> if (frame is Frame.Binary) Frame.Text("write 0 ${frame.data.size}") else Frame.Text("lines 0 9600 8 0 1 0 0 0 0 123")
         }
-        if (id != Endpoint.CONTROL || dropReply?.id != frame.data.u8(0)) messages.send(reply)
+        messages.send(reply)
     }
 }
 

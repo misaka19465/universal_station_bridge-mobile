@@ -10,11 +10,6 @@
     <string name="duplicate_line">PTT and CW can’t share a line from the same source.</string>
     <string name="duplicate_key">Assign different keyboard keys to PTT and CW.</string>
     <string name="invalid_config">Check the values and the selected radio model.</string>
-    <string name="inhibit">Enable</string>
-    <string name="allow_tx">Disable</string>
-    <string name="inhibit_help">Also blocks transmission and serial writes through the USB port.</string>
-    <string name="inhibit_rejected">Couldn’t change TX inhibit. Try again.</string>
-    <string name="inhibit_unknown">Couldn’t confirm TX inhibit. Check USB and the radio.</string>
     <string name="levels">Audio levels</string>
     <string name="rx_level">RX peak</string>
     <string name="tx_level">TX peak</string>

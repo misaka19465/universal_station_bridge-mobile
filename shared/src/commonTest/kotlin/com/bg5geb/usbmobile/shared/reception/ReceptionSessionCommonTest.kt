@@ -63,7 +63,6 @@ class ReceptionSessionCommonTest {
         var epoch = 7L
         var config = configBytes.copyOf()
         var model = 4
-        var txDisabled = false
 
         init {
             if (id == Endpoint.AUDIO) incoming.trySend(Frame.Text("direction rx 0"))
@@ -98,14 +97,12 @@ class ReceptionSessionCommonTest {
                                 cw = KeyBinding(Mapping.OFF, Mapping.OFF, 0, 30),
                             )
                             config = updated.encode()
-                            txDisabled = true
                             epoch++
                             Frame.Binary(true, byteArrayOf(0xc1.toByte(), ResultCode.OK.ordinal.toByte()) + epochBytes(epoch))
                         }
                         2 -> {
                             val body = statusBytes.copyOf().apply {
                                 this[1] = model.toByte()
-                                if (txDisabled) this[2] = (u8(2) or 1).toByte()
                                 config.copyInto(this, 34, 30, 44)
                                 this[13] = config[15]
                                 // 无目标端口不能标为 ready

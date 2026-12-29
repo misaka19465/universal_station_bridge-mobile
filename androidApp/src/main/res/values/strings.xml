@@ -16,7 +16,6 @@
     <string name="port_busy">Disconnect the other client from USB, then try again.</string>
     <string name="device_status">USB status</string>
     <string name="usb">USB port</string>
-    <string name="tx_lock">TX inhibit</string>
     <string name="enabled">On</string>
     <string name="disabled">Off</string>
     <string name="save_failed">Applied, but couldn’t save. Try again.</string>
@@ -48,7 +47,7 @@
     <string name="model_stale">Couldn’t switch presets. Select the model again.</string>
     <string name="model_rejected">USB rejected the change. Check the board and wiring.</string>
     <string name="model_unconfirmed">Couldn’t confirm the selected model.</string>
-    <string name="switch_notice">Switching presets resets serial routes and turns TX inhibit on.</string>
+    <string name="switch_notice">Switching presets resets serial routes.</string>
     <string name="yaesu">Yaesu</string>
     <string name="icom">ICOM</string>
     <string name="kenwood">Kenwood</string>

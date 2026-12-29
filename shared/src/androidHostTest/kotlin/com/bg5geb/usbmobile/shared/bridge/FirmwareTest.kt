@@ -84,10 +84,12 @@ class FirmwareTest {
         val initial = refresh()
         assertEquals(0, initial.status.model)
         assertEquals(7, initial.status.slot)
-        assertTrue(initial.status.txDisabled)
+        assertEquals(0, initial.status.outputs)
+        assertEquals(ResultCode.NOT_READY, assertFailsWith<BridgeException> { write(Port.A, byteArrayOf(1)) }.code)
+        assertEquals(ResultCode.NOT_READY, assertFailsWith<BridgeException> { transmit(initial, ShortArray(480)) }.code)
         assertEquals(listOf(1, 2, 3, 4), initial.models.map { it.id })
         val selected = selectModel(initial, 4)
-        assertTrue(selected.status.txDisabled)
+        assertEquals(4, selected.status.model)
         val edited = selected.config.copy(
             a = selected.config.a.copy(hubPort = 1),
             digital = Gain(-360, 15, false, true),
@@ -99,7 +101,9 @@ class FirmwareTest {
         assertEquals(edited, refresh().config)
         state.first { it.connection == Connection.CONNECTED && it.reception == Reception.RECEIVING }
         assertEquals(Direction.RX, audioDirection())
-        assertEquals(ResultCode.DENIED, assertFailsWith<BridgeException> { write(Port.A, byteArrayOf(1)) }.code)
+        assertEquals(1, write(Port.A, byteArrayOf(1)))
+        transmit(refresh(), ShortArray(480 * 3))
+        assertEquals(0, refresh().status.outputs)
     }
 
     @Test
@@ -132,7 +136,6 @@ class FirmwareTest {
         val applied = state.first { !it.saving }
         assertFalse(applied.showSaveActions)
         assertEquals(edit.config, applied.snapshot?.config)
-        assertEquals(snapshot.status.txDisabled, applied.snapshot?.status?.txDisabled)
         disconnect()
         state.first { it.connection == Connection.CLOSED }
         connect()
@@ -142,9 +145,8 @@ class FirmwareTest {
     }
 
     @Test
-    fun confirmedModelIsReadBackWithTxInhibitedAndReceptionRestored() = firmware {
+    fun confirmedModelIsReadBackAndReceptionRestored() = firmware {
         val initial = refresh()
-        assertFalse(initial.status.txDisabled)
         assertEquals(4, initial.currentModel?.id)
         val stream = pcm.first().stream
         confirmModel(initial, 2)
@@ -155,7 +157,7 @@ class FirmwareTest {
         val snapshot = requireNotNull(selected.snapshot)
         assertEquals("FT-450D", snapshot.currentModel?.radioName?.designation)
         assertEquals(2, snapshot.config.model)
-        assertTrue(snapshot.status.txDisabled)
+        assertEquals(0, snapshot.status.outputs)
         assertEquals(Storage.SAVED, snapshot.status.storage)
         assertTrue(pcm.first { it.stream != stream }.stream > stream)
         disconnect()
@@ -164,14 +166,13 @@ class FirmwareTest {
         val restored = state.first { it.connection == Connection.CONNECTED || it.connection == Connection.FAILED }
         assertEquals(Connection.CONNECTED, restored.connection, restored.toString())
         assertEquals(snapshot.config, restored.snapshot?.config)
-        assertTrue(restored.snapshot!!.status.txDisabled)
+        assertEquals(1, write(Port.A, byteArrayOf(1)))
     }
 
     @Test
     fun fourLiveEndpointsAndStreaming() = firmware { transport ->
         val snapshot = refresh()
         assertEquals(4, snapshot.status.model)
-        assertFalse(snapshot.status.txDisabled)
         assertTrue(snapshot.status.usbConnected)
         assertEquals(Direction.RX, audioDirection())
         val pcm = pcm.first { it.samples[0] == Short.MIN_VALUE }
@@ -208,9 +209,6 @@ class FirmwareTest {
         transmit(refresh(), ShortArray(480 * 15) { 123 })
         assertEquals(0, refresh().status.outputs)
         assertEquals(Direction.RX, audioDirection())
-        val locked = disableTx()
-        assertTrue(locked.status.txDisabled)
-        assertFalse(confirmEnableTx(locked).status.txDisabled)
     }
 
     @Test

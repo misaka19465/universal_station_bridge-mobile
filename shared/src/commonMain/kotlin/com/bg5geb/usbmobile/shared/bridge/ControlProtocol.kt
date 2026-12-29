@@ -87,16 +87,23 @@ private fun ByteArray.port(i: Int) = PortStatus(
         (!it.ready || (it.target.kind != TargetKind.NONE && it.error == ResultCode.OK)))
 }
 
+// NOTE: 状态和机型列表共用偏移 2 的标志位，版本 2 的最低位保留为零。
+private fun ByteArray.statusFlags() = u8(2).also { expectFrame(it and 1 == 0) }
+
 internal fun decodeStatus(bytes: ByteArray): DeviceStatus = with(bytes) {
     expectFrame(size == 56 && u16(11) == 0 && u8(0) <= 8 && u8(1) < 32 && (7..10).all { u8(it) <= 3 })
     fun peak(i: Int) = i16(i).takeUnless { it == Short.MIN_VALUE.toInt() }
     DeviceStatus(
-        u8(0), u8(1), u8(2), u32(3), u8(8), u8(9), u8(10), port(0), port(1),
+        u8(0), u8(1), statusFlags(), u32(3), u8(8), u8(9), u8(10), port(0), port(1),
         Meters(enumValue(u8(13)), peak(14), peak(16), u32(18), u32(22)), u32(52),
     ).also { s ->
         expectFrame(s.outputs and s.readyKeys == s.outputs && !s.a.target.overlaps(s.b.target))
-        expectFrame(!s.txDisabled || (s.outputs == 0 && !s.playingTx))
-        expectFrame(if (s.model == 0) s.txDisabled else !s.slotFault && s.modelMask and (1L shl s.model) != 0L)
+        if (s.model == 0) {
+            expectFrame(s.readyKeys == 0 && s.timedOut == 0 && !s.playingTx)
+            expectFrame(s.a.target.kind == TargetKind.NONE && s.b.target.kind == TargetKind.NONE)
+        } else {
+            expectFrame(!s.slotFault && s.modelMask and (1L shl s.model) != 0L)
+        }
     }
 }
 
@@ -115,11 +122,11 @@ internal fun decodeCatalog(bytes: ByteArray): Catalog = with(bytes) {
             List(4) { u16(i + 9 + 2 * it) }.filter { it != 0 },
         ).also { expectFrame(it.supports(it.defaultA) && it.supports(it.defaultB)) }
     }
-    Catalog(u8(0), u8(1), u8(2), models)
+    Catalog(u8(0), u8(1), statusFlags(), models)
 }
 
 internal enum class Op(val id: Int) {
-    STATUS(2), CONFIG(3), APPLY(4), DISABLE(5), KEYS(6), MODELS(0x40), SELECT(0x41);
+    STATUS(2), CONFIG(3), APPLY(4), KEYS(6), MODELS(0x40), SELECT(0x41);
 
     fun request(payload: ByteArray = byteArrayOf()): ByteArray {
         if (payload.size > 128) reject(ResultCode.INVALID)

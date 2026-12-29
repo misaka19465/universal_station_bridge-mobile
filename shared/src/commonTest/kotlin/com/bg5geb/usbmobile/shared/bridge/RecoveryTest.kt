@@ -105,7 +105,7 @@ class RecoveryTest {
             session.state.first { it.connection == Connection.CONNECTED }
             assertTrue(originals.values.all { it.closed })
             assertTrue(network.sockets.getValue(Endpoint.A).sent.isEmpty())
-            assertEquals(ResultCode.STALE, assertFailsWith<BridgeException> { session.confirmEnableTx(before) }.code)
+            assertEquals(ResultCode.STALE, assertFailsWith<BridgeException> { session.transmit(before, ShortArray(480)) }.code)
             session.disconnect()
             session.state.first { it.connection == Connection.CLOSED }
             session.setForeground(false)
@@ -144,7 +144,7 @@ class RecoveryTest {
             assertEquals(9L, rejected.snapshot?.epoch)
             assertEquals(4, rejected.snapshot?.currentModel?.id)
             assertEquals(2, control.sent.count { it.data.u8(0) == Op.SELECT.id })
-            assertTrue(control.sent.none { it.data.u8(0) in 4..6 })
+            assertTrue(control.sent.none { it.data.u8(0) in listOf(Op.APPLY.id, Op.KEYS.id) })
         }
     }
 
@@ -168,14 +168,14 @@ class RecoveryTest {
     }
 
     @Test
-    fun enableRequiresCurrentEpochEvenBeforeNextPoll() = runTest {
+    fun transmitRequiresCurrentEpochEvenBeforeNextPoll() = runTest {
         device { session, network ->
             val base = session.refresh()
             val control = network.sockets.getValue(Endpoint.CONTROL)
             control.epoch++
-            assertEquals(ResultCode.STALE, assertFailsWith<BridgeException> { session.confirmEnableTx(base) }.code)
+            assertEquals(ResultCode.STALE, assertFailsWith<BridgeException> { session.transmit(base, ShortArray(480)) }.code)
             assertEquals(8L, session.currentState.snapshot?.epoch)
-            assertTrue(control.sent.none { it.data.u8(0) == Op.DISABLE.id })
+            assertTrue(control.sent.none { it.data.u8(0) == Op.KEYS.id })
         }
     }
 
