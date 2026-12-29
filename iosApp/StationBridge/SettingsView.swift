@@ -36,6 +36,7 @@ struct SettingsView: View {
   @AppStorage("grid") private var grid = ""
   @AppStorage("decodeDepth") private var decodeDepthRaw = "DEEP"
   @AppStorage("decodeSortOrder") private var decodeSortOrderRaw = "NEWEST_FIRST"
+  @AppStorage("showDxcc") private var showDxcc = true
   @AppStorage("showWeakPrefix") private var showWeakPrefix = false
   @AppStorage("sameFrequency") private var sameFrequency = false
   @AppStorage("holdTx") private var holdTx = false
@@ -72,6 +73,7 @@ struct SettingsView: View {
           Text("Oldest first").tag("OLDEST_FIRST")
         }
         .pickerStyle(.navigationLink)
+        Toggle("Show DXCC", isOn: $showDxcc)
         Toggle("Mark weak signals (*)", isOn: $showWeakPrefix)
         Toggle("Reply on the same frequency", isOn: $sameFrequency)
         Toggle("Hold TX frequency", isOn: $holdTx)

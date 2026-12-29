@@ -57,6 +57,7 @@ internal class AppPreferences(private val store: SharedPreferences) {
     var decodeSortOrder by Preference(DecodeMath.parseSortOrder(store.getString("decodeSortOrder", null))) {
         store.edit { putString("decodeSortOrder", it.name) }
     }
+    var showDxcc by flag("showDxcc", true)
     var showWeakPrefix by flag("showWeakPrefix")
     var sameFrequency by flag("sameFrequency")
     var holdTx by flag("holdTx")

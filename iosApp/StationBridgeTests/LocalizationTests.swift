@@ -33,4 +33,17 @@ final class LocalizationTests: XCTestCase {
       XCTAssertEqual(name, "USB Mobile", tag)
     }
   }
+
+  func testEveryDxccEntityIsTranslatedInAllSupportedLocales() throws {
+    let missingMarker = "__MISSING_DXCC__"
+    for tag in AppLocales.shared.supported {
+      let url = try XCTUnwrap(Bundle.main.url(forResource: tag, withExtension: "lproj"))
+      let bundle = try XCTUnwrap(Bundle(url: url))
+      for entity in DxccResolver.shared.entities {
+        let translated = bundle.localizedString(forKey: entity.localizationKey, value: missingMarker, table: "Dxcc")
+        XCTAssertNotEqual(translated, missingMarker, "\(tag) missing \(entity.localizationKey)")
+        XCTAssertFalse(translated.isEmpty, "\(tag) empty \(entity.localizationKey)")
+      }
+    }
+  }
 }

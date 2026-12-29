@@ -23,6 +23,7 @@
 		6499AC40BAE2F5DC03C982DF /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23E5F8930E39A4B143FEEE4 /* LocalizationTests.swift */; };
 		6499AC40BAE2F5DC03C982E0 /* Ft8CoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B23E5F8930E39A4B143FEEE5 /* Ft8CoreTests.swift */; };
 		8BA9F3AEB2B310C37AB63746 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E4075A86C2DA14FBFD833080 /* Localizable.xcstrings */; };
+		8BA9F3AEB2B310C37AB63747 /* Dxcc.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = E4075A86C2DA14FBFD833081 /* Dxcc.xcstrings */; };
 		AAF100957AF84004C6B5E03D /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 4F073F2CE0144AE43635BF91 /* InfoPlist.xcstrings */; };
 		C1F2A84B93D047A18E2F5A01 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C1F2A84B93D047A18E2F5A02 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -56,6 +57,7 @@
 		B23E5F8930E39A4B143FEEE4 /* LocalizationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
 		B23E5F8930E39A4B143FEEE5 /* Ft8CoreTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Ft8CoreTests.swift; sourceTree = "<group>"; };
 		E4075A86C2DA14FBFD833080 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		E4075A86C2DA14FBFD833081 /* Dxcc.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = Dxcc.xcstrings; sourceTree = "<group>"; };
 		C1F2A84B93D047A18E2F5A02 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -105,6 +107,7 @@
 				8304FD2C57D04121AD2FAF49 /* Ft8NativeDsp.swift */,
 				4F073F2CE0144AE43635BF91 /* InfoPlist.xcstrings */,
 				E4075A86C2DA14FBFD833080 /* Localizable.xcstrings */,
+				E4075A86C2DA14FBFD833081 /* Dxcc.xcstrings */,
 				C1F2A84B93D047A18E2F5A02 /* Assets.xcassets */,
 			);
 			name = StationBridge;
@@ -218,6 +221,7 @@
 			files = (
 				AAF100957AF84004C6B5E03D /* InfoPlist.xcstrings in Resources */,
 				8BA9F3AEB2B310C37AB63746 /* Localizable.xcstrings in Resources */,
+				8BA9F3AEB2B310C37AB63747 /* Dxcc.xcstrings in Resources */,
 				C1F2A84B93D047A18E2F5A01 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

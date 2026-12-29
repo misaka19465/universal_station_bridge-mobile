@@ -26,6 +26,7 @@ private struct InspectedMessage: Identifiable {
   let utc: String
   let from: String
   let to: String
+  let dxcc: String
   let grid: String
   let snr: String
   let dt: String
@@ -34,12 +35,12 @@ private struct InspectedMessage: Identifiable {
 
 private enum DecodeListItem: Identifiable {
   case divider(id: String, utc: String, count: Int)
-  case ft8(id: String, utc: String, message: Ft8Message, formatted: String, kind: WaterfallMessageKind)
+  case ft8(id: String, utc: String, message: Ft8Message, formatted: String, kind: WaterfallMessageKind, dxcc: DxccEntity?)
   case text(id: String, utc: String, item: TextDecodeItem, kind: WaterfallMessageKind)
 
   var id: String {
     switch self {
-    case .divider(let id, _, _), .ft8(let id, _, _, _, _), .text(let id, _, _, _):
+    case .divider(let id, _, _), .ft8(let id, _, _, _, _, _), .text(let id, _, _, _):
       return id
     }
   }
@@ -54,6 +55,7 @@ struct DecodeView: View {
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("decodeFilter") private var decodeFilterRaw = "ALL"
   @AppStorage("decodeSortOrder") private var decodeSortOrderRaw = "NEWEST_FIRST"
+  @AppStorage("showDxcc") private var showDxcc = true
   @AppStorage("showWeakPrefix") private var showWeakPrefix = false
   @State private var searchQuery = ""
   @State private var searchOpen = false
@@ -165,17 +167,19 @@ struct DecodeView: View {
               switch entry {
               case .divider(_, let utc, let count):
                 TimeGroupDivider(utc: utc, count: count)
-              case .ft8(_, let utc, let message, let formatted, let kind):
+              case .ft8(_, let utc, let message, let formatted, let kind, let dxccEntity):
+                let dxccDisplay = showDxcc ? dxccEntity?.localizedName : nil
                 Button {
                   inspected = InspectedMessage(
                     text: formatted,
                     utc: utc,
-                    from: message.plainCallsignFrom,
+                    from: reception.resolveSenderCallsign(message: message),
                     to: message.isCq
                       ? message.callsignTo
                       : [message.plainCallsignTo, message.plainDxCallTo2]
                         .filter { !$0.isEmpty }
                         .joined(separator: " / "),
+                    dxcc: dxccEntity?.detailLabel ?? "",
                     grid: message.maidenGrid,
                     snr: DecodeMath.shared.formatSnr(snr: message.snr),
                     dt: DecodeMath.shared.formatDt(timeSec: message.timeSec),
@@ -187,7 +191,8 @@ struct DecodeView: View {
                     kind: kind,
                     snr: message.snr,
                     timeSec: message.timeSec,
-                    freqHz: message.freqHz
+                    freqHz: message.freqHz,
+                    dxcc: dxccDisplay
                   )
                 }
                 .buttonStyle(.plain)
@@ -198,6 +203,7 @@ struct DecodeView: View {
                     utc: utc,
                     from: item.callsignFrom,
                     to: item.callsignTo,
+                    dxcc: "",
                     grid: "",
                     snr: DecodeMath.shared.formatSnr(snr: item.snr),
                     dt: DecodeMath.shared.formatDt(timeSec: item.timeSec),
@@ -209,7 +215,8 @@ struct DecodeView: View {
                     kind: kind,
                     snr: item.snr,
                     timeSec: item.timeSec,
-                    freqHz: item.freqHz
+                    freqHz: item.freqHz,
+                    dxcc: nil
                   )
                 }
                 .buttonStyle(.plain)
@@ -259,14 +266,16 @@ struct DecodeView: View {
         ownCallsign: callsign,
         sortOrder: sortOrder,
         showWeakPrefix: showWeakPrefix,
-        reception: reception
+        reception: reception,
+        resolveDxccLabel: showDxcc ? { $0.localizedName } : nil
       )
       for group in slots {
         result.append(.divider(id: "div_ft8_\(group.sequenceId)", utc: group.formattedSlotUtc, count: group.messages.count))
         for (idx, msg) in group.messages.enumerated() {
           let formatted = reception.formatMessage(message: msg, showWeakPrefix: showWeakPrefix)
           let kind = SpectrumMath.shared.classifyMessage(message: msg, ownCallsign: callsign)
-          result.append(.ft8(id: "ft8_\(group.sequenceId)_\(idx)", utc: group.formattedSlotUtc, message: msg, formatted: formatted, kind: kind))
+          let dxcc = DxccResolver.shared.lookupFt8Message(message: msg, reception: reception)
+          result.append(.ft8(id: "ft8_\(group.sequenceId)_\(idx)", utc: group.formattedSlotUtc, message: msg, formatted: formatted, kind: kind, dxcc: dxcc))
         }
       }
     } else if isTextMode {
@@ -617,6 +626,7 @@ private struct DecodeMessageRow: View {
   let snr: Int32
   let timeSec: Float
   let freqHz: Float
+  let dxcc: String?
 
   @ScaledMetric(relativeTo: .caption) private var metricWidth: CGFloat = 32
 
@@ -624,6 +634,9 @@ private struct DecodeMessageRow: View {
     let signal = DecodeMath.shared.formatSnr(snr: snr)
     let frequency = DecodeMath.shared.formatFreqHz(freqHz: freqHz)
     let offset = DecodeMath.shared.formatDt(timeSec: timeSec)
+    if let dxcc, !dxcc.isEmpty {
+      return Text("\(text), \(dxcc), SNR \(signal), audio frequency \(frequency), time offset \(offset)")
+    }
     return Text("\(text), SNR \(signal), audio frequency \(frequency), time offset \(offset)")
   }
 
@@ -631,30 +644,48 @@ private struct DecodeMessageRow: View {
     let toMe = kind == .toMe
     let quality = DecodeMath.shared.classifySnr(snr: snr)
     let drift = DecodeMath.shared.isClockDriftWarning(timeSec: timeSec)
+    let hasDxcc = dxcc?.isEmpty == false
 
     HStack(spacing: 8) {
-      Text(text)
-        .font(.footnote.monospaced())
-        .fontWeight(toMe ? .bold : (kind == .cq ? .semibold : .regular))
-        .foregroundStyle(.primary)
-        .truncationMode(.tail)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      // NOTE: 主报文优先级高于次要 DXCC 实体名，确保窄屏或大动态字体下先压缩/省略 DXCC 而不截断呼号与信号报告。
+      HStack(spacing: 0) {
+        Text(text)
+          .font(.footnote.monospaced())
+          .fontWeight(toMe ? .bold : (kind == .cq ? .semibold : .regular))
+          .foregroundStyle(.primary)
+          .truncationMode(.tail)
+          .layoutPriority(2)
+
+        Spacer(minLength: hasDxcc ? 8 : 0)
+
+        if let dxcc, !dxcc.isEmpty {
+          Text(dxcc)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .truncationMode(.tail)
+            .layoutPriority(1)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
 
       Text(DecodeMath.shared.formatCompactSnr(snr: snr))
         .foregroundStyle(quality == .strong || quality == .good ? Color.primary : .secondary)
         .fontWeight(quality == .strong ? .bold : .medium)
         .fixedSize()
+        .layoutPriority(2)
 
       Text(DecodeMath.shared.formatCompactFreq(freqHz: freqHz))
         .foregroundStyle(.secondary)
         .fixedSize()
         .frame(minWidth: metricWidth, alignment: .trailing)
+        .layoutPriority(2)
 
       Text(DecodeMath.shared.formatCompactDt(timeSec: timeSec))
         .foregroundStyle(drift ? Color.red : .secondary)
         .fontWeight(drift ? .bold : .regular)
         .fixedSize()
         .frame(minWidth: metricWidth, alignment: .trailing)
+        .layoutPriority(2)
     }
     .font(.caption.monospaced())
     .lineLimit(1)
@@ -879,6 +910,7 @@ private struct MessageDetailSheet: View {
           LabeledContent("UTC", value: detail.utc)
           if !detail.from.isEmpty { LabeledContent("From", value: detail.from) }
           if !detail.to.isEmpty { LabeledContent("To", value: detail.to) }
+          if !detail.dxcc.isEmpty { LabeledContent("DXCC", value: detail.dxcc) }
           if !detail.grid.isEmpty { LabeledContent("Grid", value: detail.grid) }
           LabeledContent("SNR", value: detail.snr)
           if detail.dt != "--" { LabeledContent("Time offset", value: detail.dt) }

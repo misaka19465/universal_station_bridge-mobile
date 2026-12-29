@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import Foundation
 import Shared
 import SwiftUI
 
@@ -33,5 +34,20 @@ extension ReceptionStatus {
     case .dspUnavailable: return "Decoder unavailable"
     default: return "Not connected"
     }
+  }
+}
+
+extension DxccEntity {
+  var localizedName: String {
+    NSLocalizedString(localizationKey, tableName: "Dxcc", value: primaryPrefix, comment: "")
+  }
+
+  var detailLabel: String {
+    String(
+      format: NSLocalizedString("%@ (%@ · #%d)", comment: ""),
+      localizedName,
+      primaryPrefix,
+      code
+    )
   }
 }

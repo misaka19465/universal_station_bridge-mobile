@@ -94,6 +94,8 @@
     <string name="image_line_progress">%1$d/%2$d</string>
     <string name="decode_time_group">%1$s · %2$d</string>
     <string name="decode_message_description">%1$s, SNR %2$s, audio frequency %3$s, time offset %4$s</string>
+    <string name="decode_message_description_with_dxcc">%1$s, %2$s, SNR %3$s, audio frequency %4$s, time offset %5$s</string>
+    <string name="dxcc_detail_format">%1$s (%2$s · #%3$d)</string>
     <string name="cycle_even">00/30</string>
     <string name="cycle_odd">15/45</string>
     <string name="cycle_even_generic">Even</string>
@@ -103,6 +105,7 @@
     <string name="message_detail">Message details</string>
     <string name="field_from">From</string>
     <string name="field_to">To</string>
+    <string name="field_dxcc">DXCC</string>
     <string name="field_grid">Grid</string>
     <string name="field_snr">SNR</string>
     <string name="field_dt">Time offset</string>
@@ -116,6 +119,7 @@
     <string name="message_order">Message order</string>
     <string name="order_newest_first">Newest first</string>
     <string name="order_oldest_first">Oldest first</string>
+    <string name="show_dxcc">Show DXCC</string>
     <string name="show_weak_prefix">Mark weak signals (*)</string>
     <string name="image_waiting_sync">Waiting for image sync</string>
     <string name="image_receiving_lines">Receiving %1$d / %2$d lines</string>

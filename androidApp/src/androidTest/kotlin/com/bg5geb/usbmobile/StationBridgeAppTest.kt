@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -49,6 +50,7 @@ import com.bg5geb.usbmobile.shared.bridge.RadioModel
 import com.bg5geb.usbmobile.shared.bridge.Rs232
 import com.bg5geb.usbmobile.shared.bridge.SessionState
 import com.bg5geb.usbmobile.shared.bridge.TargetKind
+import com.bg5geb.usbmobile.shared.dxcc.DxccResolver
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
@@ -311,6 +313,7 @@ class StationBridgeAppTest {
             if (!original.keepAwake) text(R.string.keep_awake).performScrollTo().performClick()
             if (!original.noiseReduction) text(R.string.reduce_noise).performScrollTo().performClick()
             text(R.string.mark_messages).assertExists()
+            if (original.showDxcc) text(R.string.show_dxcc).performScrollTo().performClick()
             text(R.string.spectrum_width).performScrollTo().performClick()
             compose.onNode(isDialog()).assertDoesNotExist()
             val width = compose.onNode(hasSetTextAction() and hasText(compose.activity.getString(R.string.spectrum_width)))
@@ -329,6 +332,7 @@ class StationBridgeAppTest {
             text(R.string.dark_theme).performScrollTo().assertIsDisplayed()
             text(R.string.keep_awake).assertIsOn()
             text(R.string.reduce_noise).assertIsOn()
+            text(R.string.show_dxcc).performScrollTo().assertIsOff()
             compose.onNodeWithText(compose.activity.getString(R.string.width_hz, 3160)).assertExists()
             compose.onNodeWithText("BG5GEB").assertExists()
             compose.onNodeWithText("OM89").assertExists()
@@ -339,6 +343,7 @@ class StationBridgeAppTest {
                 theme = original.theme
                 keepAwake = original.keepAwake
                 noiseReduction = original.noiseReduction
+                showDxcc = original.showDxcc
                 spectrumWidth = original.spectrumWidth
             }
         }
@@ -462,6 +467,7 @@ class StationBridgeAppTest {
                 ),
             ),
         )
+        lateinit var testPrefs: AppPreferences
         compose.activityRule.scenario.onActivity { activity ->
             val store = activity.getSharedPreferences("decode_test", Context.MODE_PRIVATE)
             store.edit().clear().commit()
@@ -471,6 +477,7 @@ class StationBridgeAppTest {
                 decodeSortOrder = DecodeSortOrder.NEWEST_FIRST
                 decodeDepth = Ft8DecodeDepth.DEEP
             }
+            testPrefs = prefs
             activity.setContent {
                 DecodeScreen(
                     state = SessionState(connection = Connection.CONNECTED),
@@ -482,13 +489,27 @@ class StationBridgeAppTest {
             }
         }
 
-        // The message and all three compact measurements share the same line.
+        val japanEntity = checkNotNull(DxccResolver.lookup("JA1ABC"))
+        val usaEntity = checkNotNull(DxccResolver.lookup("K1XYZ"))
+        val japan = japanEntity.localizedName(compose.activity)
+        val japanDetail = japanEntity.detailLabel(compose.activity)
+        val usa = usaEntity.localizedName(compose.activity)
+
+        // The message, DXCC entity, and all three compact measurements share the same line.
         compose.onNodeWithText("CQ JA1ABC PM95").assertIsDisplayed()
-            .assertTextEquals("CQ JA1ABC PM95", "-05", "1200", "+0.2")
+            .assertTextEquals("CQ JA1ABC PM95", japan, "-05", "1200", "+0.2")
             .assertContentDescriptionEquals(
-                compose.activity.getString(R.string.decode_message_description, "CQ JA1ABC PM95", "-05 dB", "1200 Hz", "+0.2 s"),
+                compose.activity.getString(
+                    R.string.decode_message_description_with_dxcc,
+                    "CQ JA1ABC PM95",
+                    japan,
+                    "-05 dB",
+                    "1200 Hz",
+                    "+0.2 s",
+                ),
             )
         compose.onNodeWithText("BG5GEB K1XYZ -10").assertIsDisplayed()
+            .assertTextEquals("BG5GEB K1XYZ -10", usa, "-10", "1500", "-0.1")
         val longMessage = "W1AW RR73; BG5GEB <...> -7"
         val messageBounds = compose.onNodeWithText(longMessage, useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
@@ -498,6 +519,21 @@ class StationBridgeAppTest {
             assertEquals(messageBounds.center.y, metricBounds.center.y, 1f)
         }
         text(R.string.cycle_even).assertIsDisplayed()
+
+        // Detail sheet includes full DXCC entity label.
+        compose.onNodeWithText("CQ JA1ABC PM95").performClick()
+        text(R.string.message_detail).assertIsDisplayed()
+        compose.onNodeWithText(japanDetail).assertIsDisplayed()
+        text(R.string.cancel).performClick()
+
+        // Turning off DXCC removes the entity label from FT8 rows immediately.
+        compose.runOnIdle { testPrefs.showDxcc = false }
+        compose.onNodeWithText("CQ JA1ABC PM95").assertIsDisplayed()
+            .assertTextEquals("CQ JA1ABC PM95", "-05", "1200", "+0.2")
+            .assertContentDescriptionEquals(
+                compose.activity.getString(R.string.decode_message_description, "CQ JA1ABC PM95", "-05 dB", "1200 Hz", "+0.2 s"),
+            )
+        compose.runOnIdle { testPrefs.showDxcc = true }
 
         compose.onNodeWithText(longMessage).performClick()
         text(R.string.message_detail).assertIsDisplayed()

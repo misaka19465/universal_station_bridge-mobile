@@ -83,6 +83,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -99,11 +101,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.Reception
 import com.bg5geb.usbmobile.shared.bridge.SessionState
+import com.bg5geb.usbmobile.shared.dxcc.DxccEntity
+import com.bg5geb.usbmobile.shared.dxcc.DxccResolver
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import com.bg5geb.usbmobile.shared.reception.AudioInputLevel
 import com.bg5geb.usbmobile.shared.reception.AudioLevelStatus
@@ -128,6 +133,7 @@ private data class InspectedMessage(
     val utc: String,
     val from: String,
     val to: String,
+    val dxcc: String,
     val grid: String,
     val snr: String,
     val dt: String,
@@ -149,6 +155,7 @@ private sealed interface DecodeListItem {
         val message: Ft8Message,
         val formatted: String,
         val kind: WaterfallMessageKind,
+        val dxcc: DxccEntity?,
     ) : DecodeListItem
 
     data class TextRow(
@@ -207,7 +214,10 @@ internal fun DecodeScreen(
 
     val isTextMode = activeMode.resultKind == ModeResultKind.TEXT_MESSAGES
     val isFt8 = receptionState.activeIsFt8
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val ownCallsign = preferences.callsign
+    val showDxcc = preferences.showDxcc
     val showWeakPrefix = preferences.showWeakPrefix
     val sortOrder = preferences.decodeSortOrder
     val activeFilter = preferences.decodeFilter
@@ -228,7 +238,9 @@ internal fun DecodeScreen(
         ownCallsign,
         sortOrder,
         showWeakPrefix,
+        showDxcc,
         reception,
+        configuration,
     ) {
         if (!isFt8) emptyList()
         else DecodeMath.filterFt8Slots(
@@ -239,6 +251,7 @@ internal fun DecodeScreen(
             sortOrder = sortOrder,
             showWeakPrefix = showWeakPrefix,
             reception = reception,
+            resolveDxccLabel = if (showDxcc) { entity -> entity.localizedName(context) } else null,
         )
     }
 
@@ -282,6 +295,7 @@ internal fun DecodeScreen(
                                 message = msg,
                                 formatted = formatted,
                                 kind = SpectrumMath.classifyMessage(msg, ownCallsign),
+                                dxcc = DxccResolver.lookupFt8Message(msg, reception),
                             )
                         )
                     }
@@ -407,18 +421,26 @@ internal fun DecodeScreen(
                                 )
                             }
                             is DecodeListItem.Ft8Row -> {
+                                val dxccDisplay = if (showDxcc) {
+                                    entry.dxcc?.let { entity ->
+                                        entity.labelRes()?.let { stringResource(it) } ?: entity.primaryPrefix
+                                    }
+                                } else {
+                                    null
+                                }
                                 DecodeMessageRow(
                                     text = entry.formatted,
                                     kind = entry.kind,
                                     snr = entry.message.snr,
                                     timeSec = entry.message.timeSec,
                                     freqHz = entry.message.freqHz,
+                                    dxcc = dxccDisplay,
                                     onClick = {
                                         val msg = entry.message
                                         inspected = InspectedMessage(
                                             text = entry.formatted,
                                             utc = formatUtcTime(entry.slotUtcMillis),
-                                            from = msg.plainCallsignFrom,
+                                            from = reception?.resolveSenderCallsign(msg) ?: msg.plainCallsignFrom,
                                             to = if (msg.isCq) {
                                                 msg.callsignTo
                                             } else {
@@ -426,6 +448,7 @@ internal fun DecodeScreen(
                                                     .filter { it.isNotEmpty() }
                                                     .joinToString(" / ")
                                             },
+                                            dxcc = entry.dxcc?.detailLabel(context).orEmpty(),
                                             grid = msg.maidenGrid,
                                             snr = DecodeMath.formatSnr(msg.snr),
                                             dt = DecodeMath.formatDt(msg.timeSec),
@@ -448,6 +471,7 @@ internal fun DecodeScreen(
                                             utc = entry.formattedUtc,
                                             from = item.callsignFrom,
                                             to = item.callsignTo,
+                                            dxcc = "",
                                             grid = "",
                                             snr = DecodeMath.formatSnr(item.snr),
                                             dt = DecodeMath.formatDt(item.timeSec),
@@ -933,6 +957,7 @@ private fun DecodeMessageRow(
     snr: Int,
     timeSec: Float,
     freqHz: Float,
+    dxcc: String? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -941,16 +966,28 @@ private fun DecodeMessageRow(
     val contentColor = if (toMe) colors.onPrimaryContainer else colors.onSurface
     val metricColor = if (toMe) colors.onPrimaryContainer else colors.onSurfaceVariant
     val metricStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
-    val metricWidth = 32.dp * LocalDensity.current.fontScale
+    val fontScale = LocalDensity.current.fontScale
+    val metricWidth = 32.dp * fontScale
     val quality = DecodeMath.classifySnr(snr)
     val drift = DecodeMath.isClockDriftWarning(timeSec)
-    val description = stringResource(
-        R.string.decode_message_description,
-        text,
-        DecodeMath.formatSnr(snr),
-        DecodeMath.formatFreqHz(freqHz),
-        DecodeMath.formatDt(timeSec),
-    )
+    val description = if (!dxcc.isNullOrEmpty()) {
+        stringResource(
+            R.string.decode_message_description_with_dxcc,
+            text,
+            dxcc,
+            DecodeMath.formatSnr(snr),
+            DecodeMath.formatFreqHz(freqHz),
+            DecodeMath.formatDt(timeSec),
+        )
+    } else {
+        stringResource(
+            R.string.decode_message_description,
+            text,
+            DecodeMath.formatSnr(snr),
+            DecodeMath.formatFreqHz(freqHz),
+            DecodeMath.formatDt(timeSec),
+        )
+    }
 
     Row(
         modifier = Modifier
@@ -964,20 +1001,40 @@ private fun DecodeMessageRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = text,
-            color = if (cq) colors.primary else contentColor,
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = when {
-                toMe -> FontWeight.Bold
-                cq -> FontWeight.SemiBold
-                else -> FontWeight.Normal
-            },
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
+        MessageWithTrailingLabel(
             modifier = Modifier.weight(1f),
+            spacing = 8.dp,
+            primary = {
+                Text(
+                    text = text,
+                    color = if (cq) colors.primary else contentColor,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = when {
+                        toMe -> FontWeight.Bold
+                        cq -> FontWeight.SemiBold
+                        else -> FontWeight.Normal
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            trailing = if (!dxcc.isNullOrEmpty()) {
+                {
+                    Text(
+                        text = dxcc,
+                        color = metricColor,
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                null
+            },
         )
         Text(
             text = DecodeMath.formatCompactSnr(snr),
@@ -1003,6 +1060,61 @@ private fun DecodeMessageRow(
             maxLines = 1,
             modifier = Modifier.widthIn(min = metricWidth),
         )
+    }
+}
+
+@Composable
+private fun MessageWithTrailingLabel(
+    modifier: Modifier = Modifier,
+    spacing: Dp = 8.dp,
+    minTrailingWidth: Dp = 24.dp,
+    primary: @Composable () -> Unit,
+    trailing: (@Composable () -> Unit)?,
+) {
+    Layout(
+        content = {
+            primary()
+            trailing?.invoke()
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val spacingPx = spacing.roundToPx()
+        val minTrailingPx = minTrailingWidth.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        // NOTE: 优先保证主 FT8 报文完整显示，剩余空间足够时再右对齐展示 DXCC 实体名，避免窄屏或大字号下截断呼号与信号报告。
+        val primaryPlaceable = measurables[0].measure(loose.copy(maxWidth = constraints.maxWidth))
+        val trailingMeasurable = measurables.getOrNull(1)
+        val trailingPlaceable = if (trailingMeasurable != null) {
+            if (!constraints.hasBoundedWidth) {
+                trailingMeasurable.measure(loose)
+            } else {
+                val remaining = constraints.maxWidth - primaryPlaceable.width - spacingPx
+                if (remaining >= minTrailingPx) {
+                    trailingMeasurable.measure(loose.copy(maxWidth = remaining))
+                } else {
+                    null
+                }
+            }
+        } else {
+            null
+        }
+        val height = maxOf(primaryPlaceable.height, trailingPlaceable?.height ?: 0)
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+        val contentWidth = primaryPlaceable.width + (trailingPlaceable?.let { spacingPx + it.width } ?: 0)
+        val width = if (constraints.hasFixedWidth) {
+            constraints.maxWidth
+        } else {
+            contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        }
+        layout(width, height) {
+            primaryPlaceable.placeRelative(0, Alignment.CenterVertically.align(primaryPlaceable.height, height))
+            if (trailingPlaceable != null) {
+                trailingPlaceable.placeRelative(
+                    x = width - trailingPlaceable.width,
+                    y = Alignment.CenterVertically.align(trailingPlaceable.height, height),
+                )
+            }
+        }
     }
 }
 
@@ -1279,6 +1391,7 @@ private fun MessageDetailSheetContent(
             DetailFieldRow(R.string.field_utc, detail.utc)
             if (detail.from.isNotEmpty()) DetailFieldRow(R.string.field_from, detail.from)
             if (detail.to.isNotEmpty()) DetailFieldRow(R.string.field_to, detail.to)
+            if (detail.dxcc.isNotEmpty()) DetailFieldRow(R.string.field_dxcc, detail.dxcc)
             if (detail.grid.isNotEmpty()) DetailFieldRow(R.string.field_grid, detail.grid)
             DetailFieldRow(R.string.field_snr, detail.snr)
             if (detail.dt != "--") DetailFieldRow(R.string.field_dt, detail.dt)

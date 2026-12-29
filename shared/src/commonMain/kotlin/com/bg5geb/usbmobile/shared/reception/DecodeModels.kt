@@ -16,6 +16,8 @@
 
 package com.bg5geb.usbmobile.shared.reception
 
+import com.bg5geb.usbmobile.shared.dxcc.DxccEntity
+import com.bg5geb.usbmobile.shared.dxcc.DxccResolver
 import com.bg5geb.usbmobile.shared.ft8.Ft8Constants
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
@@ -82,6 +84,7 @@ object DecodeMath {
         sortOrder: DecodeSortOrder = DecodeSortOrder.NEWEST_FIRST,
         showWeakPrefix: Boolean = false,
         reception: ReceptionSession? = null,
+        resolveDxccLabel: ((DxccEntity) -> String)? = null,
     ): List<FilteredFt8Slot> {
         if (slots.isEmpty()) return emptyList()
         val normalizedQuery = query.trim().uppercase()
@@ -99,6 +102,9 @@ object DecodeMath {
                         formattedText = reception?.formatMessage(msg, showWeakPrefix)
                             ?: msg.formattedText(showWeakPrefix = showWeakPrefix),
                         normalizedQuery = normalizedQuery,
+                        dxccLabel = resolveDxccLabel?.let { resolver ->
+                            DxccResolver.lookupFt8Message(msg, reception)?.let(resolver)
+                        },
                     ))
             }
             if (matched.isNotEmpty()) {
@@ -219,6 +225,7 @@ object DecodeMath {
         message: Ft8Message,
         formattedText: String,
         normalizedQuery: String,
+        dxccLabel: String? = null,
     ): Boolean {
         if (normalizedQuery.isEmpty()) return true
         if (formattedText.uppercase().contains(normalizedQuery)) return true
@@ -228,6 +235,7 @@ object DecodeMath {
         if (message.maidenGrid.uppercase().contains(normalizedQuery)) return true
         if (message.modifier.uppercase().contains(normalizedQuery)) return true
         if (message.extraInfo.uppercase().contains(normalizedQuery)) return true
+        if (!dxccLabel.isNullOrEmpty() && dxccLabel.uppercase().contains(normalizedQuery)) return true
         return false
     }
 

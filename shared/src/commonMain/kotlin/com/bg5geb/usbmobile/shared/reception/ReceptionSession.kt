@@ -255,6 +255,14 @@ class ReceptionSession internal constructor(
         return message.formattedText(null, showWeakPrefix)
     }
 
+    /** 解析 FT8 报文的发方呼号（包含 DXpedition `i3=0, n3=1` 已还原的 10-bit 哈希呼号）。 */
+    fun resolveSenderCallsign(message: Ft8Message): String {
+        if (message.i3 == 0 && message.n3 == 1) {
+            return hash10Snapshot[message.callFromHash10]?.trim().orEmpty()
+        }
+        return message.plainCallsignFrom.trim()
+    }
+
     /** 在主线程向原生界面交付接收状态，停止观察时调用 [Subscription.cancel]。 */
     fun observe(observer: (ReceptionState) -> Unit): Subscription =
         Subscription(scope.launch(Dispatchers.Main.immediate) { state.collect(observer) })

@@ -115,6 +115,7 @@ internal fun SettingsScreen(preferences: AppPreferences) {
                 choices = DecodeSortOrder.entries,
                 title = { stringResource(it.label()) },
             ) { preferences.decodeSortOrder = it }
+            SwitchRow(R.string.show_dxcc, preferences.showDxcc) { preferences.showDxcc = it }
             SwitchRow(R.string.show_weak_prefix, preferences.showWeakPrefix) { preferences.showWeakPrefix = it }
             SwitchRow(R.string.same_frequency, preferences.sameFrequency) { preferences.sameFrequency = it }
             SwitchRow(R.string.hold_tx, preferences.holdTx) { preferences.holdTx = it }

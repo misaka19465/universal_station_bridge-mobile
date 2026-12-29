@@ -94,6 +94,8 @@
     <string name="image_line_progress">%1$d/%2$d</string>
     <string name="decode_time_group">%1$s · %2$d</string>
     <string name="decode_message_description">%1$s，信噪比 %2$s，音频频点 %3$s，时间偏差 %4$s</string>
+    <string name="decode_message_description_with_dxcc">%1$s，%2$s，信噪比 %3$s，音频频点 %4$s，时间偏差 %5$s</string>
+    <string name="dxcc_detail_format">%1$s（%2$s · #%3$d）</string>
     <string name="cycle_even">00/30</string>
     <string name="cycle_odd">15/45</string>
     <string name="cycle_even_generic">偶</string>
@@ -103,6 +105,7 @@
     <string name="message_detail">报文详情</string>
     <string name="field_from">发方</string>
     <string name="field_to">收方</string>
+    <string name="field_dxcc">DXCC</string>
     <string name="field_grid">网格</string>
     <string name="field_snr">信噪比</string>
     <string name="field_dt">时间偏差</string>
@@ -116,6 +119,7 @@
     <string name="message_order">报文排序</string>
     <string name="order_newest_first">最新在前</string>
     <string name="order_oldest_first">最早在前</string>
+    <string name="show_dxcc">显示 DXCC</string>
     <string name="show_weak_prefix">标记弱信号（*）</string>
     <string name="image_waiting_sync">等待图像同步</string>
     <string name="image_receiving_lines">正在接收 %1$d / %2$d 行</string>

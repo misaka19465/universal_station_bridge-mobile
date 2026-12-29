@@ -122,6 +122,20 @@ class DecodeModelsTest {
         // Non-matching query drops empty slots cleanly
         val none = DecodeMath.filterFt8Slots(slots, DecodeMessageFilter.ALL, "NO_SUCH_STATION", "BG5GEB")
         assertTrue(none.isEmpty())
+
+        // DXCC query matches via caller-supplied localized label resolver only when provided
+        val hiddenDxccQuery = DecodeMath.filterFt8Slots(slots, DecodeMessageFilter.ALL, "日本", "BG5GEB")
+        assertTrue(hiddenDxccQuery.isEmpty())
+        val labelsZh = mapOf(339 to "日本", 150 to "澳大利亚")
+        val shownDxccZh = DecodeMath.filterFt8Slots(slots, DecodeMessageFilter.ALL, "日本", "BG5GEB") {
+            labelsZh[it.code].orEmpty()
+        }
+        assertEquals(listOf("JA1ABC"), shownDxccZh.flatMap { it.messages }.map { it.callsignFrom })
+        val labelsEn = mapOf(339 to "Japan", 150 to "Australia")
+        val shownDxccEn = DecodeMath.filterFt8Slots(slots, DecodeMessageFilter.ALL, "australia", "BG5GEB") {
+            labelsEn[it.code].orEmpty()
+        }
+        assertEquals(listOf("VK2DEF"), shownDxccEn.flatMap { it.messages }.map { it.callsignFrom })
     }
 
     @Test
