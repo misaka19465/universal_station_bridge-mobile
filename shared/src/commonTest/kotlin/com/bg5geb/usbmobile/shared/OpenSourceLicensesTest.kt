@@ -24,15 +24,17 @@ class OpenSourceLicensesTest {
     @Test
     fun listsPlatformComponentsWithLicenses() {
         assertEquals(
-            listOf("AndroidX", "Jetpack Compose", "Kotlin", "kotlinx.coroutines", "Ktor", "FT8AF", "ft8_lib", "KISS FFT"),
+            listOf("AndroidX", "Jetpack Compose", "Kotlin", "kotlinx.coroutines", "Ktor", "AndroidX SQLite", "SQLite", "FT8AF", "ft8_lib", "KISS FFT"),
             OpenSourceLicenses.androidComponents.map { it.name },
         )
         assertEquals(
-            listOf("Kotlin", "kotlinx.coroutines", "Ktor", "FT8AF", "ft8_lib", "KISS FFT"),
+            listOf("Kotlin", "kotlinx.coroutines", "Ktor", "AndroidX SQLite", "SQLite", "FT8AF", "ft8_lib", "KISS FFT"),
             OpenSourceLicenses.iosComponents.map { it.name },
         )
         val byName = OpenSourceLicenses.sharedComponents.associate { it.name to it.license }
         assertEquals(OpenSourceLicenses.apache2Name, byName["Kotlin"])
+        assertEquals(OpenSourceLicenses.apache2Name, byName["AndroidX SQLite"])
+        assertEquals(OpenSourceLicenses.publicDomainName, byName["SQLite"])
         assertEquals(OpenSourceLicenses.mitName, byName["FT8AF"])
         assertEquals(OpenSourceLicenses.mitName, byName["ft8_lib"])
         assertEquals(OpenSourceLicenses.bsd3Name, byName["KISS FFT"])

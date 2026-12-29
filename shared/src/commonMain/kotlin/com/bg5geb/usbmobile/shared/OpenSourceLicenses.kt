@@ -49,11 +49,14 @@ You should have received a copy of the GNU Affero General Public License along w
     const val apache2Name = "Apache License 2.0"
     const val mitName = "MIT License"
     const val bsd3Name = "BSD-3-Clause License"
+    const val publicDomainName = "Public Domain"
 
     val sharedComponents: List<OpenSourceComponent> = listOf(
         OpenSourceComponent("Kotlin", apache2Name),
         OpenSourceComponent("kotlinx.coroutines", apache2Name),
         OpenSourceComponent("Ktor", apache2Name),
+        OpenSourceComponent("AndroidX SQLite", apache2Name),
+        OpenSourceComponent("SQLite", publicDomainName),
         OpenSourceComponent("FT8AF", mitName),
         OpenSourceComponent("ft8_lib", mitName),
         OpenSourceComponent("KISS FFT", bsd3Name),

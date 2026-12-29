@@ -17,6 +17,7 @@
 import org.gradle.api.provider.Provider
 import org.gradle.internal.os.OperatingSystem
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -104,6 +105,8 @@ kotlin {
             kotlin.srcDir(generateAppVersion)
             dependencies {
                 api(libs.kotlinx.coroutines.core)
+                implementation(libs.androidx.sqlite)
+                implementation(libs.androidx.sqlite.bundled)
                 implementation(libs.ktor.client.cio)
                 implementation(libs.ktor.client.websockets)
             }
@@ -178,10 +181,53 @@ val buildHostFt8Native = tasks.register<Exec>("buildHostFt8Native") {
     }
 }
 
+val hostSqliteBundledJvm = configurations.create("hostSqliteBundledJvm") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+dependencies {
+    hostSqliteBundledJvm(libs.androidx.sqlite.bundled.jvm)
+}
+
+val hostSqliteOutDir = layout.buildDirectory.dir("native-host-sqlite")
+val hostArch = System.getProperty("os.arch").lowercase()
+val hostSqliteResourcePath = when {
+    hostOs.isMacOsX -> "natives/osx_arm64/libsqliteJni.dylib"
+    hostOs.isWindows -> "natives/windows_x64/sqliteJni.dll"
+    hostArch == "aarch64" || hostArch == "arm64" -> "natives/linux_arm64/libsqliteJni.so"
+    else -> "natives/linux_x64/libsqliteJni.so"
+}
+val hostSqliteLibName = hostSqliteResourcePath.substringAfterLast('/')
+
+val extractHostSqliteNative = tasks.register("extractHostSqliteNative") {
+    inputs.files(hostSqliteBundledJvm)
+    inputs.property("resourcePath", hostSqliteResourcePath)
+    val outFile = hostSqliteOutDir.map { it.file(hostSqliteLibName) }
+    outputs.file(outFile)
+
+    doLast {
+        val jarFile = hostSqliteBundledJvm.singleFile
+        val targetFile = outFile.get().asFile
+        targetFile.parentFile.mkdirs()
+        ZipFile(jarFile).use { zip ->
+            val entry = zip.getEntry(hostSqliteResourcePath)
+                ?: error("Missing $hostSqliteResourcePath in ${jarFile.name}")
+            zip.getInputStream(entry).use { input ->
+                targetFile.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+    }
+}
+
 tasks.withType<Test>().configureEach {
     inputs.files(buildHostFt8Native).withPropertyName("ft8NativeLibrary").withPathSensitivity(PathSensitivity.NAME_ONLY)
+    inputs.files(extractHostSqliteNative).withPropertyName("sqliteNativeLibrary").withPathSensitivity(PathSensitivity.NAME_ONLY)
     inputs.dir(nativeFt8Dir.resolve("tests/testdata")).withPropertyName("ft8Fixtures").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("java.library.path", hostNativeOutDir.get().asFile.absolutePath)
+    systemProperty("androidx.sqlite.driver.bundled.path", hostSqliteOutDir.get().asFile.absolutePath)
+    systemProperty("androidx.sqlite.driver.bundled.name", hostSqliteLibName)
     systemProperty("ft8.testdata", nativeFt8Dir.resolve("tests/testdata").absolutePath)
 
     val firmware = providers.environmentVariable("BRIDGE_ELF")
