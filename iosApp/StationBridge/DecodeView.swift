@@ -298,7 +298,7 @@ struct DecodeView: View {
 
   private var abnormalStatusLabel: LocalizedStringKey? {
     guard state.connection == .connected else { return nil }
-    if receptionState.status == .transmitting { return "Sending" }
+    if receptionState.status == .transmitting { return "Transmitting" }
     if receptionState.status == .muted || state.reception == .muted { return "RX muted" }
     if receptionState.status == .silent || state.reception == .silent { return "Receiving · Silent" }
     if receptionState.status == .reconnecting { return "Reconnecting…" }
@@ -809,7 +809,7 @@ private struct ReceptionEmptyState: View {
     if receptionState.status == .silent || state.reception == .silent { return "Receiving · Silent" }
     if receptionState.status == .dspUnavailable { return "Decoder unavailable" }
     if receptionState.status == .modelSwitching { return "Applying preset…" }
-    if receptionState.status == .transmitting { return "Sending" }
+    if receptionState.status == .transmitting { return "Transmitting" }
     if activeMode.resultKind == .image { return "Waiting for image sync" }
     if receptionState.activeIsFt8 { return "Listening for FT8" }
     return "Listening for \(activeMode.name)"

@@ -70,7 +70,7 @@ class MainActivityTest {
             setLocale(Locale.forLanguageTag("zh-Hans"))
         }
         val context = activity.createConfigurationContext(config)
-        assertEquals("USB接口", context.getString(R.string.usb))
+        assertEquals("电脑USB接口", context.getString(R.string.usb))
         val labels = listOf(R.string.empty_slot, R.string.icom, R.string.yaesu, R.string.kenwood, R.string.xiegu)
         assertEquals(listOf("无", "ICOM", "八重洲", "建伍", "协谷"), labels.map { context.getString(it) })
     }

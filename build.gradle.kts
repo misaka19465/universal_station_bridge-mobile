@@ -20,3 +20,43 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.compose) apply false
 }
+
+// NOTE: 统一从 gradle.properties 与 Git 推导两端版本元数据，避免 Android 与 iOS 各自维护漂移。
+val appVersionPrefix = providers.gradleProperty("app.version")
+    .map { it.trim() }
+    .orElse("0.1.0")
+
+val appVersionCode = providers.exec {
+    workingDir = rootDir
+    commandLine("git", "rev-list", "--count", "HEAD")
+    isIgnoreExitValue = true
+}.let { exec ->
+    exec.result.zip(exec.standardOutput.asText) { result, stdout ->
+        if (result.exitValue == 0) stdout.trim().toIntOrNull()?.takeIf { it > 0 } ?: 1 else 1
+    }
+}
+
+val appCommitHash = providers.exec {
+    workingDir = rootDir
+    commandLine("git", "rev-parse", "--short", "HEAD")
+    isIgnoreExitValue = true
+}.let { exec ->
+    exec.result.zip(exec.standardOutput.asText) { result, stdout ->
+        if (result.exitValue == 0) stdout.trim().ifEmpty { "unknown" } else "unknown"
+    }
+}
+
+val appCommitDirty = providers.exec {
+    workingDir = rootDir
+    commandLine("git", "status", "--porcelain")
+    isIgnoreExitValue = true
+}.let { exec ->
+    exec.result.zip(exec.standardOutput.asText) { result, stdout ->
+        result.exitValue == 0 && stdout.trim().isNotEmpty()
+    }
+}
+
+extra["appVersionPrefix"] = appVersionPrefix
+extra["appVersionCode"] = appVersionCode
+extra["appCommitHash"] = appCommitHash
+extra["appCommitDirty"] = appCommitDirty

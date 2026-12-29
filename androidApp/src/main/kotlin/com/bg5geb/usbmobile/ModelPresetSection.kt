@@ -16,8 +16,28 @@
 
 package com.bg5geb.usbmobile
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.bg5geb.usbmobile.shared.bridge.ChangeState
 import com.bg5geb.usbmobile.shared.bridge.Daughterboard
 import com.bg5geb.usbmobile.shared.bridge.DeviceSnapshot
@@ -31,12 +51,16 @@ internal fun ModelPresetSection(
     snapshot: DeviceSnapshot,
     canChoose: Boolean,
     change: ChangeState,
-    confirm: (DeviceSnapshot, Int) -> Unit,
+    openModelPicker: () -> Unit,
 ) {
     Section(R.string.model_preset) {
         StatusRow(R.string.daughterboard, snapshot.status.boardLabel())
         if (canChoose) {
-            ModelChoice(snapshot.currentModel, snapshot.models) { confirm(snapshot, it) }
+            PreferenceRow(
+                R.string.radio_model,
+                Modifier.clickable(role = Role.Button, onClick = openModelPicker),
+                snapshot.currentModel?.label() ?: stringResource(R.string.choose_model),
+            ) { Chevron() }
         } else {
             StatusRow(R.string.radio_model, snapshot.currentModel?.label() ?: stringResource(R.string.unselected))
         }
@@ -60,8 +84,43 @@ internal fun ModelPresetSection(
 }
 
 @Composable
-internal fun ModelChoice(current: RadioModel?, models: List<RadioModel>, choose: (Int) -> Unit) {
-    ChoiceRow(R.string.radio_model, current, models, { it.label() }, note = R.string.switch_notice) { choose(it.id) }
+internal fun RadioModelScreen(
+    current: RadioModel?,
+    models: List<RadioModel>,
+    back: () -> Unit,
+    choose: (Int) -> Unit,
+) {
+    Page(R.string.radio_model, back = back) {
+        Section {
+            Column(Modifier.selectableGroup()) {
+                models.forEach { option ->
+                    val checked = current == option
+                    // NOTE: 外层 Section 使用 16dp 圆角（Large），选中行缩进 4dp 后采用 12dp 圆角（Medium）以保持光学同心。
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(if (checked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .heightIn(min = 56.dp)
+                            .selectable(checked, role = Role.RadioButton) {
+                                if (checked) back() else choose(option.id)
+                            }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        RadioButton(checked, onClick = null)
+                        Text(
+                            option.label(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
+                            color = if (checked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+        ConfigNote(R.string.switch_notice)
+    }
 }
 
 @Composable

@@ -47,4 +47,12 @@ class OpenSourceLicensesTest {
         assertTrue(OpenSourceLicenses.ft8LibLicenseText.contains("Copyright (c) 2018 Kārlis Goba"))
         assertTrue(OpenSourceLicenses.kissFftLicenseText.contains("Mark Borgerding"))
     }
+
+    @Test
+    fun includesAppAboutMetadata() {
+        assertEquals("USB Mobile", OpenSourceLicenses.appName)
+        assertTrue(OpenSourceLicenses.appCopyright.contains("BG5GEB"))
+        assertTrue(OpenSourceLicenses.agpl3Name.contains("AGPL"))
+        assertTrue(OpenSourceLicenses.agpl3Notice.contains("GNU Affero General Public License"))
+    }
 }

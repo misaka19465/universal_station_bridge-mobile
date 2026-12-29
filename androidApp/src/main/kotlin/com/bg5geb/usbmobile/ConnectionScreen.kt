@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,9 +68,21 @@ internal fun ConnectionScreen(
     disconnect: () -> Unit,
 ) {
     var group by rememberSaveable { mutableStateOf<ConfigGroup?>(null) }
+    var choosingModel by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val selected = group
     val snapshot = state.snapshot
+    LaunchedEffect(state.canChooseModel) {
+        if (!state.canChooseModel) choosingModel = false
+    }
+    if (choosingModel && snapshot != null && state.canChooseModel) {
+        BackHandler { choosingModel = false }
+        RadioModelScreen(snapshot.currentModel, snapshot.models, back = { choosingModel = false }) { modelId ->
+            choosingModel = false
+            session.confirmModel(snapshot, modelId)
+        }
+        return
+    }
     if (selected != null && snapshot != null && snapshot.presetState == PresetState.SELECTED) {
         BackHandler { group = null }
         ConfigScreen(selected, state, snapshot, session, invalidInputs) { group = null }
@@ -80,7 +93,7 @@ internal fun ConnectionScreen(
         if (state.canConnect) {
             HotspotGuide()
         } else if (state.connection != Connection.CONNECTING && snapshot != null) {
-            ModelPresetSection(snapshot, state.canChooseModel, state.modelChange, session::confirmModel)
+            ModelPresetSection(snapshot, state.canChooseModel, state.modelChange) { choosingModel = true }
             val status = snapshot.status
             Section(R.string.device_status) {
                 StatusRow(R.string.usb, stringResource(if (status.usbConnected) R.string.connected else R.string.offline))

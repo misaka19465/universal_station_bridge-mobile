@@ -39,6 +39,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
+import com.bg5geb.usbmobile.shared.AppVersion
 import com.bg5geb.usbmobile.shared.bridge.ConfigNumber
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.Contact
@@ -166,27 +167,30 @@ class StationBridgeAppTest {
     }
 
     @Test
-    fun modelChoiceIsInlineAndOnlySendsChangesFromTheDeviceList() {
+    fun radioModelOpensAsDedicatedPageWithNoticeAtBottom() {
         val direct = RadioModel(
             12, 14, TargetKind.SLOT_UART, TargetKind.NONE, Dac.MIC, 3, Rs232.GENERAL, 2, true, listOf(4800),
         )
+        val adapter = direct.copy(id = 13)
         val submitted = mutableListOf<Int>()
+        val closed = mutableListOf<Unit>()
         compose.activityRule.scenario.onActivity { activity ->
             activity.setContent {
-                ModelChoice(direct, listOf(direct, direct.copy(id = 13))) { submitted.add(it) }
+                RadioModelScreen(direct, listOf(direct, adapter), back = { closed.add(Unit) }) { submitted.add(it) }
             }
         }
-        text(R.string.switch_notice).assertDoesNotExist()
-        text(R.string.radio_model).performClick()
         compose.onNode(isDialog()).assertDoesNotExist()
-        text(R.string.switch_notice).assertExists()
         text(R.string.aux_audio).assertDoesNotExist()
+        val adapterBounds = text(R.string.ts50_adapter).fetchSemanticsNode().boundsInRoot
+        val noticeBounds = text(R.string.switch_notice).fetchSemanticsNode().boundsInRoot
+        assert(noticeBounds.top > adapterBounds.bottom)
         compose.onNode(hasText(compose.activity.getString(R.string.ts50_direct)) and isSelectable())
             .assertIsSelected().performClick()
-        compose.runOnIdle { assertEquals(emptyList<Int>(), submitted) }
-        text(R.string.radio_model).performClick()
+        compose.runOnIdle {
+            assertEquals(emptyList<Int>(), submitted)
+            assertEquals(1, closed.size)
+        }
         text(R.string.ts50_adapter).performClick()
-        text(R.string.switch_notice).assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(13), submitted) }
     }
 
@@ -351,6 +355,22 @@ class StationBridgeAppTest {
         text(R.string.open_source_components).assertIsDisplayed()
         icon(R.string.settings).performClick()
         text(R.string.about).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aboutOpensAsDedicatedPageAtEndOfSettings() {
+        assertEquals(AppVersion.code, BuildConfig.VERSION_CODE)
+        assertEquals(AppVersion.androidName, BuildConfig.VERSION_NAME)
+        tab(R.string.settings).performClick()
+        text(R.string.about_app).performScrollTo().performClick()
+        compose.onNodeWithText("USB Mobile").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.version_value, BuildConfig.VERSION_NAME)).assertIsDisplayed()
+        compose.onNodeWithText("Copyright (C) 2026 BG5GEB", substring = true).assertExists()
+        compose.onNodeWithText("AGPL", substring = true).assertExists()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("USB Mobile").assertIsDisplayed()
+        icon(R.string.settings).performClick()
+        text(R.string.about_app).performScrollTo().assertIsDisplayed()
     }
 
     @Test

@@ -6,7 +6,7 @@
     <string name="keying">Keying</string>
     <string name="keyer">CW keyer</string>
     <string name="retry_save">Retry Save</string>
-    <string name="computer_impact">This change may interrupt control over the USB port.</string>
+    <string name="computer_impact">This change may interrupt control over the computer USB port.</string>
     <string name="duplicate_line">PTT and CW can’t share a line from the same source.</string>
     <string name="duplicate_key">Assign different keyboard keys to PTT and CW.</string>
     <string name="invalid_config">Check the values and the selected radio model.</string>
@@ -47,7 +47,7 @@
     <string name="pid">PID</string>
     <string name="vid_help">Hexadecimal · 0001–FFFE</string>
     <string name="pid_help">Hexadecimal · 0000–FFFF</string>
-    <string name="shared_serial_help">The USB port and WebSocket share serial settings. Commands sent at the same time may interleave.</string>
+    <string name="shared_serial_help">The computer USB port and WebSocket share serial settings. Commands sent at the same time may interleave.</string>
     <string name="websocket">WebSocket</string>
     <string name="port_state">Port status</string>
     <string name="ready">Ready</string>
@@ -56,7 +56,7 @@
     <string name="driver_error">Connection error</string>
     <string name="ptt">PTT</string>
     <string name="cw">CW</string>
-    <string name="contact">Contact state</string>
+    <string name="contact">Status</string>
     <string name="contact_open">Open</string>
     <string name="contact_closed">Closed</string>
     <string name="contact_timeout">Timed out</string>
@@ -66,7 +66,7 @@
     <string name="a_rts">A RTS</string>
     <string name="b_dtr">B DTR</string>
     <string name="b_rts">B RTS</string>
-    <string name="usage">Keyboard key (hold)</string>
+    <string name="usage">Keyboard</string>
     <string name="keyboard_cw_help">Typing on a keyboard connected to an isolated USB port sends CW even when no key is mapped. Press Esc to stop sending and clear the queue.</string>
     <string name="key_left_ctrl">Left Ctrl</string>
     <string name="key_right_ctrl">Right Ctrl</string>
@@ -96,7 +96,7 @@
     <string name="key_pause">Pause</string>
     <string name="key_num_lock">Num Lock</string>
     <string name="key_menu">Menu</string>
-    <string name="limit">Closure limit (s)</string>
+    <string name="limit">Continuous TX limit (s)</string>
     <string name="limit_help">1–3600 seconds</string>
     <string name="key_input">Key input</string>
     <string name="plugged">Inserted</string>

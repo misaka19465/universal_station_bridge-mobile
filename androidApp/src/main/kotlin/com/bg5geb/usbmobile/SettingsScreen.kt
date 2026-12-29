@@ -17,15 +17,20 @@
 package com.bg5geb.usbmobile
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
@@ -38,11 +43,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -51,14 +60,24 @@ import com.bg5geb.usbmobile.shared.SpectrumWidth
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 
+private enum class SettingsSubpage { LICENSES, ABOUT }
+
 @Composable
 internal fun SettingsScreen(preferences: AppPreferences) {
-    var showLicenses by rememberSaveable { mutableStateOf(false) }
+    var subpage by rememberSaveable { mutableStateOf<SettingsSubpage?>(null) }
     val scroll = rememberScrollState()
-    if (showLicenses) {
-        BackHandler { showLicenses = false }
-        OpenSourceLicensesScreen { showLicenses = false }
-        return
+    when (subpage) {
+        SettingsSubpage.LICENSES -> {
+            BackHandler { subpage = null }
+            OpenSourceLicensesScreen { subpage = null }
+            return
+        }
+        SettingsSubpage.ABOUT -> {
+            BackHandler { subpage = null }
+            AboutScreen { subpage = null }
+            return
+        }
+        null -> Unit
     }
     Page(R.string.settings, scroll = scroll) {
         Section(R.string.my_station) {
@@ -101,13 +120,90 @@ internal fun SettingsScreen(preferences: AppPreferences) {
             SwitchRow(R.string.hold_tx, preferences.holdTx) { preferences.holdTx = it }
         }
         Section(R.string.about) {
-            PreferenceRow(R.string.version, Modifier.semantics(mergeDescendants = true) {}, BuildConfig.VERSION_NAME)
             HelpRow(R.string.connection_help, R.string.connection_steps)
             HelpRow(R.string.signal_help, R.string.signal_steps)
-            PreferenceRow(R.string.open_source, Modifier.clickable(role = Role.Button) { showLicenses = true }) {
-                Chevron()
+            PreferenceRow(
+                R.string.open_source,
+                Modifier.clickable(role = Role.Button) { subpage = SettingsSubpage.LICENSES },
+            ) { Chevron() }
+            PreferenceRow(
+                R.string.about_app,
+                Modifier.clickable(role = Role.Button) { subpage = SettingsSubpage.ABOUT },
+            ) { Chevron() }
+        }
+    }
+}
+
+@Composable
+private fun AboutScreen(back: () -> Unit) {
+    Page(R.string.about_app, back = back, backLabel = R.string.settings) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppLogo(Modifier.size(80.dp))
+            Text(
+                OpenSourceLicenses.appName,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                stringResource(R.string.version_value, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Section {
+            AboutInfoRow(R.string.copyright, OpenSourceLicenses.appCopyright)
+            AboutInfoRow(R.string.license, OpenSourceLicenses.agpl3Name)
+        }
+        Section {
+            SelectionContainer {
+                Text(
+                    OpenSourceLicenses.agpl3Notice,
+                    Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun AppLogo(modifier: Modifier = Modifier) {
+    // NOTE: 采用 M3 Expressive 20dp（Large increased）圆角，并隐藏装饰性图标避免与下方标题重复播报。
+    Box(
+        modifier.clip(RoundedCornerShape(20.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painterResource(R.drawable.ic_launcher_background),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Image(
+            painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize().scale(1.5f),
+        )
+    }
+}
+
+@Composable
+private fun AboutInfoRow(label: Int, value: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

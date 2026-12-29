@@ -23,7 +23,7 @@ extension ReceptionStatus {
     case .connecting: return "Connecting…"
     case .occupied: return "USB in use"
     case .reconnecting: return "Reconnecting…"
-    case .transmitting: return "Sending"
+    case .transmitting: return "Transmitting"
     case .waitingAudio: return "Receiving · Waiting for audio"
     case .muted: return "RX muted"
     case .silent: return "Receiving · Silent"

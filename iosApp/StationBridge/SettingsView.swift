@@ -81,9 +81,6 @@ struct SettingsView: View {
         Text("Deep runs multi-pass subtraction for weak signals and uses more CPU.")
       }
       Section("About and help") {
-        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-          LabeledContent("App version", value: version)
-        }
         DisclosureGroup("Connection help") {
           Text("Join USB-XXXXXX in Wi-Fi settings and stay connected even without internet. Tap the link icon in Device and allow local network access. If USB is in use, disconnect the other client first.")
         }
@@ -92,6 +89,9 @@ struct SettingsView: View {
         }
         NavigationLink("Open source licenses") {
           OpenSourceLicensesView()
+        }
+        NavigationLink("About") {
+          AboutView()
         }
       }
     }
@@ -160,6 +160,62 @@ private struct WidthEditor: View {
         .disabled(parsed == nil)
       }
     }
+  }
+}
+
+private struct AboutView: View {
+  private let info = OpenSourceLicenses.shared
+  private let version = AppVersion.shared.iosName
+
+  var body: some View {
+    Form {
+      Section {
+        VStack(spacing: 8) {
+          Image("AppLogo")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 80, height: 80)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .accessibilityHidden(true)
+          Text(verbatim: info.appName)
+            .font(.title2.weight(.semibold))
+          Text("Version \(version)")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .listRowBackground(Color.clear)
+      }
+      Section {
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Copyright")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+          Text(verbatim: info.appCopyright)
+            .font(.body)
+            .textSelection(.enabled)
+        }
+        .padding(.vertical, 2)
+        VStack(alignment: .leading, spacing: 2) {
+          Text("License")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+          Text(verbatim: info.agpl3Name)
+            .font(.body)
+            .textSelection(.enabled)
+        }
+        .padding(.vertical, 2)
+      }
+      Section {
+        Text(verbatim: info.agpl3Notice)
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .textSelection(.enabled)
+      }
+    }
+    .navigationTitle("About")
+    .navigationBarTitleDisplayMode(.inline)
   }
 }
 

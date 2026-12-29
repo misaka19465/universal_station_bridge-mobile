@@ -140,6 +140,7 @@
 				EBB1DA1A5D660DB4A0474216 /* Sources */,
 				6CACFDFDB788C714F2FA3788 /* Frameworks */,
 				04F1DA4A59D1FF4078CD7C45 /* Resources */,
+				D4E5F60718293A4B5C6D7E8F /* Stamp App Version */,
 			);
 			buildRules = (
 			);
@@ -249,6 +250,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -e\nif [ \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" = \"YES\" ]; then\n    exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+		};
+		D4E5F60718293A4B5C6D7E8F /* Stamp App Version */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Stamp App Version";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\neval \"$(\"$SRCROOT/../scripts/app-version.sh\")\"\nplist=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nif [ -f \"$plist\" ]; then\n    /usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString ${APP_VERSION_PREFIX}\" \"$plist\"\n    /usr/libexec/PlistBuddy -c \"Set :CFBundleVersion ${APP_VERSION_CODE}\" \"$plist\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

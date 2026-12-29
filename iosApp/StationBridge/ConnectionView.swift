@@ -63,15 +63,14 @@ struct ConnectionView: View {
         }
       } else if state.connection != .connecting, let snapshot = state.snapshot {
         ModelPresetSection(
-          snapshot: snapshot, canChoose: state.canChooseModel, change: state.modelChange,
-          confirm: { session.confirmModel(base: $0, model: $1) }
+          snapshot: snapshot, canChoose: state.canChooseModel, change: state.modelChange
         )
         let status = snapshot.status
         Section("USB status") {
-          LabeledContent("USB port") {
+          LabeledContent("Computer USB port") {
             Text(status.usbConnected ? LocalizedStringKey("Connected") : "Not connected")
           }
-          LabeledContent("Phone audio") { Text(state.audioLabel) }
+          LabeledContent("Remote audio") { Text(state.audioLabel) }
         }
         if snapshot.presetState == .selected {
           Section("Device settings") {
@@ -88,6 +87,9 @@ struct ConnectionView: View {
       ConfigActions(state: state, session: session)
     }
     .navigationTitle("Device")
+    .navigationDestination(for: ModelSelectionRoute.self) { _ in
+      RadioModelView(state: state, session: session)
+    }
     .navigationDestination(for: ConfigGroup.self) { group in
       ConfigView(group: group, state: state, session: session, onLocalNotice: onLocalNotice)
     }
@@ -155,7 +157,7 @@ extension SessionState {
   var audioLabel: LocalizedStringKey {
     if audio.connection != .connected && audio.connection != .closed { return audio.connection.label }
     switch direction {
-    case .tx: return "Sending"
+    case .tx: return "Transmitting"
     case .rx:
       switch reception {
       case .muted: return "RX muted"

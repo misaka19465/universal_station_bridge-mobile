@@ -18,19 +18,19 @@
         }
       }
     },
-    "USB port": {
+    "Computer USB port": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "USB port"
+            "value": "Computer USB port"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "USB接口"
+            "value": "电脑USB接口"
           }
         }
       }
@@ -234,7 +234,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "接收中"
+            "value": "接收"
           }
         }
       }
@@ -290,19 +290,19 @@
         }
       }
     },
-    "Sending": {
+    "Transmitting": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sending"
+            "value": "Transmitting"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发送中"
+            "value": "发射"
           }
         }
       }
@@ -936,23 +936,6 @@
         }
       }
     },
-    "App version": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "App version"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "软件版本"
-          }
-        }
-      }
-    },
     "Connection help": {
       "extractionState": "manual",
       "localizations": {
@@ -1140,19 +1123,19 @@
         }
       }
     },
-    "Phone audio": {
+    "Remote audio": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phone audio"
+            "value": "Remote audio"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "手机音频方向"
+            "value": "远程音频"
           }
         }
       }
@@ -1186,7 +1169,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "接收中，等待音频"
+            "value": "接收，等待音频"
           }
         }
       }
@@ -1718,19 +1701,19 @@
         }
       }
     },
-    "This change may interrupt control over the USB port.": {
+    "This change may interrupt control over the computer USB port.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This change may interrupt control over the USB port."
+            "value": "This change may interrupt control over the computer USB port."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此更改可能中断通过 USB接口进行的控制。"
+            "value": "此更改可能中断通过电脑USB接口进行的控制。"
           }
         }
       }
@@ -2415,19 +2398,19 @@
         }
       }
     },
-    "The USB port and WebSocket share serial settings. Commands sent at the same time may interleave.": {
+    "The computer USB port and WebSocket share serial settings. Commands sent at the same time may interleave.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The USB port and WebSocket share serial settings. Commands sent at the same time may interleave."
+            "value": "The computer USB port and WebSocket share serial settings. Commands sent at the same time may interleave."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "USB接口和 WebSocket 共用串口参数。两端同时发送时，指令可能交错。"
+            "value": "电脑USB接口和 WebSocket 共用串口参数。两端同时发送时，指令可能交错。"
           }
         }
       }
@@ -2568,19 +2551,19 @@
         }
       }
     },
-    "Contact state": {
+    "Status": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contact state"
+            "value": "Status"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "触点状态"
+            "value": "状态"
           }
         }
       }
@@ -2597,7 +2580,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已断开"
+            "value": "断开"
           }
         }
       }
@@ -2614,7 +2597,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已闭合"
+            "value": "闭合"
           }
         }
       }
@@ -2631,7 +2614,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已超时"
+            "value": "超时"
           }
         }
       }
@@ -2738,19 +2721,19 @@
         }
       }
     },
-    "Keyboard key (hold)": {
+    "Keyboard": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keyboard key (hold)"
+            "value": "Keyboard"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "键盘直键"
+            "value": "键盘"
           }
         }
       }
@@ -3248,19 +3231,19 @@
         }
       }
     },
-    "Closure limit (s)": {
+    "Continuous TX limit (s)": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Closure limit (s)"
+            "value": "Continuous TX limit (s)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连续闭合上限（秒）"
+            "value": "连续发射上限（秒）"
           }
         }
       }
@@ -4740,6 +4723,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · %lld"
+          }
+        }
+      }
+    },
+    "About": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关于"
+          }
+        }
+      }
+    },
+    "Version %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本 %@"
+          }
+        }
+      }
+    },
+    "Copyright": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copyright"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版权"
+          }
+        }
+      }
+    },
+    "License": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "License"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "许可证"
           }
         }
       }

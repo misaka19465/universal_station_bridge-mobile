@@ -14,10 +14,21 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import org.gradle.api.provider.Provider
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+@Suppress("UNCHECKED_CAST")
+val appVersionPrefix = rootProject.extra["appVersionPrefix"] as Provider<String>
+@Suppress("UNCHECKED_CAST")
+val appVersionCode = rootProject.extra["appVersionCode"] as Provider<Int>
+@Suppress("UNCHECKED_CAST")
+val appCommitHash = rootProject.extra["appCommitHash"] as Provider<String>
+@Suppress("UNCHECKED_CAST")
+val appCommitDirty = rootProject.extra["appCommitDirty"] as Provider<Boolean>
 
 android {
     namespace = "com.bg5geb.usbmobile"
@@ -27,8 +38,8 @@ android {
         applicationId = "com.bg5geb.usbmobile"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode.get()
+        versionName = "${appVersionPrefix.get()}+android-${appCommitHash.get()}${if (appCommitDirty.get()) "-dirty" else ""}"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

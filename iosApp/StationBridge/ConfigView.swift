@@ -45,7 +45,7 @@ struct ConfigView: View {
         )
         .disabled(!state.canEdit)
         if (group == .serial || group == .keying) && snapshot.status.usbConnected && settings.affectsComputer {
-          Text("This change may interrupt control over the USB port.")
+          Text("This change may interrupt control over the computer USB port.")
             .font(.footnote).foregroundStyle(.secondary)
         }
       } else if state.snapshot == nil {

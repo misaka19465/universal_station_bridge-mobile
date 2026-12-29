@@ -17,12 +17,14 @@
 import Shared
 import SwiftUI
 
+enum ModelSelectionRoute: Hashable {
+  case radioModel
+}
+
 struct ModelPresetSection: View {
   let snapshot: DeviceSnapshot
   let canChoose: Bool
   let change: ChangeState
-  let confirm: (DeviceSnapshot, Int32) -> Void
-  @State private var expanded = false
 
   var body: some View {
     Section {
@@ -30,26 +32,7 @@ struct ModelPresetSection: View {
         Text(snapshot.status.boardName)
       }
       if canChoose {
-        DisclosureGroup(isExpanded: $expanded) {
-          Text("Switching presets resets serial routes.")
-            .font(.footnote).foregroundStyle(.secondary)
-          ForEach(snapshot.models, id: \.id) { model in
-            let selected = model.id == snapshot.status.model
-            Button {
-              expanded = false
-              if !selected { confirm(snapshot, model.id) }
-            } label: {
-              HStack {
-                model.title
-                Spacer()
-                if selected { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
-              }
-              .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-          }
-        } label: {
+        NavigationLink(value: ModelSelectionRoute.radioModel) {
           LabeledContent("Radio model") { snapshot.currentModel?.title ?? Text("Choose Model") }
         }
       } else {
@@ -75,7 +58,44 @@ struct ModelPresetSection: View {
       default: EmptyView()
       }
     }
-    .onChange(of: canChoose) { if !$0 { expanded = false } }
+  }
+}
+
+struct RadioModelView: View {
+  let state: SessionState
+  let session: DeviceSession
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    Form {
+      if let snapshot = state.snapshot, state.canChooseModel {
+        Section {
+          ForEach(snapshot.models, id: \.id) { model in
+            let selected = model.id == snapshot.status.model
+            Button {
+              dismiss()
+              if !selected { session.confirmModel(base: snapshot, model: model.id) }
+            } label: {
+              HStack {
+                model.title
+                  .foregroundStyle(.primary)
+                Spacer()
+                if selected {
+                  Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+                }
+              }
+              .contentShape(Rectangle())
+            }
+            .accessibilityAddTraits(selected ? .isSelected : [])
+          }
+        } footer: {
+          Text("Switching presets resets serial routes.")
+        }
+      }
+    }
+    .navigationTitle("Radio model")
+    .navigationBarTitleDisplayMode(.inline)
+    .onChange(of: state.canChooseModel) { if !$0 { dismiss() } }
   }
 }
 

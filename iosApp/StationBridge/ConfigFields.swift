@@ -41,7 +41,7 @@ struct ConfigFields: View {
     case .serial:
       serial(.a)
       serial(.b)
-      Text("The USB port and WebSocket share serial settings. Commands sent at the same time may interleave.")
+      Text("The computer USB port and WebSocket share serial settings. Commands sent at the same time may interleave.")
         .font(.footnote).foregroundStyle(.secondary)
     case .keying:
       key(.ptt)
@@ -113,7 +113,7 @@ struct ConfigFields: View {
   private func key(_ contact: Contact) -> some View {
     let key = draft.key(contact: contact)
     return Section(contact.title) {
-      LabeledContent("Contact state") {
+      LabeledContent("Status") {
         if contact.timedOut(status: status) {
           Text("Timed out")
         } else if contact.closed(status: status) {
@@ -129,7 +129,7 @@ struct ConfigFields: View {
             draft.withMapping(contact: contact, source: source, line: $0)
           }
         }
-        Picker("Keyboard key (hold)", selection: Binding(
+        Picker("Keyboard", selection: Binding(
           get: { key.keyboardKey },
           set: { edit(draft.withUsage(contact: contact, value: $0.usage)) }
         )) {
@@ -142,7 +142,7 @@ struct ConfigFields: View {
           Text("Typing on a keyboard connected to an isolated USB port sends CW even when no key is mapped. Press Esc to stop sending and clear the queue.")
             .font(.footnote).foregroundStyle(.secondary)
         }
-        number("Closure limit (s)", key.limitSeconds, .seconds) { draft.withLimit(contact: contact, seconds: $0) }
+        number("Continuous TX limit (s)", key.limitSeconds, .seconds) { draft.withLimit(contact: contact, seconds: $0) }
       } else {
         Text("This preset doesn’t support this contact.")
       }
@@ -183,7 +183,7 @@ extension Contact {
 }
 
 extension LineSource {
-  var title: LocalizedStringKey { self == .usb ? "USB port" : "WebSocket" }
+  var title: LocalizedStringKey { self == .usb ? "Computer USB port" : "WebSocket" }
 }
 
 private extension Preset {

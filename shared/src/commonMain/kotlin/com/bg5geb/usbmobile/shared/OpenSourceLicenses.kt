@@ -28,8 +28,24 @@ data class OpenSourceLicenseDocument(
     val text: String,
 )
 
-/** 两端共用的开源组件清单与许可证正文。 */
+/** 两端共用的应用关于信息、开源组件清单与许可证正文。 */
 object OpenSourceLicenses {
+    /** 关于页面展示的应用名称。 */
+    const val appName = "USB Mobile"
+
+    /** 关于页面展示的版权声明。 */
+    const val appCopyright = "Copyright (C) 2026 BG5GEB <bg5geb@misakanet.team>"
+
+    /** 关于页面展示的应用开源许可证名称。 */
+    const val agpl3Name = "GNU AGPL v3.0 or later (AGPL-3.0-or-later)"
+
+    /** 关于页面展示的 AGPLv3 简明许可声明。 */
+    const val agpl3Notice = """This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License along with this program. If not, see https://www.gnu.org/licenses/."""
+
     const val apache2Name = "Apache License 2.0"
     const val mitName = "MIT License"
     const val bsd3Name = "BSD-3-Clause License"
