@@ -43,6 +43,32 @@ void* __wrap_calloc(size_t count, size_t size)
     return fail_after >= 0 && fail_after-- == 0 ? NULL : __real_calloc(count, size);
 }
 
+static void test_synthesis_allocation_failure(void)
+{
+    const uint8_t tones[FT8_CORE_NUM_TONES] = { 0 };
+    const int count = ft8_core_waveform_sample_count(12000);
+    float* signal = malloc(count * sizeof(*signal));
+    int16_t* pcm = malloc(count * sizeof(*pcm));
+    assert(signal && pcm);
+    for (int i = 0; i < 2; ++i)
+    {
+        signal[0] = 7.0f;
+        fail_after = i;
+        assert(ft8_core_synth_gfsk(tones, 1000, 12000, signal, count) == 0);
+        assert(signal[0] == 7.0f);
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+        pcm[0] = 123;
+        fail_after = i;
+        assert(ft8_core_synth_gfsk_pcm16(tones, 1000, 12000, 0.8f, pcm, count) == 0);
+        assert(pcm[0] == 123);
+    }
+    fail_after = -1;
+    free(signal);
+    free(pcm);
+}
+
 static void test_decoder_allocation_failure(void)
 {
     for (int i = 0; i < 32; ++i)
@@ -469,6 +495,7 @@ int main(int argc, char** argv)
 {
 #ifdef TEST_ALLOC_FAILURE
     test_decoder_allocation_failure();
+    test_synthesis_allocation_failure();
 #endif
     test_hashes_and_grid();
     test_bounded_message_decode();

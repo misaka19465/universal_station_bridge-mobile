@@ -27,10 +27,23 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class Ft8NativeHostTest {
     private val dsp: Ft8Dsp = requireNotNull(PlatformFt8Dsp.current())
+
+    @Test
+    fun incompleteWaveformsAreNotReturnedForTransmission() {
+        val message = Ft8Message(i3 = 1, callsignTo = "W1AW", callsignFrom = "BG5GEB", extraInfo = "-08")
+        assertNotNull(Ft8MessagePacker.packPayload(message, dsp))
+        val failed = object : Ft8Dsp by dsp {
+            override fun synthGfsk(tones: ByteArray, freqHz: Float, sampleRate: Int) = FloatArray(0)
+            override fun synthGfskPcm16(tones: ByteArray, freqHz: Float, sampleRate: Int, amplitude: Float) = ShortArray(1)
+        }
+        assertNull(Ft8MessagePacker.encodeWaveform12k(message, 1000f, failed))
+        assertNull(Ft8MessagePacker.encodeWaveform48kPcm16(message, 1000f, failed))
+    }
 
     @Test
     fun hashesAndGridValidationMatchFt8Af() {

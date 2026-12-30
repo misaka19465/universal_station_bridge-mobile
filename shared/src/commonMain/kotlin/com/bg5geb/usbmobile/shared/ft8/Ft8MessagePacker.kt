@@ -201,6 +201,7 @@ object Ft8MessagePacker {
         val payload = packPayload(message, dsp) ?: return null
         val tones = dsp.encodeTones(payload)
         return dsp.synthGfsk(tones, freqHz, Ft8Constants.SAMPLE_RATE)
+            .takeIf { it.isNotEmpty() && it.size == dsp.waveformSampleCount(Ft8Constants.SAMPLE_RATE) }
     }
 
     /** 打包、编码 79 音调并合成 48 kHz 单声道 PCM16 波形（可直接经 USB 发送）。 */
@@ -213,6 +214,7 @@ object Ft8MessagePacker {
         val payload = packPayload(message, dsp) ?: return null
         val tones = dsp.encodeTones(payload)
         return dsp.synthGfskPcm16(tones, freqHz, Ft8Constants.USB_SAMPLE_RATE, amplitude)
+            .takeIf { it.isNotEmpty() && it.size == dsp.waveformSampleCount(Ft8Constants.USB_SAMPLE_RATE) }
     }
 
     private fun packStandard(

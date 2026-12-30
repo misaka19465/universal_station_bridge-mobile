@@ -35,6 +35,26 @@ static void gfsk_pulse(int n_spsym, float symbol_bt, float *pulse)
     }
 }
 
+// NOTE: Both allocation and synthesis must round samples per symbol before
+// multiplying by the symbol count. Zero indicates an unusable buffer size.
+int synth_gfsk_output_len(int n_sym, float symbol_period, int signal_rate)
+{
+    if (n_sym <= 0 || signal_rate <= 0 || symbol_period <= 0)
+        return 0;
+    float rounded = 0.5f + signal_rate * symbol_period;
+    if (!isfinite(rounded) || rounded >= (float)INT32_MAX)
+        return 0;
+    int n_spsym = (int)rounded;
+    if (n_spsym <= 0)
+        return 0;
+    int64_t n_wave = (int64_t)n_sym * n_spsym;
+    // NOTE: The phase buffer includes one guard symbol at each end.
+    uint64_t extended = (uint64_t)n_wave + 2ULL * n_spsym;
+    if (extended > INT32_MAX || extended > SIZE_MAX / sizeof(float))
+        return 0;
+    return (int)n_wave;
+}
+
 // Build the per-sample GFSK phase increments for a tone sequence: exactly the
 // n_sym * n_spsym increments the waveform loop integrates (the guard-symbol
 // extension of the first/last tones is applied internally). Returns a
@@ -46,14 +66,10 @@ float *synth_gfsk_dphi_alloc(const uint8_t *symbols, int n_sym, float f0,
                              float symbol_bt, float symbol_period,
                              int signal_rate, int *n_wave_out)
 {
-    if (symbols == NULL || n_wave_out == NULL || n_sym <= 0 ||
-        signal_rate <= 0 || symbol_period <= 0)
+    int n_wave = synth_gfsk_output_len(n_sym, symbol_period, signal_rate);
+    if (symbols == NULL || n_wave_out == NULL || n_wave == 0)
         return NULL;
-
-    int n_spsym = (int)(0.5f + signal_rate * symbol_period); // samples per symbol
-    if (n_spsym <= 0)
-        return NULL; // would cause division by zero in dphi_peak
-    int n_wave = n_sym * n_spsym; // total output samples
+    int n_spsym = n_wave / n_sym;
     float hmod = 1.0f;
 
     float dphi_peak = 2 * (float)M_PI * hmod / n_spsym;
@@ -102,31 +118,6 @@ float *synth_gfsk_dphi_alloc(const uint8_t *symbols, int n_sym, float f0,
     return dphi;
 }
 
-// Number of output samples synth_gfsk_offset writes for a tone sequence at the
-// given rate: n_sym * n_spsym, where n_spsym is rounded EXACTLY as
-// synth_gfsk_dphi_alloc above computes it ((int)(0.5f + signal_rate *
-// symbol_period)). Callers size / bounds-check the output buffer with this so a
-// buffer sized with a different rounding — e.g. a Java float[] sized as
-// round(n_sym * symbol_period * signal_rate) instead of n_sym * round(...),
-// which diverges whenever signal_rate*symbol_period is not integral — can never
-// drive an out-of-bounds write in synth_gfsk_offset. Returns 0 for degenerate
-// input (matching synth_gfsk_dphi_alloc, which then produces no samples).
-int synth_gfsk_output_len(int n_sym, float symbol_period, int signal_rate)
-{
-    if (n_sym <= 0 || signal_rate <= 0 || symbol_period <= 0)
-        return 0;
-    int n_spsym = (int)(0.5f + signal_rate * symbol_period);
-    if (n_spsym <= 0)
-        return 0;
-    // Compute in int64 so a corrupted, out-of-range signal_rate can't overflow the
-    // signed int multiply (UB, and it would hand a bogus length back to the JNI bounds
-    // check that trusts this). Return 0 on overflow rather than a wrapped value.
-    int64_t n_wave = (int64_t)n_sym * n_spsym;
-    if (n_wave > INT32_MAX)
-        return 0;
-    return (int)n_wave;
-}
-
 // Synthesise a GFSK waveform from a tone sequence, writing into
 // signal[offset .. offset + n_sym*n_spsym).
 //
@@ -139,17 +130,18 @@ int synth_gfsk_output_len(int n_sym, float symbol_period, int signal_rate)
 //   signal_rate  — output sample rate in Hz (e.g. 12000)
 //   signal       — output buffer (caller-allocated)
 //   offset       — sample index at which to start writing
-void synth_gfsk_offset(const uint8_t *symbols, int n_sym, float f0,
+// NOTE: Return zero if the phase buffer could not be generated.
+int synth_gfsk_offset(const uint8_t *symbols, int n_sym, float f0,
                        float symbol_bt, float symbol_period,
                        int signal_rate, float *signal, int offset)
 {
     if (signal == NULL)
-        return;
+        return 0;
     int n_wave = 0;
     float *dphi = synth_gfsk_dphi_alloc(symbols, n_sym, f0, symbol_bt,
                                         symbol_period, signal_rate, &n_wave);
     if (dphi == NULL)
-        return;
+        return 0;
     int n_spsym = n_wave / n_sym;
 
     // Integrate phase and generate the sinusoidal waveform.
@@ -170,4 +162,5 @@ void synth_gfsk_offset(const uint8_t *symbols, int n_sym, float f0,
     }
 
     free(dphi);
+    return n_wave;
 }

@@ -46,7 +46,7 @@
 int ft8_snr(const waterfall_t* wf, const candidate_t* candidate);
 
 // Defined in ft8af_glue/gfsk.c.
-void synth_gfsk_offset(const uint8_t* symbols, int n_sym, float f0,
+int synth_gfsk_offset(const uint8_t* symbols, int n_sym, float f0,
                        float symbol_bt, float symbol_period,
                        int signal_rate, float* signal, int offset);
 int synth_gfsk_output_len(int n_sym, float symbol_period, int signal_rate);
@@ -147,9 +147,8 @@ int ft8_core_synth_gfsk(const uint8_t tones[FT8_CORE_NUM_TONES],
     int out_len = synth_gfsk_output_len(FT8_CORE_NUM_TONES, FT8_CORE_SYMBOL_PERIOD, sample_rate);
     if (out_len <= 0 || out_len > signal_cap)
         return 0;
-    synth_gfsk_offset(tones, FT8_CORE_NUM_TONES, freq_hz, FT8_CORE_SYMBOL_BT,
-                      FT8_CORE_SYMBOL_PERIOD, sample_rate, signal_out, 0);
-    return out_len;
+    return synth_gfsk_offset(tones, FT8_CORE_NUM_TONES, freq_hz, FT8_CORE_SYMBOL_BT,
+                             FT8_CORE_SYMBOL_PERIOD, sample_rate, signal_out, 0);
 }
 
 int ft8_core_synth_gfsk_pcm16(const uint8_t tones[FT8_CORE_NUM_TONES],
@@ -166,8 +165,11 @@ int ft8_core_synth_gfsk_pcm16(const uint8_t tones[FT8_CORE_NUM_TONES],
     if (!fbuf)
         return 0;
 
-    synth_gfsk_offset(tones, FT8_CORE_NUM_TONES, freq_hz, FT8_CORE_SYMBOL_BT,
-                      FT8_CORE_SYMBOL_PERIOD, sample_rate, fbuf, 0);
+    if (ft8_core_synth_gfsk(tones, freq_hz, sample_rate, fbuf, out_len) != out_len)
+    {
+        free(fbuf);
+        return 0;
+    }
 
     float scale = amplitude * 32767.0f;
     for (int i = 0; i < out_len; ++i)

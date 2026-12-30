@@ -104,9 +104,11 @@ void ft8_core_add_crc(const uint8_t payload[FT8_CORE_PAYLOAD_BYTES],
 void ft8_core_encode_tones(const uint8_t payload[FT8_CORE_PAYLOAD_BYTES],
                            uint8_t tones_out[FT8_CORE_NUM_TONES]);
 int ft8_core_waveform_sample_count(int sample_rate);
+/// Returns the full sample count on success, zero on failure.
 int ft8_core_synth_gfsk(const uint8_t tones[FT8_CORE_NUM_TONES],
                         float freq_hz, int sample_rate,
                         float* signal_out, int signal_cap);
+/// Returns the full sample count on success, zero on failure. No partial PCM is emitted.
 int ft8_core_synth_gfsk_pcm16(const uint8_t tones[FT8_CORE_NUM_TONES],
                               float freq_hz, int sample_rate,
                               float amplitude, int16_t* pcm_out, int pcm_cap);
