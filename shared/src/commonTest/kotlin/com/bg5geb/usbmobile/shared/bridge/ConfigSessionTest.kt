@@ -77,6 +77,31 @@ class ConfigSessionTest {
     }
 
     @Test
+    fun storageTimeoutKeepsDraftAndBlocksReplaysUntilReadback() = runTest {
+        device { session, network ->
+            val control = network.control
+            val edited = session.refresh().settings.withSpeed(32)
+            session.editConfig(edited)
+            control.storage = 0x10c
+            session.submitConfig(edited)
+            advanceTimeBy(11_000)
+            val pending = session.currentState
+            assertFalse(pending.saving)
+            assertEquals(ChangeState.UNCONFIRMED, pending.saveNotice?.change)
+            assertEquals(edited, pending.draft)
+            assertFalse(pending.canApply)
+            assertFalse(pending.canChooseModel)
+            session.submitConfig(edited)
+            control.storage = 0
+            session.refresh()
+            assertTrue(session.currentState.canEdit)
+            assertNull(session.currentState.draft)
+            assertEquals(ChangeState.IDLE, session.currentState.configChange)
+            assertEquals(1, control.writes(Op.APPLY).size)
+        }
+    }
+
+    @Test
     fun persistenceFailureRestoresActionsOnceAndRetryUsesEffectiveValues() = runTest {
         device { session, network ->
             val control = network.control

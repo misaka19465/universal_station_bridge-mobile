@@ -34,9 +34,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+
+private const val STORAGE_CONFIRM_TIMEOUT_MS = 10_000L
 
 /** 一个接口盒共用一个会话。连接和恢复进度由 [state] 发布，销毁持有者时调用 [close]。 */
 class DeviceSession internal constructor(
@@ -204,11 +207,14 @@ class DeviceSession internal constructor(
                 owner.device.audio.stop()
                 val applied = owner.device.control.submit(edits)
                 if (applied.status.storage == Storage.SAVING) {
-                    state.first {
-                        val latest = it.snapshot
-                        latest == null || latest.connection !== applied.connection ||
-                            !edits.samePreset(latest) || latest.status.storage != Storage.SAVING
-                    }
+                    // NOTE: 轮询仍有响应时单次请求不会超时。保留未确认的编辑，由后续状态确认存储结果。
+                    withTimeoutOrNull(STORAGE_CONFIRM_TIMEOUT_MS) {
+                        state.first {
+                            val latest = it.snapshot
+                            latest == null || latest.connection !== applied.connection ||
+                                !edits.samePreset(latest) || latest.status.storage != Storage.SAVING
+                        }
+                    } ?: throw BridgeException(Failure.TIMEOUT)
                 }
             }
             mutableState.update {

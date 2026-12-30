@@ -156,10 +156,10 @@ data class SessionState(
 
     val outputs: Int? get() = snapshot?.status?.outputs
     val canConnect get() = connection == Connection.CLOSED || connection == Connection.FAILED
-    val saving get() = configChange == ChangeState.APPLYING || snapshot?.status?.storage == Storage.SAVING
+    val saving get() = configChange == ChangeState.APPLYING
     val showSaveActions get() = saving || draft != null || canRetrySave
     private val canChange get() = connection == Connection.CONNECTED && control.connection == Connection.CONNECTED &&
-        modelChange != ChangeState.APPLYING && !saving
+        modelChange != ChangeState.APPLYING && !saving && snapshot?.status?.storage != Storage.SAVING
     val canChooseModel get() = canChange && draft == null && snapshot?.presetState?.selectable == true
     val canEdit get() = canChange && snapshot?.presetState == PresetState.SELECTED &&
         draft?.let { it.base.connection === snapshot.connection && it.samePreset(snapshot) } != false
@@ -179,8 +179,13 @@ internal fun SessionState.syncEdits(): SessionState {
     if (configChange == ChangeState.APPLYING) return this
     if (local.base.connection !== latest.connection) return copy(draft = null)
     if (!local.samePreset(latest)) return this
+    if (configChange == ChangeState.UNCONFIRMED && latest.status.storage == Storage.SAVING) return this
     val merged = local.merged(latest)
     val pending = merged.takeIf { it.config != latest.config || latest.status.storage == Storage.FAILED }
+    if (configChange == ChangeState.UNCONFIRMED && pending == null && latest.status.storage == Storage.SAVED) {
+        return copy(draft = null, configChange = ChangeState.IDLE,
+            saveNotice = saveNotice?.takeUnless { it.change == ChangeState.UNCONFIRMED })
+    }
     return if (pending === draft) this else copy(draft = pending)
 }
 
