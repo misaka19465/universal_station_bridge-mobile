@@ -441,6 +441,25 @@ class RadioFrequencySessionTest {
     }
 
     @Test
+    fun pendingHandshakeRechecksMappingBeforeTheNextControlPoll() = runTest {
+        val transport = FakeBridgeTransport(
+            slot = 7, model = RadioName.FT450D, defaultA = TargetKind.RS232, rs232 = Rs232.FT450D,
+            portA = SerialPortState(SerialTarget(TargetKind.RS232), ready = true, capabilities = 7,
+                coding = LineCoding(4800, 8, 0, 2), pendingLinesPolls = 1),
+        )
+        withRigSession(transport) { device, rig ->
+            rig.start()
+            runCurrent()
+            assertEquals(0, transport.portA.pendingLinesPolls)
+            transport.pttWs = Mapping.A_RTS
+            transport.epoch++
+            advanceTimeBy(100)
+            assertEquals(Mapping.A_RTS, device.currentState.snapshot?.config?.ptt?.webSocket)
+            assertTrue(transport.signalCommands.isEmpty())
+        }
+    }
+
+    @Test
     fun rtsMappedToPttPreventsAssertingHardwareHandshakeRts() = runTest {
         val transport = FakeBridgeTransport(
             slot = 7,

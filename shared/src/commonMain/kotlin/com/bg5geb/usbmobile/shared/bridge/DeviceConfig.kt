@@ -111,6 +111,11 @@ data class DeviceConfig(
 ) {
     val gain get() = if (preset == Preset.VOICE) voice else digital
 
+    internal fun rtsMapped(port: Port): Boolean {
+        val line = if (port == Port.A) Mapping.A_RTS else Mapping.B_RTS
+        return ptt.usb == line || cw.usb == line || ptt.webSocket == line || cw.webSocket == line
+    }
+
     internal fun valid(): Boolean =
         slot in 0..8 && model in 0..31 && wpm in 5..60 && voice.valid() && digital.valid() &&
             ptt.valid() && cw.valid() && (ptt.usage == 0 || ptt.usage != cw.usage) &&

@@ -19,16 +19,16 @@ package com.bg5geb.usbmobile.shared.radio
 import com.bg5geb.usbmobile.shared.bridge.BridgeException
 import com.bg5geb.usbmobile.shared.bridge.ChangeState
 import com.bg5geb.usbmobile.shared.bridge.Connection
-import com.bg5geb.usbmobile.shared.bridge.DeviceConfig
 import com.bg5geb.usbmobile.shared.bridge.DeviceSession
 import com.bg5geb.usbmobile.shared.bridge.DeviceSnapshot
 import com.bg5geb.usbmobile.shared.bridge.Direction
+import com.bg5geb.usbmobile.shared.bridge.LINE_PENDING
 import com.bg5geb.usbmobile.shared.bridge.LineCoding
 import com.bg5geb.usbmobile.shared.bridge.Lines
-import com.bg5geb.usbmobile.shared.bridge.Mapping
 import com.bg5geb.usbmobile.shared.bridge.Port
 import com.bg5geb.usbmobile.shared.bridge.RadioName
 import com.bg5geb.usbmobile.shared.bridge.ResultCode
+import com.bg5geb.usbmobile.shared.bridge.SIGNAL_RTS
 import com.bg5geb.usbmobile.shared.bridge.SerialChunk
 import com.bg5geb.usbmobile.shared.bridge.SerialTarget
 import com.bg5geb.usbmobile.shared.bridge.SessionState
@@ -610,10 +610,12 @@ class RadioFrequencySession internal constructor(
                 }
             } else {
                 val prevConfig = previousState.snapshot?.config
-                val rtsMappedNow = isPortRtsMapped(snapshot.config, port)
+                val rtsMappedNow = snapshot.config.rtsMapped(port)
                 val rtsMappingChanged = prevConfig != null &&
-                    isPortRtsMapped(prevConfig, port) != rtsMappedNow
+                    prevConfig.rtsMapped(port) != rtsMappedNow
                 if (rtsMappingChanged) {
+                    routeGeneration++
+                    immediatePollRequested = true
                     // NOTE: 固件在 RTS 键控映射变化时会执行 DROP_TX 撤销物理 RTS 输出，需使配置缓存失效以便恢复握手。
                     configuredSignature = null
                     if (rtsMappedNow && assertedRtsPort == port) {
@@ -969,7 +971,7 @@ class RadioFrequencySession internal constructor(
         startGen: Long,
     ): Boolean {
         val portStatus = snapshot.status.port(port)
-        val rtsMapped = isPortRtsMapped(snapshot.config, port)
+        val rtsMapped = snapshot.config.rtsMapped(port)
         val wantsRtsHandshake = (portStatus.capabilities and CAP_RTS_HANDSHAKE) != 0 && !rtsMapped
         val signature = SerialSetupSignature(
             routeGeneration = startGen,
@@ -1009,7 +1011,7 @@ class RadioFrequencySession internal constructor(
                 val needsRts = wantsRtsHandshake &&
                     ((currentLines.webSocket and SIGNAL_RTS) == 0 || (currentLines.outputs and SIGNAL_RTS) == 0)
                 if (needsRts) {
-                    if (!setSignalsWithBusyRetry(port, currentLines.webSocket or SIGNAL_RTS, route, startGen, deadline)) {
+                    if (!assertRtsWithBusyRetry(port, snapshot, route, startGen, deadline)) {
                         return false
                     }
                     assertedRtsPort = port
@@ -1071,9 +1073,9 @@ class RadioFrequencySession internal constructor(
         }
     }
 
-    private suspend fun setSignalsWithBusyRetry(
+    private suspend fun assertRtsWithBusyRetry(
         port: Port,
-        signals: Int,
+        base: DeviceSnapshot,
         route: RouteContext,
         startGen: Long,
         deadline: TimeMark,
@@ -1081,8 +1083,11 @@ class RadioFrequencySession internal constructor(
         while (true) {
             if (!canProceed(startGen, route)) return false
             try {
-                deviceSession.setSignals(port, signals)
-                return true
+                deviceSession.handshakeRts(base, port, asserted = true) { latest ->
+                    canProceed(startGen, route) && canUseSerialNow(latest, route) &&
+                        (latest.snapshot?.status?.port(port)?.capabilities ?: 0) and CAP_RTS_HANDSHAKE != 0
+                }
+                return canProceed(startGen, route)
             } catch (error: BridgeException) {
                 if (error.code != ResultCode.BUSY) return false
                 val remaining = config.commandTimeoutMillis - deadline.elapsedNow().inWholeMilliseconds
@@ -1119,13 +1124,13 @@ class RadioFrequencySession internal constructor(
         assertedRtsPort = null
         val snapshot = deviceSession.currentState.snapshot ?: return
         // 若 RTS 已被映射给键控，不再触碰该控制线，由固件和键控模块独立管理。
-        if (isPortRtsMapped(snapshot.config, port)) return
+        if (snapshot.config.rtsMapped(port)) return
         try {
             withTimeoutOrNull(config.commandTimeoutMillis) {
-                val current = deviceSession.lines(port)
-                if (current.webSocket and SIGNAL_RTS != 0) {
-                    deviceSession.setSignals(port, current.webSocket and SIGNAL_RTS.inv())
+                if (snapshot.connection !== currentRoute?.connection || snapshot.status.port(port).target != currentRoute?.target) {
+                    return@withTimeoutOrNull
                 }
+                deviceSession.handshakeRts(snapshot, port, asserted = false) { true }
             }
         } catch (_: BridgeException) {
             // 断开或端口未就绪时固件会自动撤销 WebSocket 控制线请求。
@@ -1359,7 +1364,7 @@ class RadioFrequencySession internal constructor(
         val port = route.port ?: return false
         val snapshot = sessionState.snapshot ?: return false
         if (!isDeviceReachable(sessionState)) return false
-        if (sessionState.modelChange == ChangeState.APPLYING) return false
+        if (sessionState.modelChange == ChangeState.APPLYING || sessionState.configChange == ChangeState.APPLYING) return false
         if (isTransmittingNow(sessionState)) return false
         if (!snapshot.status.port(port).ready) return false
         return portEndpointConnection(sessionState, port) == Connection.CONNECTED
@@ -1368,18 +1373,8 @@ class RadioFrequencySession internal constructor(
     private fun portEndpointConnection(sessionState: SessionState, port: Port): Connection =
         if (port == Port.A) sessionState.a.connection else sessionState.b.connection
 
-    private fun isPortRtsMapped(config: DeviceConfig, port: Port): Boolean {
-        val rtsLine = if (port == Port.A) Mapping.A_RTS else Mapping.B_RTS
-        return config.ptt.usb == rtsLine ||
-            config.cw.usb == rtsLine ||
-            config.ptt.webSocket == rtsLine ||
-            config.cw.webSocket == rtsLine
-    }
-
     private companion object {
-        const val SIGNAL_RTS = 2
         const val CAP_RTS_HANDSHAKE = 4
-        const val LINE_PENDING = 16
         const val BUSY_RETRY_DELAY_MS = 20L
     }
 }

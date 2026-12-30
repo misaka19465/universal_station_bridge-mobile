@@ -20,6 +20,9 @@ import io.ktor.websocket.Frame
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
+internal const val SIGNAL_RTS = 2
+internal const val LINE_PENDING = 16
+
 /** 同一串口可在回执前后异步返回任意分块。连接或路由变化后应丢弃未解析完的帧。 */
 class SerialChunk internal constructor(val port: Port, val stream: Long, val bytes: ByteArray)
 
@@ -55,6 +58,34 @@ internal class SerialClient(
     suspend fun signals(value: Int) {
         if (value !in 0..3) reject(ResultCode.INVALID)
         send(Frame.Text("signals $value"), "signals", release = value == 0)
+    }
+
+    /** 自动握手必须绑定原始控制快照。普通 signals 仍允许操作者显式键控。 */
+    suspend fun handshakeRts(
+        control: ControlClient,
+        base: DeviceSnapshot,
+        asserted: Boolean,
+        valid: (SessionState) -> Boolean,
+    ) {
+        val serialPeer = link.current ?: reject(ResultCode.NOT_READY)
+        val controlPeer = control.link.current ?: reject(ResultCode.NOT_READY)
+        if (base.connection !== controlPeer.identity) reject(ResultCode.STALE)
+        serialPeer.transaction {
+            val lines = serialReply(serialPeer.request(Frame.Text("lines")).text(), "lines")!!
+            if (asserted && (lines.outputs and LINE_PENDING != 0 || lines.credit == 0)) reject(ResultCode.BUSY)
+            // NOTE: 锁内回读配置，把自动握手和本机的配置写入串行化，避免等待期间映射已切换。
+            controlPeer.transaction {
+                val latest = control.sync(controlPeer)
+                val current = state.value
+                if (!base.matches(latest) || current.snapshot?.matches(latest) != true ||
+                    current.configChange == ChangeState.APPLYING || current.modelChange == ChangeState.APPLYING ||
+                    latest.config.rtsMapped(port) || !latest.status.port(port).ready || !valid(current)
+                ) reject(ResultCode.STALE)
+                val value = if (asserted) lines.webSocket or SIGNAL_RTS else lines.webSocket and SIGNAL_RTS.inv()
+                serialReply(serialPeer.request(Frame.Text("signals $value")).text(), "signals")
+                Unit
+            }
+        }
     }
 
     suspend fun write(bytes: ByteArray): Int {

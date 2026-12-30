@@ -261,6 +261,16 @@ class DeviceSession internal constructor(
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun setSignals(port: Port, value: Int) = device().serial(port).signals(value)
 
+    internal suspend fun handshakeRts(
+        base: DeviceSnapshot,
+        port: Port,
+        asserted: Boolean,
+        valid: (SessionState) -> Boolean,
+    ) {
+        val device = device()
+        device.serial(port).handshakeRts(device.control, base, asserted, valid)
+    }
+
     /**
      * 与电脑 USB接口共用发送队列，长消息可能与另一端的数据交错。两端都能收到电台的应答。
      * 成功时返回确认提交长度。失败见 [BridgeException.confirmedBytes]，不得据此推断电台已执行。
