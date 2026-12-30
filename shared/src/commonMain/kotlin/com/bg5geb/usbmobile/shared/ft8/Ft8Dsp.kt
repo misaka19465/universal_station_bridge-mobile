@@ -55,15 +55,17 @@ interface Ft8Dsp {
         maxFreqHz: Int = Ft8Constants.MAX_FREQ_HZ,
     ): Ft8NativeDecoder?
 
+    /** 创建频谱分析器，原生资源不足时返回 null。 */
     fun createSpectrum(
         window: Ft8FftWindow = Ft8FftWindow.HANN,
         averaging: Ft8FftAveraging = Ft8FftAveraging.OFF,
-    ): Ft8NativeSpectrum
+    ): Ft8NativeSpectrum?
 
+    /** 创建抽取器，原生资源不足时返回 null。 */
     fun createDecimator(
         ratio: Int = Ft8Constants.DECIMATION_RATIO,
         tapsPerRatio: Int = 8,
-    ): Ft8NativeDecimator
+    ): Ft8NativeDecimator?
 
     fun resampleOneshotLen(inputLength: Int, fromRate: Int, toRate: Int): Int
     fun resampleOneshotFloat(input: FloatArray, fromRate: Int, toRate: Int): FloatArray

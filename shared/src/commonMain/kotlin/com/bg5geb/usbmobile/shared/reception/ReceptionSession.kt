@@ -31,6 +31,7 @@ import com.bg5geb.usbmobile.shared.ft8.Ft8CallsignHashMap
 import com.bg5geb.usbmobile.shared.ft8.Ft8Constants
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.ft8.Ft8Dsp
+import com.bg5geb.usbmobile.shared.ft8.Ft8DspUnavailable
 import com.bg5geb.usbmobile.shared.ft8.Ft8FftAveraging
 import com.bg5geb.usbmobile.shared.ft8.Ft8FftWindow
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
@@ -309,13 +310,17 @@ class ReceptionSession internal constructor(
         anchorMark = timeSource.markNow()
 
         dsp?.let { backend ->
-            ft8Pipeline = Ft8AudioPipeline(
-                dsp = backend,
-                window = preferences.fftWindow,
-                averaging = preferences.fftAveraging,
-                denoiseSpectrum = preferences.noiseReduction,
-                emitEarlyWindow = emitEarlyWindow,
-            )
+            ft8Pipeline = try {
+                Ft8AudioPipeline(
+                    dsp = backend,
+                    window = preferences.fftWindow,
+                    averaging = preferences.fftAveraging,
+                    denoiseSpectrum = preferences.noiseReduction,
+                    emitEarlyWindow = emitEarlyWindow,
+                )
+            } catch (_: Ft8DspUnavailable) {
+                null
+            }
             updateFt8Decoder()
         }
 

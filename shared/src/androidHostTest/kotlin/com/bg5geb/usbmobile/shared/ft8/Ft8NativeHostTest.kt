@@ -253,7 +253,7 @@ class Ft8NativeHostTest {
         val captured = mutableListOf<Ft8CapturedSlot>()
         val reference = FloatArray(3002 * 120)
         Ft8AudioPipeline(dsp, emitEarlyWindow = false).use { pipeline ->
-            dsp.createDecimator(4, 8).use { decimator ->
+            requireNotNull(dsp.createDecimator(4, 8)).use { decimator ->
                 for (i in 0 until 3002) {
                     block.fill((i * 73).toShort())
                     decimator.processInt16(block).copyInto(reference, i * 120)
@@ -277,7 +277,7 @@ class Ft8NativeHostTest {
         val up48k = dsp.resampleOneshotFloat(tone12k, Ft8Constants.SAMPLE_RATE, Ft8Constants.USB_SAMPLE_RATE)
         assertEquals(48_000, up48k.size)
         // Decimate back to 12 kHz and verify signal survives cleanly in passband
-        val back12k = dsp.createDecimator(4, 8).use { it.processFloat(up48k) }
+        val back12k = requireNotNull(dsp.createDecimator(4, 8)).use { it.processFloat(up48k) }
         assertEquals(12_000, back12k.size)
         val rms = kotlin.math.sqrt(back12k.drop(500).take(10_000).map { it * it }.average())
         assertTrue(rms > 0.65 && rms < 0.75, "Expected unity passband RMS ~0.707, got $rms")

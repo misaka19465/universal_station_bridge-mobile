@@ -34,8 +34,6 @@ class Ft8AudioPipeline(
     private val denoiseSpectrum: Boolean = false,
     private val emitEarlyWindow: Boolean = true,
 ) : AutoCloseable {
-    private val decimator = dsp.createDecimator(Ft8Constants.DECIMATION_RATIO, tapsPerRatio = 8)
-    private val spectrum = dsp.createSpectrum(window, averaging)
     private var denoise = denoiseSpectrum
     private var closed = false
 
@@ -61,6 +59,16 @@ class Ft8AudioPipeline(
             field = value
             if (!value) abandonSlot()
         }
+
+    // NOTE: Kotlin 缓冲区先于原生资源分配，构造未完成时由已取得句柄的一方负责回滚。
+    private val decimator = dsp.createDecimator(Ft8Constants.DECIMATION_RATIO, tapsPerRatio = 8)
+        ?: throw Ft8DspUnavailable()
+    private val spectrum = try {
+        dsp.createSpectrum(window, averaging) ?: throw Ft8DspUnavailable()
+    } catch (error: Throwable) {
+        decimator.close()
+        throw error
+    }
 
     /** 当前正在采集的 UTC 周期起点（毫秒）；未启动或尚无样本时为 null。 */
     val activeSlotUtcMillis: Long?
@@ -307,8 +315,11 @@ class Ft8AudioPipeline(
     override fun close() {
         if (!closed) {
             closed = true
-            decimator.close()
-            spectrum.close()
+            try {
+                spectrum.close()
+            } finally {
+                decimator.close()
+            }
         }
     }
 }

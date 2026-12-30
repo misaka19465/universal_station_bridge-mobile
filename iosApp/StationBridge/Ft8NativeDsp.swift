@@ -134,11 +134,11 @@ final class IosFt8Dsp: NSObject, Ft8Dsp, @unchecked Sendable {
     )
   }
 
-  func createSpectrum(window: Ft8FftWindow, averaging: Ft8FftAveraging) -> any Ft8NativeSpectrum {
+  func createSpectrum(window: Ft8FftWindow, averaging: Ft8FftAveraging) -> (any Ft8NativeSpectrum)? {
     IosFt8Spectrum(window: window.nativeCode, averaging: averaging.nativeCode)
   }
 
-  func createDecimator(ratio: Int32, tapsPerRatio: Int32) -> any Ft8NativeDecimator {
+  func createDecimator(ratio: Int32, tapsPerRatio: Int32) -> (any Ft8NativeDecimator)? {
     IosFt8Decimator(ratio: max(1, ratio), tapsPerRatio: tapsPerRatio)
   }
 
@@ -353,8 +353,9 @@ private final class IosFt8Decoder: NSObject, Ft8NativeDecoder, @unchecked Sendab
 private final class IosFt8Spectrum: NSObject, Ft8NativeSpectrum, @unchecked Sendable {
   private var handle: OpaquePointer?
 
-  init(window: Int32, averaging: Int32) {
+  init?(window: Int32, averaging: Int32) {
     handle = ft8_core_spectrum_create(window, averaging)
+    guard handle != nil else { return nil }
   }
 
   deinit {
@@ -419,9 +420,10 @@ private final class IosFt8Decimator: NSObject, Ft8NativeDecimator, @unchecked Se
   private var handle: OpaquePointer?
   private let ratio: Int
 
-  init(ratio: Int32, tapsPerRatio: Int32) {
+  init?(ratio: Int32, tapsPerRatio: Int32) {
     self.ratio = max(1, Int(ratio))
     handle = ft8_core_decimator_create(ratio, tapsPerRatio)
+    guard handle != nil else { return nil }
   }
 
   deinit {

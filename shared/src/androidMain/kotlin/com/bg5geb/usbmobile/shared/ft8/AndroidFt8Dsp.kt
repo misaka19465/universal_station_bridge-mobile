@@ -179,16 +179,16 @@ object AndroidFt8Dsp : Ft8Dsp {
     override fun createSpectrum(
         window: Ft8FftWindow,
         averaging: Ft8FftAveraging,
-    ): Ft8NativeSpectrum {
+    ): Ft8NativeSpectrum? {
         val handle = jni().spectrumCreate(window.nativeCode, averaging.nativeCode)
-        check(handle != 0L) { "Failed to create native FT8 spectrum analyzer" }
+        if (handle == 0L) return null
         return JniSpectrum(handle)
     }
 
-    override fun createDecimator(ratio: Int, tapsPerRatio: Int): Ft8NativeDecimator {
+    override fun createDecimator(ratio: Int, tapsPerRatio: Int): Ft8NativeDecimator? {
         val safeRatio = ratio.coerceAtLeast(1)
         val handle = jni().decimatorCreate(safeRatio, tapsPerRatio)
-        check(handle != 0L) { "Failed to create native FT8 decimator" }
+        if (handle == 0L) return null
         return JniDecimator(handle, safeRatio)
     }
 

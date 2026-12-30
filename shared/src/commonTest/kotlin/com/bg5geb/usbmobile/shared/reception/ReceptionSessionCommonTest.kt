@@ -310,6 +310,20 @@ class ReceptionSessionCommonTest {
     }
 
     @Test
+    fun spectrumAllocationFailureReleasesDecimatorOnce() = runTest {
+        val backend = FakeFt8Dsp()
+        var closed = 0
+        assertUnavailable(object : Ft8Dsp by backend {
+            override fun createDecimator(ratio: Int, tapsPerRatio: Int) =
+                object : Ft8NativeDecimator by backend.createDecimator(ratio, tapsPerRatio) {
+                    override fun close() { closed++ }
+                }
+            override fun createSpectrum(window: Ft8FftWindow, averaging: Ft8FftAveraging) = null
+        })
+        assertEquals(1, closed)
+    }
+
+    @Test
     fun decoderAllocationFailureReportsUnavailable() = runTest {
         assertUnavailable(object : Ft8Dsp by FakeFt8Dsp() {
             override fun createDecoder(sampleRate: Int, maxSamples: Int, minFreqHz: Int, maxFreqHz: Int) = null
