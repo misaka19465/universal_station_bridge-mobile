@@ -104,7 +104,17 @@ internal class Wire(val id: Endpoint) : Socket {
     }
 }
 
+internal val testDeviceInfo = DeviceInfo(1, "USB", "esp32c3", "02:A0:05:00:1A:2B", "USB-001A2B", "dev", "1234abcd", 3)
+
 internal class Network : Transport {
+    var info: DeviceInfo? = testDeviceInfo
+    var queries = 0
+    var onQuery: suspend (Int) -> Unit = {}
+    override suspend fun deviceInfo(): DeviceInfo? {
+        onQuery(++queries)
+        return info
+    }
+
     val sockets = mutableMapOf<Endpoint, Wire>()
     val attempts = mutableListOf<Endpoint>()
     val blocked = mutableSetOf<Endpoint>()

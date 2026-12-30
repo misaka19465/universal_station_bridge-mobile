@@ -15,6 +15,15 @@
     <string name="check_network">USB 未响应。请确认手机仍连着对应的 USB 热点，再重试。</string>
     <string name="port_busy">请先断开其他客户端与 USB 的连接，再重试。</string>
     <string name="device_status">USB 状态</string>
+    <string name="device_changed">当前热点属于另一台 USB，已停止自动重连。请核对热点后再重试。</string>
+    <string name="device_info_unavailable">无法确认当前连接的是哪台 USB。请核对热点后手动连接。</string>
+    <string name="manual_reconnect">当前固件不提供设备信息。断线或返回应用后，请手动连接。</string>
+    <string name="device_info">设备信息</string>
+    <string name="hotspot_name">热点名称</string>
+    <string name="hotspot_mac">热点 MAC 地址</string>
+    <string name="wifi_chip">Wi-Fi 芯片</string>
+    <string name="firmware">固件版本</string>
+    <string name="config_version">配置版本</string>
     <string name="usb">电脑USB接口</string>
     <string name="enabled">已开启</string>
     <string name="disabled">已关闭</string>

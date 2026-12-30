@@ -32,6 +32,7 @@ import com.bg5geb.usbmobile.shared.bridge.TargetKind
 import com.bg5geb.usbmobile.shared.bridge.Transport
 import com.bg5geb.usbmobile.shared.bridge.epochBytes
 import com.bg5geb.usbmobile.shared.bridge.put16
+import com.bg5geb.usbmobile.shared.bridge.testDeviceInfo
 import com.bg5geb.usbmobile.shared.bridge.u8
 import com.bg5geb.usbmobile.shared.log.AdifBand
 import io.ktor.websocket.Frame
@@ -120,6 +121,8 @@ class RadioFrequencySessionTest {
             portB.wsSignals = nextPortB.wsSignals
             epoch++
         }
+
+        override suspend fun deviceInfo() = testDeviceInfo
 
         override suspend fun withSocket(endpoint: Endpoint, block: suspend (Socket) -> Unit) {
             val socket = FakeSocket(endpoint)

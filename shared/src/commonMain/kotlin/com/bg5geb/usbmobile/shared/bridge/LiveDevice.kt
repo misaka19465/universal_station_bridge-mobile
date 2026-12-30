@@ -37,6 +37,7 @@ import kotlin.time.TimeSource
 /** 从首次四路握手到整机断联。重连只替换各自的 SocketPeer。 */
 internal class LiveDevice(
     transport: Transport,
+    apMac: String?,
     private val state: MutableStateFlow<SessionState>,
     pcm: MutableSharedFlow<AudioBlock>,
     incoming: MutableSharedFlow<SerialChunk>,
@@ -45,8 +46,9 @@ internal class LiveDevice(
     timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val nextStream = { streams.updateAndGet { it + 1 } }
+    private val handshake = DeviceHandshake(transport, apMac) { info -> state.update { it.copy(deviceInfo = info) } }
     private val links = Endpoint.entries.associateWith { id ->
-        EndpointLink(id, transport) { endpoint -> state.update { it.withEndpoint(id, endpoint) } }
+        EndpointLink(id, transport, handshake) { endpoint -> state.update { it.withEndpoint(id, endpoint) } }
     }
     val control = ControlClient(links.getValue(Endpoint.CONTROL), state)
     val audio = AudioClient(links.getValue(Endpoint.AUDIO), control, state, pcm, nextStream, clock, timeSource)

@@ -1278,7 +1278,7 @@ private fun ReceptionEmptyState(
             title = stringResource(state.connection.label())
             subtitle = when {
                 state.occupied -> stringResource(R.string.port_busy)
-                else -> stringResource(R.string.reception_connect)
+                else -> stringResource(state.identityHelp() ?: R.string.reception_connect)
             }
         }
         receptionState.status == ReceptionStatus.MUTED || state.reception == Reception.MUTED -> {

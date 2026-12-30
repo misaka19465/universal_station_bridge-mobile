@@ -54,6 +54,7 @@ struct ConfigView: View {
             ConnectionButton(connection: state.connection) { session.connect() }
           }
         } label: { Text(state.connection.label) }
+        if let help = state.identityHelp { Text(help).foregroundStyle(.secondary) }
       } else {
         Text("Choose a preset that matches your radio and wiring.")
       }

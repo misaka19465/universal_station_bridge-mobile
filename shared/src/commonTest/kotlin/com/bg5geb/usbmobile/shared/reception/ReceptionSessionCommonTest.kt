@@ -39,6 +39,7 @@ import com.bg5geb.usbmobile.shared.bridge.encodePcm
 import com.bg5geb.usbmobile.shared.bridge.epochBytes
 import com.bg5geb.usbmobile.shared.bridge.put16
 import com.bg5geb.usbmobile.shared.bridge.statusBytes
+import com.bg5geb.usbmobile.shared.bridge.testDeviceInfo
 import com.bg5geb.usbmobile.shared.bridge.u8
 import com.bg5geb.usbmobile.shared.ft8.Ft8Constants
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
@@ -150,6 +151,8 @@ class ReceptionSessionCommonTest {
     }
 
     private class FakeTransport : Transport {
+        override suspend fun deviceInfo() = testDeviceInfo
+
         val sockets = mutableMapOf<Endpoint, FakeWire>()
         val openCounts = mutableMapOf<Endpoint, Int>()
         var failEndpoint: Pair<Endpoint, Failure>? = null

@@ -54,6 +54,7 @@ import com.bg5geb.usbmobile.shared.bridge.ConfigGroup
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.DeviceSession
 import com.bg5geb.usbmobile.shared.bridge.Direction
+import com.bg5geb.usbmobile.shared.bridge.Failure
 import com.bg5geb.usbmobile.shared.bridge.PresetState
 import com.bg5geb.usbmobile.shared.bridge.Reception
 import com.bg5geb.usbmobile.shared.bridge.SessionState
@@ -105,7 +106,24 @@ internal fun ConnectionScreen(
                 AudioMeters(status.meters)
             }
         }
+        if (state.connection == Connection.CONNECTED || state.connection == Connection.RETRYING) {
+            state.deviceInfo?.let { info ->
+                Section(R.string.device_info) {
+                    StatusRow(R.string.hotspot_name, info.ssid)
+                    StatusRow(R.string.hotspot_mac, info.apMac)
+                    StatusRow(R.string.wifi_chip, info.chip)
+                    StatusRow(R.string.firmware, info.firmwareLabel)
+                    StatusRow(R.string.config_version, info.configVersion.toString())
+                }
+            }
+        }
     }
+}
+
+internal fun SessionState.identityHelp() = when (failure) {
+    Failure.DEVICE_CHANGED -> R.string.device_changed
+    Failure.DEVICE_INFO_UNAVAILABLE -> R.string.device_info_unavailable
+    else -> null
 }
 
 @Composable
@@ -120,7 +138,7 @@ private fun ConnectionPanel(state: SessionState, denied: Boolean, connect: () ->
         denied -> R.string.access_denied
         state.control.connection == Connection.RETRYING -> R.string.key_unknown
         state.occupied -> R.string.port_busy
-        state.connection == Connection.FAILED -> R.string.check_network
+        state.connection == Connection.FAILED -> state.identityHelp() ?: R.string.check_network
         else -> null
     }
     Surface(
@@ -141,6 +159,9 @@ private fun ConnectionPanel(state: SessionState, denied: Boolean, connect: () ->
                 }
             }
             if (help != null) Text(stringResource(help))
+            if (state.connection == Connection.CONNECTED && state.deviceInfo == null) {
+                Text(stringResource(R.string.manual_reconnect))
+            }
             if (denied) SettingsButton(appSettings = true)
         }
     }

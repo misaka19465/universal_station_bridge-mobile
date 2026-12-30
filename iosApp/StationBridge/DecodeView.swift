@@ -848,6 +848,7 @@ private struct ReceptionEmptyState: View {
 
   private var subtitle: LocalizedStringKey? {
     if !online {
+      if let message = state.identityHelp { return message }
       return state.occupied
         ? "Disconnect the other client from USB, then try again."
         : "Connect to USB to receive audio from the radio."

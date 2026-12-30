@@ -24,7 +24,7 @@ enum class ResultCode { OK, INVALID, UNSUPPORTED, STALE, DENIED, NOT_READY, BUSY
 
 enum class Failure {
     OCCUPIED, UNREACHABLE, DISCONNECTED, TIMEOUT, MALFORMED, REJECTED,
-    INTERRUPTED, CLOCK_CHANGED, OVERFLOW,
+    INTERRUPTED, CLOCK_CHANGED, OVERFLOW, DEVICE_CHANGED, DEVICE_INFO_UNAVAILABLE,
 }
 
 /** [confirmedBytes] 仅在收到 write 回执时有效。缺少回执时无法推断已执行的长度。 */
@@ -149,6 +149,8 @@ data class SessionState(
     val draft: ConfigDraft? = null,
     val configChange: ChangeState = ChangeState.IDLE,
     val saveNotice: SaveNotice? = null,
+    val deviceInfo: DeviceInfo? = null,
+    val failure: Failure? = null,
 ) {
     /** 静音和全零样本仍是接收中的音频流。仅确认 RX 方向、尚未收到样本时不计入。 */
     val receivingAudio get() = audio.connection == Connection.CONNECTED && direction == Direction.RX &&
@@ -208,11 +210,12 @@ internal fun SessionState.withEndpoint(id: Endpoint, value: EndpointState): Sess
         Endpoint.B -> copy(b = value)
     }
     val connections = listOf(changed.control, changed.audio, changed.a, changed.b)
+    val failed = connections.firstOrNull { it.connection == Connection.FAILED }
     val status = when {
-        connections.any { it.connection == Connection.FAILED } -> Connection.FAILED
+        failed != null -> Connection.FAILED
         connections.any { it.connection == Connection.RETRYING } -> Connection.RETRYING
         connections.all { it.connection == Connection.CONNECTED } -> Connection.CONNECTED
         else -> Connection.CONNECTING
     }
-    return changed.copy(connection = status)
+    return changed.copy(connection = status, failure = failed?.failure)
 }

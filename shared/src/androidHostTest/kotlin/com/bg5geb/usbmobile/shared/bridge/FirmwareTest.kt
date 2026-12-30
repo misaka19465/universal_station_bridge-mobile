@@ -39,15 +39,13 @@ class FirmwareTest {
         import sys
         from ws_fixture import server
         with server(sys.argv[2]) as open_ws:
-            with open_ws("a") as probe:
-                port = probe.remote_address[1]
-                if sys.argv[3] != "busy":
-                    probe.close()
-                print("PORT", port, flush=True)
+            from contextlib import nullcontext
+            with open_ws("a") if sys.argv[3] == "busy" else nullcontext():
+                print("PORT", open_ws.port, flush=True)
                 sys.stdin.readline()
     """.trimIndent()
 
-    private class Connections(private val client: WebSocketTransport) : Transport by client {
+    private class Connections(private val client: BridgeTransport) : Transport by client {
         val sockets = ConcurrentHashMap<Endpoint, Socket>()
 
         override suspend fun withSocket(endpoint: Endpoint, block: suspend (Socket) -> Unit) =
@@ -73,7 +71,7 @@ class FirmwareTest {
         try {
             val lines = process.inputStream.bufferedReader()
             val port = lines.lineSequence().first { it.startsWith("PORT ") }.substringAfter(' ').toInt()
-            val transport = Connections(WebSocketTransport("ws://127.0.0.1:$port"))
+            val transport = Connections(BridgeTransport("127.0.0.1:$port"))
             val session = DeviceSession(transport)
             runBlocking {
                 try {
@@ -97,6 +95,11 @@ class FirmwareTest {
 
     @Test
     fun coldStartSelectApplyAndReadBack() = firmware("factory") {
+        val info = requireNotNull(currentState.deviceInfo)
+        assertEquals("02:A0:05:00:1A:2B", info.apMac)
+        assertEquals("USB-001A2B", info.ssid)
+        assertEquals("linux", info.chip)
+        assertEquals(3, info.configVersion)
         val initial = refresh()
         assertEquals(0, initial.status.model)
         assertEquals(7, initial.status.slot)

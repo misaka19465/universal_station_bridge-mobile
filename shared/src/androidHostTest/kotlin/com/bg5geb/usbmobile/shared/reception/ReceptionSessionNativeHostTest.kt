@@ -27,6 +27,7 @@ import com.bg5geb.usbmobile.shared.bridge.encodePcm
 import com.bg5geb.usbmobile.shared.bridge.epochBytes
 import com.bg5geb.usbmobile.shared.bridge.put16
 import com.bg5geb.usbmobile.shared.bridge.statusBytes
+import com.bg5geb.usbmobile.shared.bridge.testDeviceInfo
 import com.bg5geb.usbmobile.shared.bridge.u8
 import com.bg5geb.usbmobile.shared.ft8.Ft8Constants
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
@@ -100,6 +101,8 @@ class ReceptionSessionNativeHostTest {
     }
 
     private class NativeTransport : Transport {
+        override suspend fun deviceInfo() = testDeviceInfo
+
         val sockets = mutableMapOf<Endpoint, NativeWire>()
         override suspend fun withSocket(endpoint: Endpoint, block: suspend (Socket) -> Unit) {
             val wire = NativeWire(endpoint)

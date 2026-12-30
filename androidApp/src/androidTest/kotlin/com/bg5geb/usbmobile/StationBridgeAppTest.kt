@@ -47,6 +47,8 @@ import com.bg5geb.usbmobile.shared.bridge.ConfigNumber
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.Contact
 import com.bg5geb.usbmobile.shared.bridge.Dac
+import com.bg5geb.usbmobile.shared.bridge.DeviceInfo
+import com.bg5geb.usbmobile.shared.bridge.Failure
 import com.bg5geb.usbmobile.shared.bridge.KeyboardKey
 import com.bg5geb.usbmobile.shared.bridge.RadioModel
 import com.bg5geb.usbmobile.shared.bridge.Rs232
@@ -143,6 +145,27 @@ class StationBridgeAppTest {
         tab(R.string.spectrum).performClick()
         text(R.string.waterfall_toggle_msg).assertIsDisplayed()
         compose.onNodeWithText(txLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun deviceInfoAndReconnectFailureFollowTheSession() {
+        val info = DeviceInfo(1, "USB", "esp32c3", "02:A0:05:00:1A:2B", "USB-001A2B", "dev", "1234abcd", 3)
+        val state = mutableStateOf(SessionState(connection = Connection.CONNECTED, deviceInfo = info))
+        compose.activityRule.scenario.onActivity { activity ->
+            val session = ViewModelProvider(activity)[DeviceViewModel::class.java].session
+            activity.setContent {
+                ConnectionScreen(state.value, false, {}, session, mutableMapOf(), {})
+            }
+        }
+        for (value in listOf(info.ssid, info.apMac, info.chip, info.firmwareLabel)) {
+            compose.onNodeWithText(value, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        }
+        compose.runOnIdle { state.value = SessionState(connection = Connection.FAILED, failure = Failure.DEVICE_CHANGED) }
+        text(R.string.device_info).assertDoesNotExist()
+        text(R.string.device_changed).performScrollTo().assertIsDisplayed()
+        icon(R.string.retry).assertHasClickAction()
+        compose.runOnIdle { state.value = SessionState(connection = Connection.CONNECTED) }
+        text(R.string.manual_reconnect).performScrollTo().assertIsDisplayed()
     }
 
     @Test

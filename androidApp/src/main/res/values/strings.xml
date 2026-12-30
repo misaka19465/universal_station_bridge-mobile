@@ -15,6 +15,15 @@
     <string name="check_network">USB didn’t respond. Check that you’re still on the correct USB hotspot, then retry.</string>
     <string name="port_busy">Disconnect the other client from USB, then try again.</string>
     <string name="device_status">USB status</string>
+    <string name="device_changed">This hotspot belongs to a different USB. Automatic reconnection stopped. Check the hotspot before retrying.</string>
+    <string name="device_info_unavailable">Couldn’t verify which USB is connected. Check the hotspot and reconnect manually.</string>
+    <string name="manual_reconnect">This firmware doesn’t report device information. Reconnect manually after a disconnection or when returning to the app.</string>
+    <string name="device_info">Device information</string>
+    <string name="hotspot_name">Hotspot</string>
+    <string name="hotspot_mac">Hotspot MAC</string>
+    <string name="wifi_chip">Wi-Fi chip</string>
+    <string name="firmware">Firmware</string>
+    <string name="config_version">Configuration version</string>
     <string name="usb">Computer USB port</string>
     <string name="enabled">On</string>
     <string name="disabled">Off</string>

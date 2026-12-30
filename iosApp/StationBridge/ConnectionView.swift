@@ -27,7 +27,7 @@ struct ConnectionView: View {
   @State private var localNetworkDenied = false
 
   private var shouldCheckLocalNetwork: Bool {
-    state.connection == .failed && !state.occupied && scenePhase == .active
+    state.connection == .failed && !state.occupied && state.identityHelp == nil && scenePhase == .active
   }
 
   var body: some View {
@@ -48,6 +48,8 @@ struct ConnectionView: View {
         }
         if let help {
           Text(help).foregroundStyle(.secondary)
+        } else if state.connection == .connected && state.deviceInfo == nil {
+          Text("This firmware doesn’t report device information. Reconnect manually after a disconnection or when returning to the app.").foregroundStyle(.secondary)
         }
         if localNetworkDenied,
           let url = URL(string: UIApplication.openSettingsURLString)
@@ -82,6 +84,15 @@ struct ConnectionView: View {
           AudioMeters(meters: status.meters)
         }
       }
+      if state.connection == .connected || state.connection == .retrying, let info = state.deviceInfo {
+        Section("Device information") {
+          LabeledContent("Hotspot", value: info.ssid)
+          LabeledContent("Hotspot MAC", value: info.apMac)
+          LabeledContent("Wi-Fi chip", value: info.chip)
+          LabeledContent("Firmware", value: info.firmwareLabel)
+          LabeledContent("Configuration version", value: String(info.configVersion))
+        }
+      }
     }
     .safeAreaInset(edge: .bottom, alignment: .trailing) {
       ConfigActions(state: state, session: session)
@@ -103,6 +114,7 @@ struct ConnectionView: View {
   }
 
   private var help: LocalizedStringKey? {
+    if let message = state.identityHelp { return message }
     if localNetworkDenied {
       return "In App Settings, allow Local Network so the app can reach USB."
     }
@@ -154,6 +166,12 @@ struct ConnectionButton: View {
 }
 
 extension SessionState {
+  var identityHelp: LocalizedStringKey? {
+    if failure == .deviceChanged { return "This hotspot belongs to a different USB. Automatic reconnection stopped. Check the hotspot before retrying." }
+    if failure == .deviceInfoUnavailable { return "Couldn’t verify which USB is connected. Check the hotspot and reconnect manually." }
+    return nil
+  }
+
   var audioLabel: LocalizedStringKey {
     if audio.connection != .connected && audio.connection != .closed { return audio.connection.label }
     switch direction {

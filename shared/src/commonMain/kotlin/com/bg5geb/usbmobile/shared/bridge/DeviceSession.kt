@@ -48,7 +48,7 @@ class DeviceSession internal constructor(
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
-    constructor() : this(WebSocketTransport("ws://192.168.4.1:80"))
+    constructor() : this(BridgeTransport("192.168.4.1:80"))
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow(SessionState())
@@ -63,8 +63,13 @@ class DeviceSession internal constructor(
     val serialData = serial.asSharedFlow()
     val currentState get() = state.value
 
-    private data class Demand(val requested: Boolean = false, val foreground: Boolean = true, val attempt: Long = 0)
-    private class Active(val attempt: Long, val device: LiveDevice)
+    private data class Demand(
+        val requested: Boolean = false,
+        val foreground: Boolean = true,
+        val attempt: Long = 0,
+        val resumeMac: String? = null,
+    )
+    private class Active(val attempt: Long, val device: LiveDevice, val apMac: String?)
 
     private val runner = scope.launch {
         var lastClose: TimeMark? = null
@@ -76,8 +81,14 @@ class DeviceSession internal constructor(
             mutableState.update { it.reset(Connection.CONNECTING) }
             // NOTE: 固件异步释放独占连接，立即重新握手可能收到旧连接的 409 或断连。
             lastClose?.let { delay(100 - it.elapsedNow().inWholeMilliseconds) }
-            val device = LiveDevice(transport, mutableState, audio, serial, streams, clock, timeSource)
-            active.value = Active(request.attempt, device)
+            val info = try {
+                transport.identify(request.resumeMac)
+            } catch (error: BridgeException) {
+                mutableState.update { it.reset(Connection.FAILED).copy(failure = error.failure) }
+                return@collectLatest
+            }
+            val device = LiveDevice(transport, info?.apMac, mutableState, audio, serial, streams, clock, timeSource)
+            active.value = Active(request.attempt, device, info?.apMac)
             try {
                 device.run()
             } finally {
@@ -90,22 +101,27 @@ class DeviceSession internal constructor(
     fun connect() {
         demand.update {
             if (it.requested && state.value.connection != Connection.FAILED) it
-            else it.copy(requested = true, attempt = it.attempt + 1)
+            else it.copy(requested = true, attempt = it.attempt + 1, resumeMac = null)
         }
     }
 
     fun disconnect() {
-        demand.update { it.copy(requested = false) }
+        demand.update { it.copy(requested = false, resumeMac = null) }
     }
 
     /** 挂起时放弃旧请求，回到前台仅重建先前主动连接的会话。 */
     fun setForeground(foreground: Boolean) {
         demand.update {
             // NOTE: 快速切回前台时 StateFlow 可能合并两次更新，代次变化仍须让旧连接和暂存失效。
-            if (it.foreground == foreground) it else it.copy(
+            if (it.foreground == foreground) return@update it
+            val mac = it.resumeMac ?: active.value?.takeIf { owner -> owner.attempt == it.attempt }?.apMac
+            // NOTE: 旧固件和查询未完成的首次连接没有可核对的地址，离开前台就取消自动恢复。
+            val requested = it.requested && state.value.connection != Connection.FAILED && (foreground || mac != null)
+            it.copy(
                 foreground = foreground,
-                requested = it.requested && state.value.connection != Connection.FAILED,
+                requested = requested,
                 attempt = it.attempt + 1,
+                resumeMac = mac.takeIf { requested },
             )
         }
     }

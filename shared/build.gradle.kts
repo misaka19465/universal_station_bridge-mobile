@@ -116,6 +116,10 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
+        getByName("androidHostTest").dependencies {
+            // NOTE: 主机测试的 android.jar 只提供 org.json 桩，设备上使用系统实现。
+            implementation(libs.android.json)
+        }
     }
 }
 

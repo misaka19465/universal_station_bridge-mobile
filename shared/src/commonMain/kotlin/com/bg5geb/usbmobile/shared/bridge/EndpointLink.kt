@@ -31,6 +31,7 @@ import kotlinx.coroutines.sync.withLock
 internal class EndpointLink(
     val id: Endpoint,
     private val transport: Transport,
+    private val handshake: DeviceHandshake,
     private val publish: (EndpointState) -> Unit,
 ) {
     private data class Slot(val peer: SocketPeer? = null, val closed: Boolean = false)
@@ -63,7 +64,8 @@ internal class EndpointLink(
         peer?.close()
     }
 
-    private suspend fun withPeer(block: suspend (SocketPeer) -> Unit): Nothing = coroutineScope {
+    private suspend fun withPeer(retrying: Boolean, block: suspend (SocketPeer) -> Unit): Nothing = coroutineScope {
+        if (retrying) handshake.verify()
         val timeout = launch {
             delay(3000)
             throw BridgeException(Failure.TIMEOUT)
@@ -72,6 +74,7 @@ internal class EndpointLink(
             timeout.cancel()
             val peer = SocketPeer(socket, id)
             try {
+                handshake.afterOpen(retrying)
                 peer.welcome()
                 block(peer)
             } finally {
@@ -94,7 +97,7 @@ internal class EndpointLink(
         while (true) {
             var connected = false
             val fault = try {
-                withPeer { peer ->
+                withPeer(retrying = retries > 0) { peer ->
                     coroutineScope {
                         launch { peer.read(onData, receiving) }
                         initialize(peer)
@@ -111,7 +114,10 @@ internal class EndpointLink(
                 error.asBridgeError(Failure.UNREACHABLE)
             }
             if (connected) onLoss()
-            if (!established() || retries == 3) throw fault
+            if (!established() || retries == 3 || fault.failure == Failure.DEVICE_CHANGED ||
+                fault.failure == Failure.DEVICE_INFO_UNAVAILABLE
+            ) throw fault
+            if (!handshake.canReconnect) throw BridgeException(Failure.DEVICE_INFO_UNAVAILABLE)
             publish(EndpointState(Connection.RETRYING, fault.failure, fault.code))
             delay(250L shl retries++)
         }
