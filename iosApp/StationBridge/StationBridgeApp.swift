@@ -22,17 +22,19 @@ struct StationBridgeApp: App {
   @Environment(\.scenePhase) private var scenePhase
   private let session: DeviceSession
   private let reception: ReceptionSession
+  private let radio: RadioFrequencySession
 
   init() {
     PlatformFt8Dsp.shared.register(dsp: IosFt8Dsp.shared)
     let session = DeviceSession()
     self.session = session
     self.reception = ReceptionSession(deviceSession: session)
+    self.radio = RadioFrequencySession(deviceSession: session)
   }
 
   var body: some Scene {
     WindowGroup {
-      StationTabs(session: session, reception: reception)
+      StationTabs(session: session, reception: reception, radio: radio)
     }
     .onChange(of: scenePhase) { phase in
       if phase != .inactive {
@@ -40,7 +42,9 @@ struct StationBridgeApp: App {
         if active {
           session.setForeground(foreground: true)
           reception.setForeground(foreground: true)
+          radio.setForeground(foreground: true)
         } else {
+          radio.setForeground(foreground: false)
           reception.setForeground(foreground: false)
           session.setForeground(foreground: false)
         }
@@ -56,10 +60,13 @@ private enum StationTab: String {
 private struct StationTabs: View {
   let session: DeviceSession
   let reception: ReceptionSession
+  let radio: RadioFrequencySession
   @State private var state: SessionState
   @State private var receptionState: ReceptionState
+  @State private var rig: RigFrequencyState
   @State private var observation: Shared.Subscription?
   @State private var receptionObservation: Shared.Subscription?
+  @State private var radioObservation: Shared.Subscription?
   @SceneStorage("selectedTab") private var tab = StationTab.device
   @State private var source: StationTab?
   @AppStorage("theme") private var theme = ThemeChoice.system
@@ -71,11 +78,13 @@ private struct StationTabs: View {
   @State private var localNotice: LocalNotice?
   @Environment(\.scenePhase) private var scenePhase
 
-  init(session: DeviceSession, reception: ReceptionSession) {
+  init(session: DeviceSession, reception: ReceptionSession, radio: RadioFrequencySession) {
     self.session = session
     self.reception = reception
+    self.radio = radio
     _state = State(initialValue: session.currentState)
     _receptionState = State(initialValue: reception.currentState)
+    _rig = State(initialValue: radio.currentState)
   }
 
   private var preventSleep: Bool {
@@ -108,6 +117,8 @@ private struct StationTabs: View {
           state: state,
           receptionState: receptionState,
           reception: reception,
+          rig: rig,
+          selectFrequency: { radio.selectFrequency(freqHz: $0) },
           openDevice: openDevice
         )
       }
@@ -129,12 +140,15 @@ private struct StationTabs: View {
     .onAppear {
       observation = session.observe { state = $0 }
       receptionObservation = reception.observe { receptionState = $0 }
+      radioObservation = radio.observe { rig = $0 }
       syncPreferences()
       reception.setTxFreqHz(freqHz: Int32(txFreqHz))
       activateIfNeeded(tab)
+      syncFrequencySession()
       UIApplication.shared.isIdleTimerDisabled = preventSleep
     }
     .onChange(of: tab) { activateIfNeeded($0) }
+    .onChange(of: tab == .decode && receptionState.activeIsFt8) { _ in syncFrequencySession() }
     .onChange(of: callsign) { _ in syncPreferences() }
     .onChange(of: noiseReduction) { _ in syncPreferences() }
     .onChange(of: decodeDepthRaw) { _ in syncPreferences() }
@@ -150,8 +164,16 @@ private struct StationTabs: View {
       observation = nil
       receptionObservation?.cancel()
       receptionObservation = nil
+      radioObservation?.cancel()
+      radioObservation = nil
+      radio.stop()
       UIApplication.shared.isIdleTimerDisabled = false
     }
+  }
+
+  private func syncFrequencySession() {
+    if tab == .decode && receptionState.activeIsFt8 { radio.start() }
+    else { radio.stop() }
   }
 
   private func activateIfNeeded(_ currentTab: StationTab) {

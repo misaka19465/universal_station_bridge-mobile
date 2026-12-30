@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.DeviceSession
 import com.bg5geb.usbmobile.shared.bridge.SessionState
+import com.bg5geb.usbmobile.shared.radio.RadioFrequencySession
 import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
 
@@ -82,6 +83,7 @@ internal fun StationBridgeApp(
     disconnect: () -> Unit,
     session: DeviceSession,
     logbook: LogbookViewModel,
+    radio: RadioFrequencySession,
     reception: ReceptionSession? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.DEVICE) }
@@ -101,6 +103,10 @@ internal fun StationBridgeApp(
     // NOTE: 首次进入频谱或解码时才启动音频接收会话，切回设备或设置不停止正在进行的接收与解码。
     LaunchedEffect(tab, reception) {
         if (tab == Tab.SPECTRUM || tab == Tab.DECODE) reception?.activate()
+    }
+    // NOTE: 只在 FT8 解码页轮询串口，离开页面不影响音频接收。
+    LaunchedEffect(tab, receptionState.activeIsFt8, radio) {
+        if (tab == Tab.DECODE && receptionState.activeIsFt8) radio.start() else radio.stop()
     }
     LaunchedEffect(preferences.callsign, preferences.noiseReduction, preferences.decodeDepth, reception) {
         reception?.updatePreferences(
@@ -155,7 +161,10 @@ internal fun StationBridgeApp(
                         disconnect()
                     }
                     Tab.SPECTRUM -> SpectrumScreen(state, receptionState, preferences, reception, ::openDevice)
-                    Tab.DECODE -> DecodeScreen(state, receptionState, preferences, reception, ::openDevice)
+                    Tab.DECODE -> {
+                        val rig by radio.state.collectAsState()
+                        DecodeScreen(state, receptionState, preferences, reception, ::openDevice, rig, radio::selectFrequency)
+                    }
                     Tab.SETTINGS -> SettingsScreen(preferences, logbook)
                 }
             }

@@ -43,7 +43,7 @@ enum class BandSegment {
     OTHER,
 }
 
-/** FT8 拨号频率的用途分类，便于后续界面做本地化副标题或角标。 */
+/** FT8 预设频率的用途分类。 */
 enum class Ft8FrequencyUsage {
     /** 全球通用主频。 */
     GLOBAL_PRIMARY,
@@ -59,7 +59,7 @@ enum class Ft8FrequencyUsage {
 }
 
 /**
- * 单条 FT8 预设拨号频率（USB / DATA-USB 抑制载波频率，单位 Hz）。
+ * 单条 FT8 预设频率（USB / DATA-USB 抑制载波频率，单位 Hz）。
  *
  * 每个 [band] 在 [Ft8Frequencies.all] 中有且仅有一条 [primary] 为 `true` 的主频。
  */
@@ -75,12 +75,20 @@ data class Ft8Frequency(
 
     /** 精确 MHz 展示文本（无浮点漂移，至少保留 3 位小数，如 `"14.074"`、`"0.4742"`）。 */
     val displayMhz: String get() = AdifFrequency.formatHzToMhz(freqHz, minFractionDigits = 3)
+
+    /** 选频行沿用 JTDX 的主频星号和三位分组，预留三位整数以对齐等宽字体的小数点。 */
+    val pickerMhz: String
+        get() {
+            val digits = AdifFrequency.formatHzToMhz(freqHz, minFractionDigits = 6)
+            val marker = if (primary) "*" else " "
+            return (marker + digits.dropLast(3) + "\u00A0" + digits.takeLast(3)).padStart(12)
+        }
 }
 
 /**
  * FT8 标准工作频率目录。
  *
- * 覆盖短波（160m–10m）、6m、2m、70cm 及扩展波段的常用 FT8 拨号频率，
+ * 覆盖短波（160m–10m）、6m、2m、70cm 及扩展波段的常用 FT8 频率，
  * 并为每个波段明确标记唯一主频（[Ft8Frequency.primary]）。
  */
 object Ft8Frequencies {
@@ -98,32 +106,48 @@ object Ft8Frequencies {
         Ft8Frequency(474_200L, AdifBand.BAND_630M, BandSegment.OTHER, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
 
         // 短波（160m–10m）
+        Ft8Frequency(1_810_000L, AdifBand.BAND_160M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(1_840_000L, AdifBand.BAND_160M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
         Ft8Frequency(1_908_000L, AdifBand.BAND_160M, BandSegment.HF, primary = false, Ft8FrequencyUsage.REGIONAL_JA),
 
         Ft8Frequency(3_531_000L, AdifBand.BAND_80M, BandSegment.HF, primary = false, Ft8FrequencyUsage.REGIONAL_JA),
+        Ft8Frequency(3_567_000L, AdifBand.BAND_80M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(3_573_000L, AdifBand.BAND_80M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
+        Ft8Frequency(3_585_000L, AdifBand.BAND_80M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
 
+        Ft8Frequency(5_126_000L, AdifBand.BAND_60M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(5_357_000L, AdifBand.BAND_60M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
+        Ft8Frequency(5_362_000L, AdifBand.BAND_60M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
 
         Ft8Frequency(7_041_000L, AdifBand.BAND_40M, BandSegment.HF, primary = false, Ft8FrequencyUsage.REGIONAL_JA),
+        Ft8Frequency(7_056_000L, AdifBand.BAND_40M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(7_071_000L, AdifBand.BAND_40M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(7_074_000L, AdifBand.BAND_40M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
+        Ft8Frequency(7_080_000L, AdifBand.BAND_40M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
 
+        Ft8Frequency(10_131_000L, AdifBand.BAND_30M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
+        Ft8Frequency(10_133_000L, AdifBand.BAND_30M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(10_136_000L, AdifBand.BAND_30M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
+        Ft8Frequency(10_143_000L, AdifBand.BAND_30M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
 
         Ft8Frequency(14_071_000L, AdifBand.BAND_20M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(14_074_000L, AdifBand.BAND_20M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
+        Ft8Frequency(14_090_000L, AdifBand.BAND_20M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
 
+        Ft8Frequency(18_095_000L, AdifBand.BAND_17M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(18_100_000L, AdifBand.BAND_17M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
         Ft8Frequency(21_074_000L, AdifBand.BAND_15M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
+        Ft8Frequency(21_091_000L, AdifBand.BAND_15M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
+        Ft8Frequency(24_911_000L, AdifBand.BAND_12M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(24_915_000L, AdifBand.BAND_12M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
         Ft8Frequency(28_074_000L, AdifBand.BAND_10M, BandSegment.HF, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
+        Ft8Frequency(28_095_000L, AdifBand.BAND_10M, BandSegment.HF, primary = false, Ft8FrequencyUsage.ALTERNATE),
 
         // 8m（扩展地区频段）
         Ft8Frequency(40_680_000L, AdifBand.BAND_8M, BandSegment.OTHER, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
 
         // 6m
+        Ft8Frequency(50_310_000L, AdifBand.BAND_6M, BandSegment.BAND_6M, primary = false, Ft8FrequencyUsage.ALTERNATE),
         Ft8Frequency(50_313_000L, AdifBand.BAND_6M, BandSegment.BAND_6M, primary = true, Ft8FrequencyUsage.GLOBAL_PRIMARY),
         Ft8Frequency(50_323_000L, AdifBand.BAND_6M, BandSegment.BAND_6M, primary = false, Ft8FrequencyUsage.INTERCONTINENTAL_DX),
 
@@ -193,6 +217,24 @@ object Ft8Frequencies {
     /** 返回指定波段的主 FT8 频率；未收录该波段时返回 null。 */
     fun primaryForBand(band: AdifBand): Ft8Frequency? = primaryByBandMap[band]
 
-    /** 按精确拨号频率（Hz）匹配预设条目；非预设频点返回 null。 */
+    /** 按频率（Hz）精确匹配预设条目，非预设频点返回 null。 */
     fun findByFreqHz(freqHz: Long): Ft8Frequency? = byFreqHz[freqHz]
+
+    // NOTE: JTDX 2.2.159 的 FT8 表不含 432.065。区域预设仍可用于识别外部调谐的频率。
+    internal fun dialOptions(radioName: RadioName, currentHz: Long?): List<Ft8Frequency> {
+        val options = forModel(radioName).filter {
+            it.usage != Ft8FrequencyUsage.REGIONAL_JA && it.freqHz != 432_065_000L
+        }
+        if (currentHz == null || options.any { it.freqHz == currentHz }) return options
+        val current = dialEntry(radioName, currentHz) ?: return options
+        if (current.usage == Ft8FrequencyUsage.REGIONAL_JA) return options
+        return (options + current).sortedBy { it.freqHz }
+    }
+
+    internal fun dialEntry(radioName: RadioName, hz: Long): Ft8Frequency? {
+        val band = AdifBand.fromFreqHz(hz) ?: return null
+        val segment = primaryForBand(band)?.segment ?: return null
+        if (segment !in RadioRigProfiles.forName(radioName).supportedSegments) return null
+        return findByFreqHz(hz) ?: Ft8Frequency(hz, band, segment, false, Ft8FrequencyUsage.ALTERNATE)
+    }
 }

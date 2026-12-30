@@ -23,6 +23,8 @@ import com.bg5geb.usbmobile.shared.log.AdifBand
 import com.bg5geb.usbmobile.shared.log.AdifFrequency
 import kotlin.math.abs
 
+private val frequencyKhzPattern = Regex("""\+?([0-9]+)(?:[.,]([0-9]{1,3}))?""")
+
 /**
  * Icom / 协谷 CI-V 电台地址校验、解析与十六进制格式化工具，供 Android Compose 与 iOS SwiftUI 设置界面共用。
  *
@@ -157,7 +159,7 @@ enum class FrequencyRecordReason {
 data class FrequencyRecord(
     /** 单调递增记录序号。 */
     val sequenceId: Long,
-    /** 当时生效的拨号频率（Hz）。 */
+    /** 当时生效的频率（Hz）。 */
     val freqHz: Long,
     /** 由 [freqHz] 推导的 ADIF 标准波段；落在业余频段外时为 null。 */
     val band: AdifBand?,
@@ -231,6 +233,10 @@ data class RigControlConfig(
  */
 data class RigFrequencyState(
     val active: Boolean = false,
+    /** 当前连接和电台状态是否允许用户选频，包括仅作手动标记的机型。 */
+    val canSelectFrequency: Boolean = false,
+    /** 已受理选频，尚未完成写入及回读。 */
+    val changingFrequency: Boolean = false,
     val radioName: RadioName = RadioName.UNKNOWN,
     val modelId: Int = 0,
     val protocol: RigProtocolFamily = RigProtocolFamily.NONE,
@@ -249,7 +255,7 @@ data class RigFrequencyState(
     val suggestedCivAddresses: List<Int> = emptyList(),
     val controlStatus: RigControlStatus = RigControlStatus.DISCONNECTED,
     /**
-     * 对外唯一权威的当前拨号频率（Hz）。
+     * 界面显示与日志记录共用的当前频率（Hz）。
      * 串口回读有效时等于 [rigFreqHz]；无频率控制或控制/回读失败时回退为 [selectedFreqHz]。
      */
     val effectiveFreqHz: Long? = null,
@@ -278,6 +284,21 @@ data class RigFrequencyState(
     /** 权威频率的精确 MHz 文本（如 `"14.074"`、`"14.07425"`）。 */
     val effectiveFreqMhzString: String?
         get() = effectiveFreqHz?.takeIf { it > 0L }?.let { AdifFrequency.formatHzToMhz(it) }
+
+    /** 回读失败时不勾选回退值，允许重选同一频率重试。 */
+    fun isCurrentFrequency(freqHz: Long): Boolean =
+        source != FrequencySource.MANUAL_FALLBACK && effectiveFreqHz == freqHz
+
+    /** 解码页选频列表。旋钮调到非预设频点时，临时插入当前频率。 */
+    val ft8DialOptions: List<Ft8Frequency>
+        get() = Ft8Frequencies.dialOptions(radioName, effectiveFreqHz?.takeIf(::isCurrentFrequency))
+
+    /** 手动选频以 kHz 输入，最多三位小数。格式无效或机型不支持该波段时返回 null。 */
+    fun parseFrequencyKhz(input: String): Ft8Frequency? {
+        val (whole, fraction) = frequencyKhzPattern.matchEntire(input.trim())?.destructured ?: return null
+        val hz = (whole + fraction.padEnd(3, '0')).toLongOrNull() ?: return null
+        return Ft8Frequencies.dialEntry(radioName, hz)
+    }
 
     val rigBand: AdifBand? get() = rigFreqHz?.let(AdifBand::fromFreqHz)
     val rigFreqMhzString: String?

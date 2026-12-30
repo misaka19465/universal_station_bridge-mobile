@@ -87,6 +87,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -110,6 +111,7 @@ import com.bg5geb.usbmobile.shared.bridge.SessionState
 import com.bg5geb.usbmobile.shared.dxcc.DxccEntity
 import com.bg5geb.usbmobile.shared.dxcc.DxccResolver
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 import com.bg5geb.usbmobile.shared.reception.AudioInputLevel
 import com.bg5geb.usbmobile.shared.reception.AudioLevelStatus
 import com.bg5geb.usbmobile.shared.reception.DecodeFilterCounts
@@ -174,6 +176,8 @@ internal fun DecodeScreen(
     preferences: AppPreferences,
     reception: ReceptionSession?,
     openDevice: () -> Unit,
+    rig: RigFrequencyState,
+    onSelectFrequency: (Long) -> Unit,
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -339,6 +343,8 @@ internal fun DecodeScreen(
         DecodeTopBar(
             state = state,
             receptionState = receptionState,
+            rig = rig,
+            onSelectFrequency = onSelectFrequency,
             searchOpen = searchOpen || searchQuery.isNotEmpty(),
             showSearchAction = showSearchAction,
             canClear = hasAnyResults && reception != null,
@@ -371,6 +377,10 @@ internal fun DecodeScreen(
                 onSelectFilter = { preferences.decodeFilter = it },
                 onQueryChange = { searchQuery = it },
             )
+        }
+
+        if (isFt8 && state.connection == Connection.CONNECTED) {
+            FrequencyNotice(receptionState.dialNotice(rig))
         }
 
         when {
@@ -536,6 +546,7 @@ private fun DecodeModeSelector(
     receptionState: ReceptionState,
     onSelectMode: (ReceptionModeDescriptor) -> Unit,
     modifier: Modifier = Modifier,
+    withClock: Boolean = false,
 ) {
     val activeMode = receptionState.activeMode
     var modeMenuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -544,7 +555,7 @@ private fun DecodeModeSelector(
     val activeLabel = label(activeMode)
     val modeContentDesc = stringResource(R.string.mode)
     Box(modifier) {
-        Row(
+        Column(
             modifier = Modifier
                 .testTag("decode_mode_selector")
                 .clip(MaterialTheme.shapes.small)
@@ -555,23 +566,23 @@ private fun DecodeModeSelector(
                     heading()
                     contentDescription = "$modeContentDesc $activeLabel"
                 },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = activeLabel,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(18.dp)
-                    .rotate(if (modeMenuExpanded) 270f else 90f),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = activeLabel,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp).rotate(if (modeMenuExpanded) 270f else 90f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (withClock) DecodeClock(receptionState)
         }
 
         DropdownMenu(
@@ -608,11 +619,26 @@ private fun DecodeModeSelector(
     }
 }
 
+@Composable
+private fun DecodeClock(receptionState: ReceptionState) {
+    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    Text(
+        text = stringResource(R.string.utc_clock, receptionState.sync.formattedUtc),
+        style = if (receptionState.activeIsFt8 && width < 358.dp) MaterialTheme.typography.labelSmall
+            else MaterialTheme.typography.labelMedium,
+        fontFamily = FontFamily.Monospace,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DecodeTopBar(
     state: SessionState,
     receptionState: ReceptionState,
+    rig: RigFrequencyState,
+    onSelectFrequency: (Long) -> Unit,
     searchOpen: Boolean,
     showSearchAction: Boolean,
     canClear: Boolean,
@@ -643,14 +669,18 @@ private fun DecodeTopBar(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            DecodeModeSelector(receptionState, onSelectMode)
-            Text(
-                text = stringResource(R.string.utc_clock, formatUtcTime(receptionState.sync.utcMillis)),
-                style = MaterialTheme.typography.labelMedium,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            if (receptionState.activeIsFt8) {
+                FrequencyHeader(
+                    rig = rig,
+                    enabled = state.connection == Connection.CONNECTED && !state.transmitting && rig.canSelectFrequency,
+                    onSelect = onSelectFrequency,
+                ) {
+                    DecodeModeSelector(receptionState, onSelectMode, withClock = true)
+                }
+            } else {
+                DecodeModeSelector(receptionState, onSelectMode)
+                DecodeClock(receptionState)
+            }
             if (abnormalStatusLabel != null) {
                 val dotColor = if (receptionState.status == ReceptionStatus.TRANSMITTING) {
                     MaterialTheme.colorScheme.error

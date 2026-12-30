@@ -24,6 +24,9 @@ import com.bg5geb.usbmobile.shared.ft8.Ft8FftAveraging
 import com.bg5geb.usbmobile.shared.ft8.Ft8FftWindow
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import com.bg5geb.usbmobile.shared.ft8.Ft8SpectrumFrame
+import com.bg5geb.usbmobile.shared.radio.FrequencyControlOutcome
+import com.bg5geb.usbmobile.shared.radio.FrequencySource
+import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 
 /** 接收会话当前状态，完整区分离线、占用、静音、无声、断流、时钟跳变、等待时隙与正常接收。 */
 enum class ReceptionStatus {
@@ -245,13 +248,10 @@ interface ReceptionModeEngine : AutoCloseable {
     fun clearHistory()
 }
 
-/**
- * 接收会话发布的完整状态，供 Android Compose 与 iOS SwiftUI 共用。
- *
- * TODO: 后续在频谱/解码界面接入频率显示与时隙频点标注时，应独立订阅 `RadioFrequencySession.state`
- * 并读取 `effectiveFreqHz` / `effectiveBand`（忠实表达电台实测频率，仅在无频控或控制失败时回退至手动选择），
- * 不要展示 `selectedFreqHz` 冒充电台当前频率。
- */
+/** 需要操作员核对的换频异常。 */
+enum class DialNotice { NONE, UNCONFIRMED, REJECTED }
+
+/** 接收会话发布的完整状态，供 Android Compose 与 iOS SwiftUI 共用。 */
 data class ReceptionState(
     val active: Boolean = false,
     val status: ReceptionStatus = ReceptionStatus.INACTIVE,
@@ -291,6 +291,21 @@ data class ReceptionState(
             is ModeOutput.Ft8Output -> out.slots
             else -> if (activeModeId == ReceptionModeId.FT8) ft8Slots else emptyList()
         }
+
+    /** 换频进度由页头指示，正常调谐和回读不占用报文区。 */
+    fun dialNotice(rig: RigFrequencyState): DialNotice {
+        if (!activeIsFt8 || !rig.active || rig.changingFrequency) return DialNotice.NONE
+        val result = rig.lastControlResult
+        if (result != null && sync.utcMillis - result.atUtcMillis in 0L..4_999L) {
+            when (result.outcome) {
+                FrequencyControlOutcome.REJECTED_BY_RADIO, FrequencyControlOutcome.READBACK_MISMATCH,
+                FrequencyControlOutcome.OUT_OF_RANGE -> return DialNotice.REJECTED
+                else -> Unit
+            }
+        }
+        return if (rig.source == FrequencySource.MANUAL_FALLBACK) DialNotice.UNCONFIRMED else DialNotice.NONE
+    }
+
     val activeTextItems: List<TextDecodeItem>
         get() = (activeOutput as? ModeOutput.TextOutput)?.items.orEmpty()
     val activeImageOutput: ModeOutput.ImageOutput?

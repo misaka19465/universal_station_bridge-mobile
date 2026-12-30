@@ -66,7 +66,7 @@ import kotlin.time.TimeSource
  *    - 串口回读有效时忠实反映电台上的真实频率，不受手动选择覆盖；
  *    - 无串口频率控制的机型（如 AUX 通用音频）或串口控制/回读失败时，自动回退为手动选择的频率。
  *
- * TODO: 后续接入 UI 与通联日志时，频率显示、解码/频谱频段上下文与 `QsoDraftBuilder` /
+ * NOTE: 解码页、频谱频段上下文与 `QsoDraftBuilder` /
  * `QsoLogSession.checkWorked` 应直接订阅本会话的 [state] 并读取 `effectiveFreqHz` / `effectiveBand`
  * （或按通联开始时刻调用 [frequencyAt]），不要直接使用 `selectedFreqHz`。
  */
@@ -229,6 +229,7 @@ class RadioFrequencySession internal constructor(
             if (foreground && running) {
                 immediatePollRequested = true
             }
+            publishState()
             wake.trySend(Unit)
         }
     }
@@ -393,7 +394,15 @@ class RadioFrequencySession internal constructor(
                             val signal = withTimeoutOrNull(action.delayMillis) { wake.receiveCatching() }
                             if (signal != null && signal.isClosed) break
                         }
-                        is WorkerAction.ExecuteSet -> executeSetFrequency(action.request)
+                        is WorkerAction.ExecuteSet -> try {
+                            executeSetFrequency(action.request)
+                        } finally {
+                            // NOTE: 直到回读结束才解除界面锁定，不能清掉等待期间收到的下一次请求。
+                            if (pendingSetRequest?.id == action.request.id) {
+                                pendingSetRequest = null
+                                publishState()
+                            }
+                        }
                         WorkerAction.ExecutePoll -> executePollOnce()
                     }
                 }
@@ -750,9 +759,6 @@ class RadioFrequencySession internal constructor(
     }
 
     private suspend fun executeSetFrequency(request: PendingSetRequest) {
-        if (pendingSetRequest?.id == request.id) {
-            pendingSetRequest = null
-        }
         val startGen = routeGeneration
         val route = currentRoute ?: return
         val port = route.port ?: return
@@ -1313,6 +1319,10 @@ class RadioFrequencySession internal constructor(
 
         mutableState.value = RigFrequencyState(
             active = running,
+            canSelectFrequency = running && foreground && route != null && pendingSetRequest == null &&
+                sessionState.connection == Connection.CONNECTED && !isTransmittingNow(sessionState) &&
+                sessionState.modelChange != ChangeState.APPLYING && !sessionState.saving,
+            changingFrequency = pendingSetRequest != null,
             radioName = route?.radioName ?: RadioName.UNKNOWN,
             modelId = route?.modelId ?: 0,
             protocol = profile.protocol,

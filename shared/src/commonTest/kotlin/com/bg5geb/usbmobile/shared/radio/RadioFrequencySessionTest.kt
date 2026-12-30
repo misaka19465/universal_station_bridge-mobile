@@ -36,6 +36,9 @@ import com.bg5geb.usbmobile.shared.bridge.put16
 import com.bg5geb.usbmobile.shared.bridge.testDeviceInfo
 import com.bg5geb.usbmobile.shared.bridge.u8
 import com.bg5geb.usbmobile.shared.log.AdifBand
+import com.bg5geb.usbmobile.shared.reception.DialNotice
+import com.bg5geb.usbmobile.shared.reception.ReceptionState
+import com.bg5geb.usbmobile.shared.reception.SlotSyncState
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -393,6 +396,7 @@ class RadioFrequencySessionTest {
 
             // 首次回读忠实表达电台上的 7.074 MHz，而不是预选的 14.074 MHz。
             val synced = rig.currentState
+            assertTrue(synced.canSelectFrequency)
             assertEquals(RigControlStatus.SYNCED, synced.controlStatus)
             assertEquals(7_074_000L, synced.effectiveFreqHz)
             assertEquals(7_074_000L, synced.rigFreqHz)
@@ -401,14 +405,25 @@ class RadioFrequencySessionTest {
             assertEquals(AdifBand.BAND_40M, synced.effectiveBand)
             assertFalse(synced.matchesSelection)
             val tAt40m = testScheduler.currentTime
+            fun notice() = ReceptionState(
+                active = true, sync = SlotSyncState(utcMillis = testScheduler.currentTime),
+            ).dialNotice(rig.currentState)
 
             // 主动选频 20m FT8 -> 下发 FA014074000; 并回读确认。
             advanceTimeBy(100)
             rig.selectFt8Frequency(Ft8Frequencies.defaultFrequency)
+            runCurrent()
+            assertTrue(rig.currentState.changingFrequency)
+            assertFalse(rig.currentState.canSelectFrequency)
+            assertEquals(DialNotice.NONE, notice())
+            assertEquals("7.074", rig.currentState.effectiveFreqMhzString)
             advanceTimeBy(100)
             runCurrent()
 
             val afterSet = rig.currentState
+            assertFalse(afterSet.changingFrequency)
+            assertTrue(afterSet.canSelectFrequency)
+            assertEquals(DialNotice.NONE, notice())
             assertEquals(14_074_000L, afterSet.effectiveFreqHz)
             assertEquals(FrequencySource.RIG, afterSet.source)
             assertEquals(AdifBand.BAND_20M, afterSet.effectiveBand)
@@ -421,6 +436,7 @@ class RadioFrequencySessionTest {
             advanceTimeBy(1_000)
             runCurrent()
             assertEquals(14_076_500L, rig.currentState.effectiveFreqHz)
+            assertEquals(DialNotice.NONE, notice())
             assertEquals(14_074_000L, rig.currentState.selectedFreqHz)
             assertEquals(FrequencySource.RIG, rig.currentState.source)
             assertFalse(rig.currentState.matchesSelection)
@@ -431,6 +447,7 @@ class RadioFrequencySessionTest {
             advanceTimeBy(100)
             runCurrent()
             assertEquals(FrequencyControlOutcome.REJECTED_BY_RADIO, rig.currentState.lastControlResult?.outcome)
+            assertEquals(DialNotice.REJECTED, notice())
             assertEquals(14_076_500L, rig.currentState.effectiveFreqHz)
             assertEquals(FrequencySource.RIG, rig.currentState.source)
             assertEquals(144_174_000L, rig.currentState.selectedFreqHz)

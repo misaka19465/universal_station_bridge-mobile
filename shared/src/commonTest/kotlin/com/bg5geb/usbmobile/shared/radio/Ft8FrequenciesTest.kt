@@ -22,9 +22,59 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class Ft8FrequenciesTest {
+    @Test
+    fun dialListCoversJtdxFrequenciesWithOnePrimaryPerSupportedBand() {
+        val rig = RigFrequencyState(radioName = RadioName.IC7000)
+        val options = rig.ft8DialOptions
+        assertEquals(
+            listOf(1810, 1840, 3567, 3573, 3585, 5126, 5357, 5362, 7056, 7071, 7074, 7080,
+                10131, 10133, 10136, 10143, 14071, 14074, 14090, 18095, 18100, 21074, 21091,
+                24911, 24915, 28074, 28095, 50310, 50313, 50323, 144174, 432174).map { it * 1000L },
+            options.map { it.freqHz },
+        )
+        for ((_, entries) in options.groupBy { it.band }) {
+            assertEquals(1, entries.count { '*' in it.pickerMhz })
+        }
+        assertEquals(" *14.074\u00A0000", Ft8Frequencies.defaultFrequency.pickerMhz)
+        assertEquals("*432.174\u00A0000", options.last().pickerMhz)
+        val hf = rig.copy(radioName = RadioName.G90S)
+        assertEquals(options.filter { it.segment == BandSegment.HF }, hf.ft8DialOptions)
+    }
+
+    @Test
+    fun manualFrequencyUsesKhzAndPreservesWholeHz() {
+        val rig = RigFrequencyState(radioName = RadioName.IC7000)
+        assertEquals(Ft8Frequencies.defaultFrequency, rig.parseFrequencyKhz("14074"))
+        assertEquals("7.074", rig.parseFrequencyKhz("7074")?.displayMhz)
+        assertEquals(432_174_000L, rig.parseFrequencyKhz("432174")?.freqHz)
+        assertEquals(14_074_250L, rig.parseFrequencyKhz(" 14074,25 ")?.freqHz)
+        assertEquals(14_074_001L, rig.parseFrequencyKhz("14074.001")?.freqHz)
+        assertNull(rig.copy(radioName = RadioName.G90S).parseFrequencyKhz("50313"))
+        for (invalid in listOf("", "14.074", "14074000", "14074.", "14074.0001", "14074..2",
+            "-14074", "14074kHz", "9223372036854775808")) {
+            assertNull(rig.parseFrequencyKhz(invalid), invalid)
+        }
+    }
+
+    @Test
+    fun dialTracksReadbackWithoutReintroducingRegionalPresets() {
+        val rig = RigFrequencyState(radioName = RadioName.IC7000,
+            effectiveFreqHz = 14_074_250L, selectedFreqHz = 7_074_000L, source = FrequencySource.RIG)
+        assertEquals("14.07425", rig.effectiveFreqMhzString)
+        assertTrue(rig.isCurrentFrequency(14_074_250L))
+        assertFalse(rig.isCurrentFrequency(7_074_000L))
+        assertEquals(33, rig.ft8DialOptions.size)
+        assertEquals("  14.074\u00A0250", rig.ft8DialOptions.single { it.freqHz == 14_074_250L }.pickerMhz)
+        assertFalse(rig.copy(source = FrequencySource.MANUAL_FALLBACK).isCurrentFrequency(14_074_250L))
+        for (ja in Ft8Frequencies.all.filter { it.usage == Ft8FrequencyUsage.REGIONAL_JA }) {
+            assertFalse(ja in rig.copy(effectiveFreqHz = ja.freqHz).ft8DialOptions)
+        }
+    }
+
     @Test
     fun catalogIsSortedUniqueValidAndHasExactlyOnePrimaryPerBand() {
         val all = Ft8Frequencies.all

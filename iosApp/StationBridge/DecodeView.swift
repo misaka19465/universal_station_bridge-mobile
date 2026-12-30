@@ -50,6 +50,8 @@ struct DecodeView: View {
   let state: SessionState
   let receptionState: ReceptionState
   let reception: ReceptionSession
+  let rig: RigFrequencyState
+  let selectFrequency: (Int64) -> Void
   let openDevice: () -> Void
 
   @AppStorage("callsign") private var callsign = ""
@@ -60,10 +62,14 @@ struct DecodeView: View {
   @State private var searchQuery = ""
   @State private var searchOpen = false
   @State private var inspected: InspectedMessage?
+  @State private var showFrequencies = false
 
   private var activeMode: ReceptionModeDescriptor { receptionState.activeMode }
   private var isTextMode: Bool { activeMode.resultKind == .textMessages }
   private var isFt8: Bool { receptionState.activeIsFt8 }
+  private var canChooseFrequency: Bool {
+    isFt8 && state.connection == .connected && !state.transmitting && rig.canSelectFrequency
+  }
   private var activeFilter: DecodeMessageFilter {
     DecodeMath.shared.parseMessageFilter(name: decodeFilterRaw)
   }
@@ -137,6 +143,10 @@ struct DecodeView: View {
           query: $searchQuery,
           searchVisible: searchOpen || !searchQuery.isEmpty
         )
+      }
+
+      if isFt8 && state.connection == .connected {
+        FrequencyNotice(notice: receptionState.dialNotice(rig: rig))
       }
 
       if !isTextMode {
@@ -254,6 +264,16 @@ struct DecodeView: View {
     .sheet(item: $inspected) { detail in
       MessageDetailSheet(detail: detail)
     }
+    .sheet(isPresented: $showFrequencies) {
+      FrequencyPicker(rig: rig) { hz in
+        showFrequencies = false
+        if canChooseFrequency && !rig.isCurrentFrequency(freqHz: hz) { selectFrequency(hz) }
+      }
+      .presentationDetents([.large])
+      .presentationDragIndicator(.visible)
+    }
+    .onChange(of: canChooseFrequency) { if !$0 { showFrequencies = false } }
+    .onChange(of: rig.modelId) { _ in showFrequencies = false }
   }
 
   private func buildFlatItems() -> [DecodeListItem] {
@@ -320,6 +340,13 @@ struct DecodeView: View {
     mode.resultKind == .none ? String(localized: "None") : mode.name
   }
 
+  private var clock: some View {
+    Text("\(receptionState.sync.formattedUtc) UTC")
+      .font(.caption.monospacedDigit())
+      .foregroundStyle(.secondary)
+      .lineLimit(1)
+  }
+
   private var modeSelector: some View {
     let activeName = modeName(activeMode)
     return Menu {
@@ -339,13 +366,16 @@ struct DecodeView: View {
         }
       }
     } label: {
-      HStack(spacing: 4) {
-        Text(activeName)
-          .font(.title3.weight(.semibold))
-          .foregroundStyle(.primary)
-        Image(systemName: "chevron.down")
-          .font(.caption.weight(.semibold))
-          .foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 4) {
+          Text(activeName)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.primary)
+          Image(systemName: "chevron.down")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+        }
+        if isFt8 { clock }
       }
       .frame(minHeight: 44)
       .contentShape(Rectangle())
@@ -354,22 +384,26 @@ struct DecodeView: View {
     .accessibilityValue(activeName)
   }
 
-  private func topBar(showSearchAction: Bool, canClear: Bool) -> some View {
-    let clock = Text("\(receptionState.sync.formattedUtc) UTC")
-      .font(.caption.monospacedDigit())
-      .foregroundStyle(.secondary)
-      .lineLimit(1)
+  @ViewBuilder
+  private var modeAccessory: some View {
+    if isFt8 {
+      FrequencyButton(rig: rig, enabled: canChooseFrequency) { showFrequencies = true }
+    } else {
+      clock
+    }
+  }
 
-    return HStack(spacing: 8) {
+  private func topBar(showSearchAction: Bool, canClear: Bool) -> some View {
+    HStack(spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
         ViewThatFits(in: .horizontal) {
-          HStack(spacing: 12) {
+          HStack(alignment: isFt8 ? .top : .center, spacing: 12) {
             modeSelector
-            clock
+            modeAccessory
           }
           VStack(alignment: .leading, spacing: 2) {
             modeSelector
-            clock
+            modeAccessory
           }
         }
 

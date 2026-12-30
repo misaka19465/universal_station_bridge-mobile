@@ -51,12 +51,15 @@ import com.bg5geb.usbmobile.shared.bridge.DeviceInfo
 import com.bg5geb.usbmobile.shared.bridge.Failure
 import com.bg5geb.usbmobile.shared.bridge.KeyboardKey
 import com.bg5geb.usbmobile.shared.bridge.RadioModel
+import com.bg5geb.usbmobile.shared.bridge.RadioName
 import com.bg5geb.usbmobile.shared.bridge.Rs232
 import com.bg5geb.usbmobile.shared.bridge.SessionState
 import com.bg5geb.usbmobile.shared.bridge.TargetKind
 import com.bg5geb.usbmobile.shared.dxcc.DxccResolver
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.radio.FrequencySource
+import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
 import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 import com.bg5geb.usbmobile.shared.reception.FT8_MODE_DESCRIPTOR
@@ -173,12 +176,13 @@ class StationBridgeAppTest {
         val state = mutableStateOf(SessionState())
         compose.activityRule.scenario.onActivity { activity ->
             val preferences = AppPreferences(activity.getSharedPreferences("test", Context.MODE_PRIVATE))
-            val session = ViewModelProvider(activity)[DeviceViewModel::class.java].session
+            val device = ViewModelProvider(activity)[DeviceViewModel::class.java]
             val logbook = ViewModelProvider(activity)[LogbookViewModel::class.java]
             activity.setContent {
                 StationBridgeApp(state.value, preferences, false, connect = {
                     state.value = SessionState(connection = Connection.CONNECTED)
-                }, disconnect = { state.value = SessionState() }, session = session, logbook = logbook)
+                }, disconnect = { state.value = SessionState() }, session = device.session, logbook = logbook,
+                    radio = device.radio)
             }
         }
         tab(R.string.decode).performClick()
@@ -443,6 +447,60 @@ class StationBridgeAppTest {
     }
 
     @Test
+    fun ft8FrequencyPickerUsesOnlyTheCurrentDialAndClosesOnSelectionOrTx() {
+        val rig = mutableStateOf(
+            RigFrequencyState(
+                active = true, radioName = RadioName.IC7000, supportsFrequencyControl = true,
+                effectiveFreqHz = 14_074_000L, source = FrequencySource.RIG,
+                selectedFreqHz = 7_074_000L, canSelectFrequency = true,
+            ),
+        )
+        val transmitting = mutableStateOf(false)
+        var requested = 0L
+        compose.activityRule.scenario.onActivity { activity ->
+            val prefs = AppPreferences(activity.getSharedPreferences("dial_test", Context.MODE_PRIVATE))
+            activity.setContent {
+                DecodeScreen(
+                    state = SessionState(connection = Connection.CONNECTED, transmitting = transmitting.value),
+                    receptionState = ReceptionState(active = true, status = ReceptionStatus.RECEIVING),
+                    preferences = prefs, reception = null, openDevice = {},
+                    rig = rig.value, onSelectFrequency = { requested = it },
+                )
+            }
+        }
+        val entry = compose.onNodeWithTag("decode_frequency")
+        val list = compose.onNodeWithTag("decode_frequencies")
+        entry.assertTextEquals("14.074 MHz").performClick()
+        compose.onNodeWithTag("dial_14074000").assertIsSelected().assertIsDisplayed()
+        compose.onNodeWithTag("dial_14090000").performClick()
+        list.assertDoesNotExist()
+        entry.assertTextEquals("14.074 MHz")
+        compose.runOnIdle {
+            assertEquals(14_090_000L, requested)
+            rig.value = rig.value.copy(effectiveFreqHz = requested)
+        }
+        entry.assertTextEquals("14.090 MHz").performClick()
+        compose.onNodeWithTag("dial_14090000").assertIsSelected()
+        text(R.string.dial_input).performClick()
+        text(R.string.dial_custom).assertIsDisplayed()
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextReplacement("14.074")
+        text(R.string.dial_apply).assertIsNotEnabled()
+        field.performTextReplacement("14074")
+        text(R.string.dial_apply).performClick()
+        compose.runOnIdle {
+            assertEquals(14_074_000L, requested)
+            rig.value = rig.value.copy(effectiveFreqHz = requested)
+        }
+        entry.assertTextEquals("14.074 MHz").performClick()
+        compose.runOnIdle { transmitting.value = true }
+        list.assertDoesNotExist()
+        entry.assertIsNotEnabled()
+        compose.runOnIdle { transmitting.value = false }
+        list.assertDoesNotExist()
+    }
+
+    @Test
     fun decodeScreenFiltersMessagesAndSupportsExtendedModes() {
         val ft4Id = ReceptionModeId("FT4")
         val sstvId = ReceptionModeId("SSTV")
@@ -549,6 +607,8 @@ class StationBridgeAppTest {
                     preferences = prefs,
                     reception = null,
                     openDevice = {},
+                    rig = RigFrequencyState(),
+                    onSelectFrequency = {},
                 )
             }
         }
@@ -633,6 +693,7 @@ class StationBridgeAppTest {
         }
         compose.onNodeWithText("CQ FT4 VK2ZZZ QF56").assertIsDisplayed()
             .assertTextEquals("CQ FT4 VK2ZZZ QF56", "-03", "1400", "--")
+        compose.onNodeWithTag("decode_frequency").assertDoesNotExist()
         text(R.string.cycle_even_generic).assertIsDisplayed()
 
         // Switch state to SSTV image mode and verify image progress without FT8 filters
