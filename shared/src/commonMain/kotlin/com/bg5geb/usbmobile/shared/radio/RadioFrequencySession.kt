@@ -588,7 +588,7 @@ class RadioFrequencySession internal constructor(
             if (portLost) {
                 // NOTE: 无论此前是否已同步成功，串口掉线或重插均可能重置编码与握手状态，必须清空配置签名与缓冲。
                 val wasLive = rigFreqLive
-                rigFreqLive = false
+                if (wasReady || wasLive || activeReplyChannel != null) invalidateControlTarget()
                 configuredSignature = null
                 activeCoding = null
                 assertedRtsPort = null
@@ -678,7 +678,9 @@ class RadioFrequencySession internal constructor(
     private fun handleSerialChunk(chunk: SerialChunk) {
         val route = currentRoute ?: return
         val expectedPort = route.port ?: return
-        if (chunk.port != expectedPort) return
+        if (chunk.port != expectedPort || lastSessionState.snapshot?.status?.port(expectedPort)?.ready != true ||
+            portEndpointConnection(lastSessionState, expectedPort) != Connection.CONNECTED
+        ) return
         val activeCodec = codec ?: return
 
         if (lastSerialStream != -1L && lastSerialStream != chunk.stream) {
@@ -1255,6 +1257,13 @@ class RadioFrequencySession internal constructor(
         publishState()
     }
 
+    private fun endEffectiveFrequency(nowUtcMillis: Long) {
+        val current = historyRing.firstOrNull() ?: return
+        if (current.validUntilUtcMillis == null) {
+            historyRing[0] = current.copy(validUntilUtcMillis = nowUtcMillis)
+        }
+    }
+
     private fun recordEffectiveFrequencyIfChanged(
         freqHz: Long,
         source: FrequencySource,
@@ -1264,9 +1273,12 @@ class RadioFrequencySession internal constructor(
     ) {
         if (freqHz <= 0L) return
         val latest = historyRing.firstOrNull()
-        if (latest != null && latest.freqHz == freqHz && latest.source == source && latest.radioName == radioName) {
+        if (latest != null && latest.validUntilUtcMillis == null &&
+            latest.freqHz == freqHz && latest.source == source && latest.radioName == radioName
+        ) {
             return
         }
+        endEffectiveFrequency(nowUtcMillis)
         historyRing.addFirst(
             FrequencyRecord(
                 sequenceId = nextRecordSeq++,
@@ -1291,6 +1303,7 @@ class RadioFrequencySession internal constructor(
 
         val status = resolveControlStatus(sessionState, route)
         val effectivePair = resolveEffectiveFrequency(route)
+        if (effectivePair.second == FrequencySource.NONE) endEffectiveFrequency(clock())
 
         val activeCiv = if (profile.supportsCivAddress) {
             civCandidates.getOrNull(civCandidateIndex) ?: config.civAddressOverride ?: profile.defaultCivAddress

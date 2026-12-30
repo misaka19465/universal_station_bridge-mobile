@@ -168,6 +168,8 @@ data class FrequencyRecord(
     /** 记录生效的 UTC 毫秒时间戳。 */
     val recordedAtUtcMillis: Long,
     val reason: FrequencyRecordReason,
+    /** 失效时刻（不含），null 表示当前仍有效。 */
+    val validUntilUtcMillis: Long? = null,
 ) {
     val bandName: String get() = band?.adifName.orEmpty()
     val displayMhz: String get() = AdifFrequency.formatHzToMhz(freqHz, minFractionDigits = 3)
@@ -325,9 +327,10 @@ data class RigFrequencyState(
     )
 
     /**
-     * 查询指定 UTC 时刻正在生效的记录频率（取 `recordedAtUtcMillis <= utcMillis` 中最新一条）。
+     * 查询指定 UTC 时刻正在生效的频率。失联且无手动回退时返回 null。
      * 用于通联结束写日志时回溯通联开始时刻的真实电台频率。
      */
     fun frequencyAt(utcMillis: Long): FrequencyRecord? =
         history.firstOrNull { it.recordedAtUtcMillis <= utcMillis }
+            ?.takeIf { it.validUntilUtcMillis == null || utcMillis < it.validUntilUtcMillis }
 }

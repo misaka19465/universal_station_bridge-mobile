@@ -798,6 +798,37 @@ class RadioFrequencySessionTest {
     }
 
     @Test
+    fun sameFrequencyAfterPortLossDoesNotFillTheOfflineInterval() = runTest {
+        val transport = FakeBridgeTransport(
+            slot = 7, model = RadioName.FT450D, defaultA = TargetKind.RS232, rs232 = Rs232.FT450D,
+            portA = SerialPortState(SerialTarget(TargetKind.RS232), ready = true, coding = LineCoding(4800, 8, 0, 2)),
+        )
+        transport.onSerialWrite = { _, _ -> "IF00114074000+000000200000;".encodeToByteArray() }
+        withRigSession(transport) { device, rig ->
+            rig.start()
+            runCurrent()
+            val start = testScheduler.currentTime
+            advanceTimeBy(100)
+            transport.portA.ready = false
+            transport.epoch++
+            device.refresh()
+            runCurrent()
+            val lost = testScheduler.currentTime
+            assertNull(rig.currentState.effectiveFreqHz)
+            assertNull(rig.frequencyAt(lost))
+            advanceTimeBy(100)
+            transport.portA.ready = true
+            transport.epoch++
+            device.refresh()
+            runCurrent()
+            assertEquals(14_074_000L, rig.frequencyAt(start)?.freqHz)
+            assertNull(rig.frequencyAt(lost + 50))
+            assertEquals(14_074_000L, rig.frequencyAt(testScheduler.currentTime)?.freqHz)
+            assertEquals(2, rig.currentState.history.size)
+        }
+    }
+
+    @Test
     fun switchingFromCatModelToAuxClearsStaleRigFrequency() = runTest {
         val transport = FakeBridgeTransport(
             slot = 7,
