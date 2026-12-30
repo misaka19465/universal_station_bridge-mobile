@@ -819,6 +819,8 @@ class RadioFrequencySession internal constructor(
         if (!running || routeGeneration != startGen) return
         if (!writeOk) {
             if (canProceed(startGen, route)) {
+                // NOTE: 写入结果不明时只回读实际频率，不重放调频命令。
+                immediatePollRequested = true
                 onSetCommunicationFailed(route, request.freqHz)
             }
             return
@@ -1111,7 +1113,7 @@ class RadioFrequencySession internal constructor(
                 return true
             } catch (error: BridgeException) {
                 // NOTE: 仅在 BUSY 且已确认提交字节数为 0 时安全重试，避免重复执行已部分入队的指令。
-                if (error.code != ResultCode.BUSY || (error.confirmedBytes ?: 0) > 0) return false
+                if (error.code != ResultCode.BUSY || error.confirmedBytes != 0) return false
                 val remaining = config.commandTimeoutMillis - deadline.elapsedNow().inWholeMilliseconds
                 if (remaining <= 0L) return false
                 delay(minOf(BUSY_RETRY_DELAY_MS, remaining))

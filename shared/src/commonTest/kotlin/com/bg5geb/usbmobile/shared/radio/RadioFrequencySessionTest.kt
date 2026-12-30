@@ -66,6 +66,7 @@ class RadioFrequencySessionTest {
         var pendingLinesAfterConfig: Int = 0,
         var busyCodingResponses: Int = 0,
         var busyWriteResponses: Int = 0,
+        var unconfirmedBusy: Boolean = false,
     )
 
     private class FakeBridgeTransport(
@@ -286,7 +287,11 @@ class RadioFrequencySessionTest {
                                 else -> messages.send(Frame.Text("error ${ResultCode.INVALID.ordinal}"))
                             }
                         } else if (frame is Frame.Binary) {
-                            if (p.pendingLinesPolls > 0 || p.busyWriteResponses > 0) {
+                            if (p.unconfirmedBusy) {
+                                p.unconfirmedBusy = false
+                                writeHistory += port to frame.data.copyOf()
+                                messages.send(Frame.Text("error ${ResultCode.BUSY.ordinal}"))
+                            } else if (p.pendingLinesPolls > 0 || p.busyWriteResponses > 0) {
                                 if (p.busyWriteResponses > 0) p.busyWriteResponses--
                                 messages.send(Frame.Text("write ${ResultCode.BUSY.ordinal} 0"))
                             } else {
@@ -923,6 +928,28 @@ class RadioFrequencySessionTest {
             runCurrent()
             assertEquals(listOf(Port.A to "coding 57600 8 0 1"), transport.codingCommands)
             assertEquals(LineCoding(57600, 8, 0, 1), rig.currentState.activeCoding)
+        }
+    }
+
+    @Test
+    fun busyWithoutWriteCountOnlyTriggersReadback() = runTest {
+        val transport = FakeBridgeTransport(
+            slot = 7, model = RadioName.FT450D, defaultA = TargetKind.RS232, rs232 = Rs232.FT450D,
+            portA = SerialPortState(SerialTarget(TargetKind.RS232), ready = true, coding = LineCoding(4800, 8, 0, 2)),
+        )
+        transport.onSerialWrite = { _, bytes ->
+            if (bytes.decodeToString() == "IF;") "IF00114074000+000000200000;".encodeToByteArray() else null
+        }
+        withRigSession(transport) { _, rig ->
+            rig.start()
+            runCurrent()
+            transport.writeHistory.clear()
+            transport.portA.unconfirmedBusy = true
+            rig.selectFrequency(7_074_000L)
+            advanceTimeBy(200)
+            assertEquals(listOf("FA07074000;", "IF;"), transport.writeHistory.map { it.second.decodeToString() })
+            assertEquals(14_074_000L, rig.currentState.effectiveFreqHz)
+            assertEquals(FrequencySource.RIG, rig.currentState.source)
         }
     }
 
