@@ -278,6 +278,10 @@ class DeviceSession internal constructor(
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun write(port: Port, data: ByteArray) = device().serial(port).write(data)
 
+    /** 串口排队结束后再次检查频控目标，禁止将旧地址的命令交给新会话。 */
+    internal suspend fun writeForRig(port: Port, data: ByteArray, valid: (SessionState) -> Boolean) =
+        device().serial(port).write(data, valid)
+
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun setReceiving(enabled: Boolean) = device().audio.setReceiving(enabled)
 

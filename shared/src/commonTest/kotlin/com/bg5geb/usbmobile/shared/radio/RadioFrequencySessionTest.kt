@@ -1255,6 +1255,36 @@ class RadioFrequencySessionTest {
     }
 
     @Test
+    fun switchingCivTargetInvalidatesLiveFrequencyAndPendingWrite() = runTest {
+        val transport = FakeBridgeTransport(
+            slot = 2, model = RadioName.IC7000, defaultA = TargetKind.SLOT_UART,
+            stopMask = 1, baudRates = listOf(9600, 1200, 4800, 19200),
+            portA = SerialPortState(SerialTarget(TargetKind.SLOT_UART), ready = true, coding = LineCoding(9600, 8, 0, 1)),
+        )
+        transport.onSerialWrite = { _, _ -> civFreqReply(0x70, 14_074_000L, 5) }
+        withRigSession(transport) { _, rig ->
+            rig.start()
+            runCurrent()
+            assertEquals(14_074_000L, rig.currentState.rigFreqHz)
+            transport.writeHistory.clear()
+            transport.portA.busyWriteResponses = 1
+            rig.selectFrequency(7_074_000L)
+            runCurrent()
+            assertEquals(0, transport.portA.busyWriteResponses)
+            rig.setCivAddressOverride(0x72)
+            advanceTimeBy(100)
+            assertEquals(0x72, rig.currentState.activeCivAddress)
+            assertNull(rig.currentState.rigFreqHz)
+            assertNull(rig.currentState.rigFreqUpdatedAtUtcMillis)
+            assertEquals(FrequencySource.MANUAL_FALLBACK, rig.currentState.source)
+            assertNull(rig.currentState.lastControlResult)
+            val probe = transport.writeHistory.single().second
+            assertEquals(0x72, probe[2].toInt())
+            assertEquals(0x03, probe[4].toInt())
+        }
+    }
+
+    @Test
     fun uiCivAddressOverrideUpdatesLiveSessionAndRestoresDefault() = runTest {
         var rigCivAddress = 0x70
         var radioFreqHz = 14_074_000L

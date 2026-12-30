@@ -376,12 +376,6 @@ internal class CivProtocolCodec(
     override val supportsPassiveFrequencyUpdates: Boolean = true
     override val expectsWriteAck: Boolean = true
 
-    /** 原地更新探测目标与白名单地址，保留串口流中尚未拼完的半帧缓冲。 */
-    fun reconfigureAddresses(targetAddress: Int, acceptedAddresses: Set<Int>) {
-        rigAddress = targetAddress and 0xFF
-        allowedRigAddresses = acceptedAddresses.mapTo(mutableSetOf()) { it and 0xFF }
-    }
-
     /** 轮换探测目标地址而不清空接收缓冲。 */
     fun selectTargetAddress(targetAddress: Int) {
         rigAddress = targetAddress and 0xFF

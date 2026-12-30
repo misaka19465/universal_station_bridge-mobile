@@ -88,16 +88,23 @@ internal class SerialClient(
         }
     }
 
-    suspend fun write(bytes: ByteArray): Int {
+    suspend fun write(bytes: ByteArray, valid: ((SessionState) -> Boolean)? = null): Int {
         if (bytes.size !in 1..1024) reject(ResultCode.INVALID)
-        send(Frame.Binary(true, bytes.copyOf()), "write")
+        send(Frame.Binary(true, bytes.copyOf()), "write", valid = valid)
         return bytes.size
     }
 
-    private suspend fun send(frame: Frame, command: String, release: Boolean = false) {
+    private suspend fun send(
+        frame: Frame,
+        command: String,
+        release: Boolean = false,
+        valid: ((SessionState) -> Boolean)? = null,
+    ) {
         val before = state.value.snapshot
         link.use<Unit> { peer ->
-            val now = state.value.snapshot
+            val latest = state.value
+            if (valid != null && !valid(latest)) reject(ResultCode.STALE)
+            val now = latest.snapshot
             if (!release && now != null) {
                 if (before != null && !before.matches(now)) reject(ResultCode.STALE)
                 if (!now.status.port(port).ready) reject(ResultCode.NOT_READY)

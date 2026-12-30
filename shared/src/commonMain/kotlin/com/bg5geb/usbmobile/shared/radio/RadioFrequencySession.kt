@@ -283,8 +283,14 @@ class RadioFrequencySession internal constructor(
         val serialChanged = old.baudRateOverride != nextConfig.baudRateOverride ||
             old.stopBitsOverride != nextConfig.stopBitsOverride ||
             old.autoConfigureSerial != nextConfig.autoConfigureSerial
-        if (civChanged) {
-            currentRoute?.let { configureCodecForRoute(it, preserveBuffer = true) }
+        val route = currentRoute
+        if (civChanged && route != null && route.profile.supportsCivAddress) {
+            invalidateControlTarget()
+            configureCodecForRoute(route)
+            selectedFreqHz?.let {
+                recordEffectiveFrequencyIfChanged(it, FrequencySource.MANUAL_FALLBACK, route.radioName,
+                    clock(), FrequencyRecordReason.FALLBACK_TO_MANUAL)
+            }
         }
         if (serialChanged) {
             configuredSignature = null
@@ -537,23 +543,14 @@ class RadioFrequencySession internal constructor(
 
         val routeChanged = currentRoute != nextRoute
         if (routeChanged) {
-            routeGeneration++
+            invalidateControlTarget()
             currentRoute = nextRoute
-            // NOTE: 断连、切换机型、控制连接变更或串口目标改绑后，旧电台的频率读数立即失效，防止串用到新电台。
-            rigFreqHz = null
-            rigFreqLive = false
-            rigFreqUpdatedAtUtcMillis = null
-            activeVfo = ActiveVfo.UNKNOWN
-            consecutivePollFailures = 0
-            configuredSignature = null
             activeCoding = null
-            pendingSetRequest = null
-            lastPollMark = null
             lastSerialStream = -1L
             assertedRtsPort = null
 
             if (nextRoute != null) {
-                configureCodecForRoute(nextRoute, preserveBuffer = false)
+                configureCodecForRoute(nextRoute)
                 immediatePollRequested = nextRoute.profile.supportsFrequencyControl
             } else {
                 codec = null
@@ -634,7 +631,24 @@ class RadioFrequencySession internal constructor(
         }
     }
 
-    private fun configureCodecForRoute(route: RouteContext, preserveBuffer: Boolean) {
+    // NOTE: 串口路由或 CI-V 目标变化后，旧读数、已编码指令和等待中的应答都属于上一个目标。
+    private fun invalidateControlTarget() {
+        routeGeneration++
+        activeReplyChannel?.close()
+        activeReplyChannel = null
+        awaitingBinaryReadReply = false
+        rigFreqHz = null
+        rigFreqLive = false
+        rigFreqUpdatedAtUtcMillis = null
+        activeVfo = ActiveVfo.UNKNOWN
+        consecutivePollFailures = 0
+        configuredSignature = null
+        pendingSetRequest = null
+        lastControlResult = null
+        lastPollMark = null
+    }
+
+    private fun configureCodecForRoute(route: RouteContext) {
         if (route.profile.protocol == RigProtocolFamily.ICOM_CIV) {
             val override = config.civAddressOverride
             if (override != null) {
@@ -648,16 +662,11 @@ class RadioFrequencySession internal constructor(
             }
             val targetAddr = civCandidates.getOrNull(civCandidateIndex) ?: return
             val accepted = if (civAddressLocked) emptySet() else civCandidates.toSet()
-            val existing = codec
-            if (preserveBuffer && existing is CivProtocolCodec) {
-                existing.reconfigureAddresses(targetAddress = targetAddr, acceptedAddresses = accepted)
-            } else {
-                codec = RigProtocolCodecs.create(
-                    profile = route.profile,
-                    civAddress = targetAddr,
-                    acceptedCivRigAddresses = accepted,
-                )
-            }
+            codec = RigProtocolCodecs.create(
+                profile = route.profile,
+                civAddress = targetAddr,
+                acceptedCivRigAddresses = accepted,
+            )
         } else {
             civCandidates = emptyList()
             civCandidateIndex = 0
@@ -786,8 +795,10 @@ class RadioFrequencySession internal constructor(
         var writeOk = false
         try {
             writeOk = writeWithBusyRetry(port, encoded, route, startGen)
+            if (routeGeneration != startGen) return
             if (writeOk && activeCodec.expectsWriteAck) {
                 val ackEvent = awaitWriteAck(replyChannel, config.commandTimeoutMillis)
+                if (routeGeneration != startGen) return
                 if (ackEvent is RigEvent.CommandRejected) {
                     explicitlyRejected = true
                     maybeLockCivAddress(route, ackEvent.sourceCivAddress)
@@ -798,7 +809,7 @@ class RadioFrequencySession internal constructor(
                 // 等待电台切频稳定，同时捕获 ASCII CAT 可能返回的 `?;` 拒绝应答。
                 val earlyReject = withTimeoutOrNull(config.settleDelayMillis) {
                     while (true) {
-                        val event = replyChannel.receive()
+                        val event = replyChannel.receiveCatching().getOrNull() ?: return@withTimeoutOrNull null
                         if (event is RigEvent.CommandRejected) return@withTimeoutOrNull event
                     }
                     @Suppress("UNREACHABLE_CODE")
@@ -929,7 +940,7 @@ class RadioFrequencySession internal constructor(
             }
             withTimeoutOrNull(config.commandTimeoutMillis) {
                 while (true) {
-                    when (val event = replyChannel.receive()) {
+                    when (val event = replyChannel.receiveCatching().getOrNull() ?: return@withTimeoutOrNull QueryResult.Failed) {
                         is RigEvent.FrequencyReading -> {
                             // NOTE: 发送 IF; 时只接受当前工作状态应答（fromActiveStatus），避免被共享串口上电脑轮询的 FA; 抢答。
                             if (!expectActiveStatus || event.fromActiveStatus) {
@@ -957,7 +968,7 @@ class RadioFrequencySession internal constructor(
         timeoutMillis: Long,
     ): RigEvent? = withTimeoutOrNull(timeoutMillis) {
         while (true) {
-            val event = replyChannel.receive()
+            val event = replyChannel.receiveCatching().getOrNull() ?: return@withTimeoutOrNull null
             if (event is RigEvent.CommandAck || event is RigEvent.CommandRejected) {
                 return@withTimeoutOrNull event
             }
@@ -1109,7 +1120,10 @@ class RadioFrequencySession internal constructor(
         while (true) {
             if (!canProceed(startGen, route)) return false
             try {
-                deviceSession.write(port, data)
+                deviceSession.writeForRig(port, data) { latest ->
+                    canProceed(startGen, route) && latest.snapshot?.connection === route.connection &&
+                        latest.snapshot.status.port(port).target == route.target && canUseSerialNow(latest, route)
+                }
                 return true
             } catch (error: BridgeException) {
                 // NOTE: 仅在 BUSY 且已确认提交字节数为 0 时安全重试，避免重复执行已部分入队的指令。
