@@ -49,6 +49,7 @@ internal class Ft8DecodeScheduler(
     private val dsp: Ft8Dsp,
     private val hashMap: Ft8CallsignHashMap = Ft8CallsignHashMap(),
     decoderDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
+    parent: Job? = null,
     private val maxSubtractPasses: Int = 16,
     private val deepBudgetMillis: Long = 3500L,
     private val onDecodingChanged: (slotUtcMillis: Long?) -> Unit,
@@ -67,7 +68,7 @@ internal class Ft8DecodeScheduler(
         val generation: Long,
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + decoderDispatcher)
+    private val scope = CoroutineScope(SupervisorJob(parent) + decoderDispatcher)
     private val queueLock = Mutex()
     private val wakeup = Channel<Unit>(Channel.CONFLATED)
 

@@ -54,6 +54,7 @@ import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -1156,6 +1157,36 @@ class ReceptionSessionCommonTest {
                 val (ctx, block) = backlog.removeFirst()
                 delegate.dispatch(ctx, block)
             }
+        }
+    }
+
+    @Test
+    fun closeWaitsForNativeDecoderRetiredByModeSwitch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val decoder = HoldableDispatcher(dispatcher)
+        val device = DeviceSession(FakeTransport(), dispatcher)
+        val backend = FakeFt8Dsp()
+        val reception = ReceptionSession(device, { backend }, pipelineDispatcher = dispatcher,
+            decoderDispatcher = decoder, tickIntervalMillis = 0)
+        try {
+            reception.activate()
+            runCurrent()
+            assertEquals(1, backend.createdCount)
+            decoder.held = true
+            reception.selectMode(DigitalMode.NONE)
+            runCurrent()
+            reception.close()
+            val closed = async { reception.awaitClosed() }
+            runCurrent()
+            assertFalse(closed.isCompleted)
+            decoder.release()
+            closed.await()
+        } finally {
+            decoder.release()
+            reception.close()
+            device.close()
+            reception.awaitClosed()
+            device.awaitClosed()
         }
     }
 

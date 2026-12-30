@@ -282,8 +282,8 @@ class ReceptionSession internal constructor(
     }
 
     internal suspend fun awaitClosed() {
+        // NOTE: 历次解码器均为 actor 的子任务，模式切换时已撤销但尚未退出的 worker 也需完成释放。
         actor.join()
-        ft8Scheduler?.awaitClosed()
     }
 
     private suspend fun handleEvent(event: Event) {
@@ -359,6 +359,7 @@ class ReceptionSession internal constructor(
             dsp = checkNotNull(dsp),
             hashMap = hashMap,
             decoderDispatcher = decoderDispatcher,
+            parent = actor,
             deepBudgetMillis = deepBudgetMillis,
             onDecodingChanged = { post(DecoderUpdate.DecodingChanged(it)) },
             onPassUpdate = { seqId, utc, msgs, final, _ ->
