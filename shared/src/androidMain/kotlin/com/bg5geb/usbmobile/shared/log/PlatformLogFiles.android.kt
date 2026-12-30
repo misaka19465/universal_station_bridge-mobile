@@ -19,6 +19,8 @@ package com.bg5geb.usbmobile.shared.log
 import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 /** 返回 Android 应用私有数据库目录下统一通联日志 SQLite 文件的默认路径。 */
@@ -35,30 +37,19 @@ internal actual fun platformWriteFileBytesAtomic(path: String, bytes: ByteArray)
     if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.exists()) {
         throw QsoLogException(QsoLogErrorCode.IO_ERROR, message = "Failed to create directory: ${parent.path}")
     }
-    val tmp = File(parent ?: File("."), ".${target.name}.${UUID.randomUUID()}.tmp")
+    var tmp: File? = null
     try {
-        FileOutputStream(tmp).use { out ->
+        val staged = File.createTempFile(".adi-", ".tmp", parent ?: File("."))
+        tmp = staged
+        FileOutputStream(staged).use { out ->
             out.write(bytes)
             out.flush()
-            try {
-                out.fd.sync()
-            } catch (_: Throwable) {
-                // 部分文件系统不支持 fsync，忽略即可
-            }
+            out.fd.sync()
         }
-        if (!tmp.renameTo(target)) {
-            // NOTE: 部分 Android 存储卷不支持覆盖式 rename，先删除旧目标再尝试重命名。
-            if (target.exists() && !target.delete()) {
-                throw QsoLogException(QsoLogErrorCode.IO_ERROR, message = "Failed to replace target file: $path")
-            }
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
-            }
-        }
-    } catch (t: Throwable) {
-        tmp.delete()
-        if (t is QsoLogException) throw t
+        // NOTE: 存储卷不支持原子替换时保留旧文件并报告失败，禁止先删除或截断目标。
+        Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } catch (t: Exception) {
+        tmp?.delete()
         throw QsoLogException(QsoLogErrorCode.IO_ERROR, message = "Failed to write file: $path", cause = t)
     }
 }
