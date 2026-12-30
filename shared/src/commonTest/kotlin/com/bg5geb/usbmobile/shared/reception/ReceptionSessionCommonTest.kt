@@ -292,6 +292,30 @@ class ReceptionSessionCommonTest {
         }
     }
 
+    private suspend fun TestScope.assertUnavailable(dsp: Ft8Dsp) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val device = DeviceSession(FakeTransport(), dispatcher)
+        val reception = ReceptionSession(device, { dsp }, pipelineDispatcher = dispatcher,
+            decoderDispatcher = dispatcher, tickIntervalMillis = 0)
+        try {
+            reception.activate()
+            runCurrent()
+            assertEquals(ReceptionStatus.DSP_UNAVAILABLE, reception.currentState.status)
+        } finally {
+            reception.close()
+            device.close()
+            reception.awaitClosed()
+            device.awaitClosed()
+        }
+    }
+
+    @Test
+    fun decoderAllocationFailureReportsUnavailable() = runTest {
+        assertUnavailable(object : Ft8Dsp by FakeFt8Dsp() {
+            override fun createDecoder(sampleRate: Int, maxSamples: Int, minFreqHz: Int, maxFreqHz: Int) = null
+        })
+    }
+
     @Test
     fun inactiveDuringDeviceOnlySessionAndActivatesOnDemand() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

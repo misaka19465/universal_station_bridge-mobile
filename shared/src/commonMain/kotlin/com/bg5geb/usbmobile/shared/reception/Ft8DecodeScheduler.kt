@@ -20,6 +20,7 @@ import com.bg5geb.usbmobile.shared.ft8.Ft8CallsignHashMap
 import com.bg5geb.usbmobile.shared.ft8.Ft8CapturedSlot
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.ft8.Ft8Dsp
+import com.bg5geb.usbmobile.shared.ft8.Ft8DspUnavailable
 import com.bg5geb.usbmobile.shared.ft8.Ft8EchoFilter
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import com.bg5geb.usbmobile.shared.ft8.Ft8SlotDecoder
@@ -54,6 +55,7 @@ internal class Ft8DecodeScheduler(
     private val onPassUpdate: (sequenceId: Long, slotUtcMillis: Long, messages: List<Ft8Message>, isFinal: Boolean, hadSignal: Boolean) -> Unit,
     private val onSlotFinished: (sequenceId: Long, result: Ft8SlotResult, isFullSlot: Boolean, hadSignal: Boolean, hash10: Map<Long, String>) -> Unit,
     private val onJobDropped: () -> Unit,
+    private val onUnavailable: () -> Unit = {},
 ) : AutoCloseable {
 
     data class DecodeRequest(
@@ -80,7 +82,12 @@ internal class Ft8DecodeScheduler(
     private var closed = false
 
     private val worker: Job = scope.launch {
-        val decoder = Ft8SlotDecoder(dsp, hashMap = hashMap)
+        val decoder = try {
+            Ft8SlotDecoder(dsp, hashMap = hashMap)
+        } catch (_: Ft8DspUnavailable) {
+            onUnavailable()
+            return@launch
+        }
         try {
             for (signal in wakeup) {
                 while (!closed) {

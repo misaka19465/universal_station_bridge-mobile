@@ -27,7 +27,12 @@ CC="${CC:-cc}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-"$CC" -std=c11 -O2 -D_GNU_SOURCE -Wall -Wextra \
+allocation_flags=()
+if [[ "$(uname -s)" == Linux ]]; then
+    allocation_flags=(-DTEST_ALLOC_FAILURE -Wl,--wrap=malloc,--wrap=calloc)
+fi
+
+"$CC" "${allocation_flags[@]}" -std=c11 -O2 -D_GNU_SOURCE -Wall -Wextra \
     -Wno-unused-function -Wno-deprecated-non-prototype -Wno-sign-compare -Wno-unused-parameter \
     -I "$root/include" -I "$ft8" -I "$glue" \
     "$here/test_ft8_core.c" \

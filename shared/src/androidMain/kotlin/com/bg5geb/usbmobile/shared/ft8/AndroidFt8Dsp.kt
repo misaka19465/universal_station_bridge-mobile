@@ -170,9 +170,9 @@ object AndroidFt8Dsp : Ft8Dsp {
         maxSamples: Int,
         minFreqHz: Int,
         maxFreqHz: Int,
-    ): Ft8NativeDecoder {
+    ): Ft8NativeDecoder? {
         val handle = jni().decoderCreate(sampleRate, maxSamples, minFreqHz, maxFreqHz)
-        check(handle != 0L) { "Failed to create native FT8 decoder" }
+        if (handle == 0L) return null
         return JniDecoder(handle)
     }
 

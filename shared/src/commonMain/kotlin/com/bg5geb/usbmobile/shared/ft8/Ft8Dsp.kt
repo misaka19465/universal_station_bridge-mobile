@@ -47,12 +47,13 @@ interface Ft8Dsp {
     /** 从 79 个音调直接合成 PCM16 单声道波形（可直接送往 48 kHz USB音频流）。 */
     fun synthGfskPcm16(tones: ByteArray, freqHz: Float, sampleRate: Int, amplitude: Float = 0.8f): ShortArray
 
+    /** 创建解码器，原生资源不足时返回 null。 */
     fun createDecoder(
         sampleRate: Int = Ft8Constants.SAMPLE_RATE,
         maxSamples: Int = Ft8Constants.SLOT_SECONDS * Ft8Constants.SAMPLE_RATE,
         minFreqHz: Int = Ft8Constants.MIN_FREQ_HZ,
         maxFreqHz: Int = Ft8Constants.MAX_FREQ_HZ,
-    ): Ft8NativeDecoder
+    ): Ft8NativeDecoder?
 
     fun createSpectrum(
         window: Ft8FftWindow = Ft8FftWindow.HANN,
@@ -92,6 +93,8 @@ interface Ft8NativeDecimator : AutoCloseable {
     fun processInt16(samples: ShortArray, count: Int = samples.size): FloatArray
     fun processFloat(samples: FloatArray, count: Int = samples.size): FloatArray
 }
+
+internal class Ft8DspUnavailable : IllegalStateException()
 
 internal expect fun platformDefaultFt8Dsp(): Ft8Dsp?
 

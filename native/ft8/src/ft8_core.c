@@ -293,7 +293,11 @@ ft8_core_decoder_t* ft8_core_decoder_create(int sample_rate, int max_samples,
     cfg.time_osr = FT8AF_TIME_OSR;
     cfg.freq_osr = FT8AF_FREQ_OSR;
     cfg.protocol = FTX_PROTOCOL_FT8;
-    monitor_init(&d->mon, &cfg);
+    if (!monitor_init(&d->mon, &cfg))
+    {
+        ft8_core_decoder_destroy(d);
+        return NULL;
+    }
     d->mon_ready = true;
     return d;
 }

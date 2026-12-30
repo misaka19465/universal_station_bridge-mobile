@@ -128,7 +128,7 @@ final class IosFt8Dsp: NSObject, Ft8Dsp, @unchecked Sendable {
     maxSamples: Int32,
     minFreqHz: Int32,
     maxFreqHz: Int32
-  ) -> any Ft8NativeDecoder {
+  ) -> (any Ft8NativeDecoder)? {
     IosFt8Decoder(
       sampleRate: sampleRate, maxSamples: maxSamples, minFreqHz: minFreqHz, maxFreqHz: maxFreqHz
     )
@@ -243,8 +243,9 @@ final class IosFt8Dsp: NSObject, Ft8Dsp, @unchecked Sendable {
 private final class IosFt8Decoder: NSObject, Ft8NativeDecoder, @unchecked Sendable {
   private var handle: OpaquePointer?
 
-  init(sampleRate: Int32, maxSamples: Int32, minFreqHz: Int32, maxFreqHz: Int32) {
+  init?(sampleRate: Int32, maxSamples: Int32, minFreqHz: Int32, maxFreqHz: Int32) {
     handle = ft8_core_decoder_create(sampleRate, maxSamples, minFreqHz, maxFreqHz)
+    guard handle != nil else { return nil }
   }
 
   deinit {

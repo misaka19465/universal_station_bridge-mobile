@@ -180,6 +180,7 @@ class ReceptionSession internal constructor(
             val hash10: Map<Long, String>,
         ) : DecoderUpdate
         data object DecodeJobDropped : DecoderUpdate
+        data object Unavailable : DecoderUpdate
     }
 
     private val actor: Job = scope.launch {
@@ -361,6 +362,7 @@ class ReceptionSession internal constructor(
                 post(DecoderUpdate.SlotDecoded(seqId, result, full, hadSignal, hash10))
             },
             onJobDropped = { post(DecoderUpdate.DecodeJobDropped) },
+            onUnavailable = { post(DecoderUpdate.Unavailable) },
         )
         ft8Scheduler?.seedCallsign(preferences.ownCallsign)
     }
@@ -372,6 +374,12 @@ class ReceptionSession internal constructor(
             }
             is DecoderUpdate.PassUpdated -> onPassUpdated(update)
             is DecoderUpdate.SlotDecoded -> onSlotDecoded(update)
+            DecoderUpdate.Unavailable -> {
+                ft8Scheduler?.close()
+                ft8Scheduler = null
+                ft8Pipeline?.slotCaptureEnabled = false
+                mutableState.update { it.copy(status = ReceptionStatus.DSP_UNAVAILABLE) }
+            }
             DecoderUpdate.DecodeJobDropped -> mutableState.update { it.copy(droppedDecodeJobs = it.droppedDecodeJobs + 1) }
         }
     }
@@ -1107,6 +1115,7 @@ class ReceptionSession internal constructor(
     ): ReceptionStatus {
         if (!activated) return ReceptionStatus.INACTIVE
         if (usesBuiltInPipeline && ft8Pipeline == null) return ReceptionStatus.DSP_UNAVAILABLE
+        if (activeModeId == ReceptionModeId.FT8 && ft8Scheduler == null) return ReceptionStatus.DSP_UNAVAILABLE
         if (sessionState.occupied) return ReceptionStatus.OCCUPIED
         if (sessionState.connection == Connection.CLOSED || sessionState.connection == Connection.FAILED) {
             return ReceptionStatus.OFFLINE

@@ -28,6 +28,41 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+#ifdef TEST_ALLOC_FAILURE
+static int fail_after = -1;
+void* __real_malloc(size_t);
+void* __real_calloc(size_t, size_t);
+
+void* __wrap_malloc(size_t bytes)
+{
+    return fail_after >= 0 && fail_after-- == 0 ? NULL : __real_malloc(bytes);
+}
+
+void* __wrap_calloc(size_t count, size_t size)
+{
+    return fail_after >= 0 && fail_after-- == 0 ? NULL : __real_calloc(count, size);
+}
+
+static void test_decoder_allocation_failure(void)
+{
+    for (int i = 0; i < 32; ++i)
+    {
+        fail_after = i;
+        ft8_core_decoder_t* dec = ft8_core_decoder_create(12000, 180000, 200, 3000);
+        int remaining = fail_after;
+        fail_after = -1;
+        if (remaining >= 0)
+        {
+            assert(dec && i >= 7);
+            ft8_core_decoder_destroy(dec);
+            return;
+        }
+        assert(dec == NULL);
+    }
+    assert(false);
+}
+#endif
+
 static void test_hashes_and_grid(void)
 {
     uint32_t h22 = ft8_core_hash22("BG5GEB");
@@ -432,6 +467,9 @@ static void test_on_air_wav_multipass_deep_decode(const char* wav_path)
 
 int main(int argc, char** argv)
 {
+#ifdef TEST_ALLOC_FAILURE
+    test_decoder_allocation_failure();
+#endif
     test_hashes_and_grid();
     test_bounded_message_decode();
     test_pack77_complete_input();

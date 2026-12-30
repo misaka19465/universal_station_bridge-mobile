@@ -3,6 +3,7 @@
 #define LOG_LEVEL LOG_INFO
 #include <ft8/debug.h>
 
+#include <limits.h>
 #include <math.h>   // sinf/log10f used below
 #include <stdlib.h>
 #include <string.h>
@@ -54,8 +55,11 @@ static void waterfall_free(waterfall_t* me)
     free(me->mag);
 }
 
-void monitor_init(monitor_t* me, const monitor_config_t* cfg)
+bool monitor_init(monitor_t* me, const monitor_config_t* cfg)
 {
+    *me = (monitor_t){ 0 };
+    if (cfg->time_osr <= 0 || cfg->freq_osr <= 0)
+        return false;
     // Per-protocol slot length and symbol period. FT2 shares FT4's symbol layout but runs
     // at half the symbol period (double baud); everything downstream is derived from these.
     float slot_time, symbol_period;
@@ -78,11 +82,15 @@ void monitor_init(monitor_t* me, const monitor_config_t* cfg)
     // Compute DSP parameters that depend on the sample rate
     me->block_size = (int)(cfg->sample_rate * symbol_period); // samples corresponding to one FSK symbol
     me->subblock_size = me->block_size / cfg->time_osr;
+    if (me->subblock_size <= 0 || me->block_size > INT_MAX / cfg->freq_osr)
+        return false;
     me->nfft = me->block_size * cfg->freq_osr;
     me->fft_norm = 2.0f / me->nfft;
     // const int len_window = 1.8f * me->block_size; // hand-picked and optimized
 
     me->window = (float*)malloc(me->nfft * sizeof(me->window[0]));
+    if (!me->window)
+        goto fail;
     for (int i = 0; i < me->nfft; ++i)
     {
         // window[i] = 1;
@@ -93,7 +101,9 @@ void monitor_init(monitor_t* me, const monitor_config_t* cfg)
     }
     me->last_frame = (float*)calloc(me->nfft, sizeof(me->last_frame[0]));
 
-    size_t fft_work_size;
+    if (!me->last_frame)
+        goto fail;
+    size_t fft_work_size = 0;
     kiss_fftr_alloc(me->nfft, 0, 0, &fft_work_size);
 
     LOG(LOG_INFO, "Block size = %d\n", me->block_size);
@@ -101,8 +111,15 @@ void monitor_init(monitor_t* me, const monitor_config_t* cfg)
     LOG(LOG_INFO, "N_FFT = %d\n", me->nfft);
     LOG(LOG_DEBUG, "FFT work area = %zu\n", fft_work_size);
 
+    if (!fft_work_size)
+        goto fail;
     me->fft_work = malloc(fft_work_size);
+    if (!me->fft_work)
+        goto fail;
     me->fft_cfg = kiss_fftr_alloc(me->nfft, 0, me->fft_work, &fft_work_size);
+
+    if (!me->fft_cfg)
+        goto fail;
 
     // Allocate enough blocks to fit the entire FT8/FT4 slot in memory
     const int max_blocks = (int)(slot_time / symbol_period);
@@ -111,12 +128,23 @@ void monitor_init(monitor_t* me, const monitor_config_t* cfg)
     me->max_bin = (int)(cfg->f_max * symbol_period) + 1;
     const int num_bins = me->max_bin - me->min_bin;
 
+    if (me->min_bin < 0 || num_bins <= 0 || me->max_bin > (me->nfft / 2 + 1) / cfg->freq_osr ||
+        num_bins > INT_MAX / max_blocks / cfg->time_osr / cfg->freq_osr)
+        goto fail;
     waterfall_init(&me->wf, max_blocks, num_bins, cfg->time_osr, cfg->freq_osr);
+    if (!me->wf.mag)
+        goto fail;
     me->wf.protocol = cfg->protocol;
 
     me->symbol_period = symbol_period;
 
     me->max_mag = -120.0f;
+    return true;
+
+fail:
+    monitor_free(me);
+    *me = (monitor_t){ 0 };
+    return false;
 }
 
 void monitor_free(monitor_t* me)

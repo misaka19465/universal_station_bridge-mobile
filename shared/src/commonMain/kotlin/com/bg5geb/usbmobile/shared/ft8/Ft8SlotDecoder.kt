@@ -31,6 +31,7 @@ class Ft8SlotDecoder(
     maxFreqHz: Int = Ft8Constants.MAX_FREQ_HZ,
 ) : AutoCloseable {
     private val native: Ft8NativeDecoder = dsp.createDecoder(sampleRate, maxSamples, minFreqHz, maxFreqHz)
+        ?: throw Ft8DspUnavailable()
     private var closed = false
 
     fun seedCallsign(callsign: String) {

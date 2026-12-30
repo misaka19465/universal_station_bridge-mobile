@@ -47,7 +47,8 @@ static inline int monitor_stft_lag(const monitor_t* mon)
     return mon->block_size / 2 + mon->nfft / 2 - mon->subblock_size;
 }
 
-void monitor_init(monitor_t* me, const monitor_config_t* cfg);
+/// Returns false on failure, with all partially allocated resources released.
+bool monitor_init(monitor_t* me, const monitor_config_t* cfg);
 void monitor_reset(monitor_t* me);
 void monitor_process(monitor_t* me, const float* frame);
 void monitor_free(monitor_t* me);
