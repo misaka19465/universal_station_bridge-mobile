@@ -27,6 +27,15 @@ import kotlin.test.assertTrue
 
 class AdiCodecTest {
     @Test
+    fun oversizedFieldLengthUsesOnlyAvailableBytes() {
+        val raw = "<COMMENT:${Int.MAX_VALUE}>abc"
+        val doc = AdiReader.parse(raw)
+        assertTrue(doc.diagnostics.any { it.code == AdiDiagnosticCode.TRUNCATED_VALUE })
+        assertEquals("abc", AdiReader.parseFieldSequence(raw).single().value)
+        assertEquals("abc", AdiReader.parse("<COMMENT:3>abc<EOR>").records.single().get("COMMENT"))
+    }
+
+    @Test
     fun parsesStandardHeaderAndRecordsIncludingEmbeddedTagsAndComments() {
         val raw = """
             Exported by <MyTool> for BG5GEB

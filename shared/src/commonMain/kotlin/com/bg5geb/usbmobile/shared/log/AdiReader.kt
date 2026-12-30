@@ -267,7 +267,7 @@ object AdiReader {
             when (val tag = parseTagToken(bytes, lt + 1, gt)) {
                 is ParsedTag.Field -> {
                     val valueStart = gt + 1
-                    val valueEnd = minOf(bytes.size, valueStart + tag.length)
+                    val valueEnd = valueStart + minOf(tag.length, bytes.size - valueStart)
                     val value = bytes.decodeToString(valueStart, valueEnd)
                     fields += AdiField(name = tag.name, value = value, dataType = tag.dataType)
                     pos = valueEnd
@@ -342,8 +342,10 @@ object AdiReader {
     ): ExtractedValue {
         if (declaredLength == 0) return ExtractedValue("", valueStart)
 
-        val byteEnd = valueStart + declaredLength
-        val inBounds = byteEnd <= bytes.size
+        // NOTE: 先用剩余字节数约束长度，避免畸形字段的结束位置溢出 Int。
+        val remaining = bytes.size - valueStart
+        val inBounds = declaredLength <= remaining
+        val byteEnd = valueStart + minOf(declaredLength, remaining)
 
         // 快路径：标准纯 ASCII 值无字节/字符长度歧义
         if (inBounds && isPureAscii(bytes, valueStart, byteEnd)) {
