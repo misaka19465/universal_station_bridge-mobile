@@ -882,6 +882,45 @@ class ReceptionSessionCommonTest {
     }
 
     @Test
+    fun clearingDuringEarlyDecodeRejectsBothLatePassesButKeepsNextSlot() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val transport = FakeTransport()
+        val clock = { testScheduler.currentTime }
+        val device = DeviceSession(transport, dispatcher, clock, testScheduler.timeSource)
+        lateinit var reception: ReceptionSession
+        var clear = true
+        val dsp = FakeFt8Dsp { _, _, _ ->
+            if (clear) {
+                clear = false
+                reception.clearHistory()
+            }
+            listOf(rawDecode(1, "JA1XYZ"))
+        }
+        reception = ReceptionSession(device, { dsp }, clock, testScheduler.timeSource,
+            dispatcher, dispatcher, tickIntervalMillis = 0)
+        try {
+            device.connect()
+            device.state.first { it.connection == Connection.CONNECTED }
+            reception.activate()
+            runCurrent()
+            val wire = transport.sockets.getValue(Endpoint.AUDIO)
+            streamBlocks(wire, 1500)
+            assertFalse(clear)
+            assertTrue(reception.currentState.ft8Slots.isEmpty())
+            assertEquals(ModeOutput.Ft8Output(), reception.currentState.modeOutputs[ReceptionModeId.FT8])
+            streamBlocks(wire, 1500)
+            assertTrue(reception.currentState.ft8Slots.single().isFinal)
+            val output = reception.currentState.modeOutputs[ReceptionModeId.FT8] as ModeOutput.Ft8Output
+            assertEquals(1, output.completedSlots)
+        } finally {
+            reception.close()
+            device.close()
+            reception.awaitClosed()
+            device.awaitClosed()
+        }
+    }
+
+    @Test
     fun switchingThroughNoneIgnoresLateResultsEvenAfterReturningToFt8() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val transport = FakeTransport()

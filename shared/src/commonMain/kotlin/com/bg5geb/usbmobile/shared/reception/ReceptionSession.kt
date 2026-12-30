@@ -140,6 +140,7 @@ class ReceptionSession internal constructor(
     private var currentSlotHadSignal = false
     private var currentSlotUtcForSignal: Long = -1L
     private var nextSlotSequenceId: Long = 1L
+    private var firstVisibleSlotSequenceId = 1L
     private var activeCaptureSequenceId: Long = 0L
     private var activeCaptureSlotUtc: Long = -1L
     private var completedFt8Slots = 0
@@ -828,6 +829,8 @@ class ReceptionSession internal constructor(
 
     private fun onClearHistory() {
         if (activeModeId == ReceptionModeId.FT8) {
+            // NOTE: 提前解和完整解共用序号，清空后两种延迟回调都不得恢复旧时隙。
+            firstVisibleSlotSequenceId = nextSlotSequenceId
             completedFt8Slots = 0
             mutableState.update {
                 it.copy(
@@ -953,6 +956,7 @@ class ReceptionSession internal constructor(
     }
 
     private fun onPassUpdated(event: DecoderUpdate.PassUpdated) {
+        if (event.sequenceId < firstVisibleSlotSequenceId) return
         mutableState.update { current ->
             val updatedSlots = upsertFt8Slot(
                 existing = current.ft8Slots,
@@ -971,6 +975,7 @@ class ReceptionSession internal constructor(
     }
 
     private fun onSlotDecoded(event: DecoderUpdate.SlotDecoded) {
+        if (event.sequenceId < firstVisibleSlotSequenceId) return
         hash10Snapshot = event.hash10
         val res = event.result
         if (event.isFullSlot) completedFt8Slots++
