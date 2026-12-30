@@ -91,7 +91,7 @@ object QsoAdifMapper {
         diagnostics: MutableList<AdiDiagnostic>? = null,
     ): QsoRecord? {
         val rawCall = record.get("CALL")?.trim().orEmpty()
-        if (rawCall.isEmpty()) {
+        if (QsoCallsign.normalize(rawCall).isEmpty()) {
             diagnostics?.add(
                 AdiDiagnostic(
                     severity = AdiDiagnosticSeverity.ERROR,

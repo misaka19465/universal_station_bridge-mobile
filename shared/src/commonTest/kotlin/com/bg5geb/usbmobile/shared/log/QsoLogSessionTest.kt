@@ -278,6 +278,25 @@ class QsoLogSessionTest {
     }
 
     @Test
+    fun previewAndImportRejectCallsignsThatNormalizeToEmpty() = runTest {
+        val session = newMemorySession(StandardTestDispatcher(testScheduler))
+        try {
+            val fields = "<QSO_DATE:8>20261229<TIME_ON:6>120000<MODE:3>FT8<EOR>"
+            val text = "<CALL:3>< >$fields<CALL:8>BG5GEB/P$fields"
+            val preview = session.inspectAdiText(text)
+            assertEquals(1, preview.newRecordsCount)
+            assertEquals(1, preview.invalidCount)
+            assertTrue(preview.diagnostics.any { it.code == AdiDiagnosticCode.MISSING_CALLSIGN })
+            val result = session.importAdiText(text)
+            assertEquals(1, result.importedCount)
+            assertEquals(1, result.invalidCount)
+            assertEquals("BG5GEB/P", AdiReader.parse(session.exportAdiText()).records.single().get("CALL"))
+        } finally {
+            session.closeAndJoin()
+        }
+    }
+
+    @Test
     fun importAutoDeduplicatesAndWarnsWithoutRejectingStationCallsignMismatch() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val session = newMemorySession(dispatcher)
