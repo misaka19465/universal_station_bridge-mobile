@@ -71,17 +71,6 @@ object Ft8MessagePacker {
         return REPORT_REGEX.matches(text) && text.removePrefix("R").toInt() in -50..50
     }
 
-    fun extractStandardCallsign(compoundCallsign: String): String {
-        val clean = compoundCallsign.trim().uppercase().removeSurrounding("<", ">")
-        if (!clean.contains("/")) return clean
-        val parts = clean.split("/").filter { it.isNotEmpty() }
-        if (parts.isEmpty()) return clean
-        for (part in parts) {
-            if (STD_CALL_REGEX.matches(part)) return part
-        }
-        return parts.maxByOrNull { it.length } ?: clean
-    }
-
     fun formatCallsign6(callsign: String): String {
         var c6 = callsign.trim().uppercase()
         c6 = when {

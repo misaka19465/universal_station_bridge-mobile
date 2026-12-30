@@ -127,14 +127,11 @@ object Ft8EchoFilter {
     }
 
     fun matchesOwnCallsign(candidate: String, ownCallsign: String): Boolean {
-        val own = ownCallsign.trim().uppercase().replace("<", "").replace(">", "")
-        if (own.isEmpty()) return false
-        val clean = candidate.trim().uppercase().replace("<", "").replace(">", "")
-        if (clean.isEmpty() || clean == "...") return false
-        if (clean == own) return true
-        val ownBase = Ft8MessagePacker.extractStandardCallsign(own)
-        val candBase = Ft8MessagePacker.extractStandardCallsign(clean)
-        return ownBase.isNotEmpty() && ownBase == candBase && (clean.contains("/") || own.contains("/"))
+        // NOTE: 尖括号表示哈希还原的呼号，异地前缀和便携后缀均属于本台身份。
+        val own = ownCallsign.trim().removeSurrounding("<", ">").trim()
+        if (own.isEmpty() || own == "...") return false
+        val clean = candidate.trim().removeSurrounding("<", ">").trim()
+        return clean.equals(own, ignoreCase = true)
     }
 
     fun filter(decoded: List<Ft8Message>, ownCallsign: String = ""): Filtered {

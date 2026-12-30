@@ -142,16 +142,16 @@ data class Ft8Message(
         }
 
     val plainCallsignFrom: String
-        get() = callsignFrom.replace("<", "").replace(">", "")
+        get() = callsignFrom.trim().removeSurrounding("<", ">")
 
     val plainCallsignTo: String
         get() {
             if (isCq) return ""
-            return callsignTo.replace("<", "").replace(">", "")
+            return callsignTo.trim().removeSurrounding("<", ">")
         }
 
     val plainDxCallTo2: String
-        get() = dxCallTo2.replace("<", "").replace(">", "")
+        get() = dxCallTo2.trim().removeSurrounding("<", ">")
 
     /** 偶数时隙（00s / 30s）返回 true，奇数时隙（15s / 45s）返回 false。 */
     val isEvenSlot: Boolean

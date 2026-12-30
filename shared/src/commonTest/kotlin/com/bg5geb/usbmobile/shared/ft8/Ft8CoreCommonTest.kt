@@ -65,7 +65,7 @@ class Ft8CoreCommonTest {
     @Test
     fun filtersJunkAndOwnTxEchoesFromMeanDt() {
         val good = Ft8Message(i3 = 1, callsignTo = "BG5GEB", callsignFrom = "JA1XYZ", extraInfo = "-10", timeSec = 0.2f)
-        val echo = Ft8Message(i3 = 1, callsignTo = "JA1XYZ", callsignFrom = "BG5GEB/P", extraInfo = "R-08", timeSec = 1.4f)
+        val echo = Ft8Message(i3 = 1, callsignTo = "JA1XYZ", callsignFrom = "<BG5GEB>", extraInfo = "R-08", timeSec = 1.4f)
         val junk = Ft8Message(i3 = 1, callsignTo = "CQ", callsignFrom = ".<. >", extraInfo = "PM01", timeSec = -2.0f)
 
         val result = Ft8EchoFilter.filter(listOf(good, echo, junk), ownCallsign = "BG5GEB")
@@ -76,6 +76,20 @@ class Ft8CoreCommonTest {
         assertEquals(1, result.junkCount)
         assertTrue(result.replyToMePresent)
         assertEquals(0.2f, result.meanTimeOffsetSec, 0.001f)
+    }
+
+    @Test
+    fun echoAndReplyRequireTheFullCallsign() {
+        assertTrue(Ft8EchoFilter.matchesOwnCallsign(" <bg5geb/p> ", "BG5GEB/P"))
+        assertFalse(Ft8EchoFilter.matchesOwnCallsign("<...>", "..."))
+        assertFalse(Ft8EchoFilter.matchesOwnCallsign("VP2E/JA1ABC", "VP2E/BG5GEB"))
+        assertFalse(Ft8EchoFilter.matchesOwnCallsign("BG5GEB/M", "BG5GEB/P"))
+        val portable = Ft8Message(i3 = 2, callsignFrom = "BG5GEB/P", callsignTo = "JA1XYZ")
+        val reply = Ft8Message(i3 = 4, callsignFrom = "JA1XYZ", callsignTo = "<JA/BG5GEB>")
+        val filtered = Ft8EchoFilter.filter(listOf(portable, reply), "BG5GEB")
+        assertEquals(listOf(portable, reply), filtered.kept)
+        assertTrue(filtered.echoes.isEmpty())
+        assertFalse(filtered.replyToMePresent)
     }
 
     @Test
@@ -115,7 +129,6 @@ class Ft8CoreCommonTest {
         assertTrue(Ft8MessagePacker.isStandardCallsign("BG5GEB/P"))
         assertTrue(Ft8MessagePacker.isStandardCallsign("W1AW/R"))
         assertFalse(Ft8MessagePacker.isStandardCallsign("SV8/DM5HF"))
-        assertEquals("DM5HF", Ft8MessagePacker.extractStandardCallsign("SV8/DM5HF"))
         assertEquals("3D0XYZ", Ft8MessagePacker.formatCallsign6("3DA0XYZ"))
         assertEquals("QA0XYZ", Ft8MessagePacker.formatCallsign6("3XA0XYZ"))
         assertEquals(" W1AW ", Ft8MessagePacker.formatCallsign6("W1AW"))

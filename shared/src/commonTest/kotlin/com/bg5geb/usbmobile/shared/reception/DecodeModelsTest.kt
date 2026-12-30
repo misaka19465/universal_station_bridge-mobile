@@ -182,14 +182,15 @@ class DecodeModelsTest {
         )
 
         assertEquals(WaterfallMessageKind.TO_ME, SpectrumMath.classifyMessage(dxMsg, "bg5geb"))
-        assertEquals(WaterfallMessageKind.TO_ME, SpectrumMath.classifyMessage(dxBracketed, "BG5GEB"))
+        assertEquals(WaterfallMessageKind.NORMAL, SpectrumMath.classifyMessage(dxBracketed, "BG5GEB"))
+        assertEquals(WaterfallMessageKind.TO_ME, SpectrumMath.classifyMessage(dxBracketed, "BG5GEB/P"))
         assertEquals(WaterfallMessageKind.NORMAL, SpectrumMath.classifyMessage(otherDx, "BG5GEB"))
 
         val counts = DecodeMath.countFt8Messages(slots, ownCallsign = "BG5GEB")
-        assertEquals(DecodeFilterCounts(all = 3, cq = 0, toMe = 2), counts)
+        assertEquals(DecodeFilterCounts(all = 3, cq = 0, toMe = 1), counts)
 
         val toMeSlots = DecodeMath.filterFt8Slots(slots, DecodeMessageFilter.TO_ME, "", "BG5GEB")
-        assertEquals(listOf("BG5GEB", "<BG5GEB/P>"), toMeSlots.flatMap { it.messages }.map { it.dxCallTo2 })
+        assertEquals(listOf("BG5GEB"), toMeSlots.flatMap { it.messages }.map { it.dxCallTo2 })
 
         val queryMatched = DecodeMath.filterFt8Slots(slots, DecodeMessageFilter.ALL, "vk2def", "BG5GEB")
         assertEquals(listOf("VK2DEF"), queryMatched.flatMap { it.messages }.map { it.dxCallTo2 })
