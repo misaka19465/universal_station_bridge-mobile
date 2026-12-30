@@ -31,18 +31,17 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.time.Clock
 import kotlin.time.TimeSource
 
 /** 从首次四路握手到整机断联。重连只替换各自的 SocketPeer。 */
 internal class LiveDevice(
     transport: Transport,
-    apMac: String?,
+    apMac: String,
     private val state: MutableStateFlow<SessionState>,
     pcm: MutableSharedFlow<AudioBlock>,
     incoming: MutableSharedFlow<SerialChunk>,
     streams: MutableStateFlow<Long>,
-    clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    utcNanos: () -> Long,
     timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val nextStream = { streams.updateAndGet { it + 1 } }
@@ -51,7 +50,7 @@ internal class LiveDevice(
         EndpointLink(id, transport, handshake) { endpoint -> state.update { it.withEndpoint(id, endpoint) } }
     }
     val control = ControlClient(links.getValue(Endpoint.CONTROL), state)
-    val audio = AudioClient(links.getValue(Endpoint.AUDIO), control, state, pcm, nextStream, clock, timeSource)
+    val audio = AudioClient(links.getValue(Endpoint.AUDIO), control, state, pcm, nextStream, utcNanos, timeSource)
     private val a = SerialClient(Port.A, links.getValue(Endpoint.A), state, incoming, nextStream)
     private val b = SerialClient(Port.B, links.getValue(Endpoint.B), state, incoming, nextStream)
 
@@ -71,7 +70,7 @@ internal class LiveDevice(
                         initialize = { peer ->
                             when (id) {
                                 Endpoint.CONTROL -> control.sync(peer, full = true)
-                                Endpoint.AUDIO -> audio.direction(Direction.RX)
+                                Endpoint.AUDIO -> audio.opened(peer)
                                 Endpoint.A -> a.opened()
                                 Endpoint.B -> b.opened()
                             }
@@ -98,6 +97,12 @@ internal class LiveDevice(
                 }
             }
             scope.launch { monitor() }
+            scope.launch {
+                while (true) {
+                    delay(30_000)
+                    audio.refreshTiming()
+                }
+            }
             failure = ended.await()
         } finally {
             withContext(NonCancellable) {

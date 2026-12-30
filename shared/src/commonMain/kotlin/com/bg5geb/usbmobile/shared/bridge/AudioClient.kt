@@ -30,18 +30,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
-import kotlin.time.Clock
+import kotlin.concurrent.Volatile
 import kotlin.time.TimeSource
 
 /** 音频流边界变化原因，供接收会话区分首包启动、丢包断流与时钟跳变。 */
 enum class AudioDiscontinuity { NONE, STREAM_START, STREAM_GAP, CLOCK_JUMP }
 
-/** stream 变化或 index 不连续时，消费者须舍弃不完整时隙。索引只反映手机实际收到的包。 */
+/** index 只计算实际收到的包。首样点按模拟输入端定位，receivedAtMillis 保留手机收包时间。 */
 class AudioBlock internal constructor(
     val stream: Long,
     val index: Long,
     val receivedAtMillis: Long,
     val samples: ShortArray,
+    val firstSampleUtcNanos: Long,
     val discontinuity: AudioDiscontinuity = AudioDiscontinuity.NONE,
 )
 
@@ -51,15 +52,35 @@ internal class AudioClient(
     private val state: MutableStateFlow<SessionState>,
     private val incoming: MutableSharedFlow<AudioBlock>,
     private val nextStream: () -> Long,
-    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val utcNanos: () -> Long,
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val tx = MutableStateFlow<Job?>(null)
+    @Volatile private lateinit var deviceClock: AudioClock
+    private var lastStamp: CaptureStamp? = null
     private var stream = 0L
     private var index = 0L
     private var start = timeSource.markNow()
     private var utc = 0L
     private var zeroFrames = 0
+
+    suspend fun opened(peer: SocketPeer) {
+        // NOTE: 完成校时后才开放 RX，重连期间不能用上一次连接的映射解释新包。
+        deviceClock = AudioClock.probe(peer, timeSource)
+        direction(Direction.RX)
+    }
+
+    suspend fun refreshTiming() {
+        val peer = link.current ?: return
+        try {
+            peer.tryTransaction {
+                val measured = AudioClock.probe(peer, timeSource)
+                if (link.current === peer) deviceClock = measured
+            }
+        } catch (error: BridgeException) {
+            peer.close(error)
+        }
+    }
 
     fun direction(direction: Direction) {
         state.update {
@@ -69,16 +90,21 @@ internal class AudioClient(
 
     fun receive(data: ByteArray) {
         if (state.value.direction != Direction.RX) return
+        val nowNs = utcNanos()
+        val deviceUs = deviceClock.nowUs()
+        val now = nowNs / 1_000_000
+        val stamp = decodeStamp(data)
+        val ageUs = deviceUs - stamp.eofUs
         val samples = decodePcm(data)
-        val now = clock()
         val elapsed = start.elapsedNow().inWholeMilliseconds
-        // NOTE: 固件没有序号或采集时间戳。按样本数和两种时钟划分明显中断，不估算精确丢包位置。
+        // NOTE: 丢包只看 DMA 帧号和采集顺序，网络抖动不影响连续性。
         val discontinuity = when {
             state.value.reception == Reception.WAITING -> AudioDiscontinuity.STREAM_START
             now - utc - elapsed !in -250..250 -> AudioDiscontinuity.CLOCK_JUMP
-            elapsed - index * 10 !in -200..200 -> AudioDiscontinuity.STREAM_GAP
+            lastStamp?.let(stamp::follows) != true -> AudioDiscontinuity.STREAM_GAP
             else -> AudioDiscontinuity.NONE
         }
+        lastStamp = stamp
         if (discontinuity != AudioDiscontinuity.NONE) {
             stream = nextStream()
             index = 0
@@ -95,7 +121,8 @@ internal class AudioClient(
             }
             if (it.direction == Direction.RX && it.reception != reception) it.copy(reception = reception) else it
         }
-        incoming.tryEmit(AudioBlock(stream, index++, now, samples, discontinuity))
+        val firstNs = nowNs - ageUs * 1000 - RX_TO_EOF_NS
+        incoming.tryEmit(AudioBlock(stream, index++, now, samples, firstNs, discontinuity))
     }
 
     suspend fun setReceiving(enabled: Boolean) {
@@ -117,13 +144,15 @@ internal class AudioClient(
         tx.value?.cancelAndJoin()
     }
 
-    suspend fun transmit(base: DeviceSnapshot, samples: ShortArray) = supervisorScope {
+    suspend fun transmit(base: DeviceSnapshot, samples: ShortArray, ft8SlotMillis: Long? = null) = supervisorScope {
         if (samples.isEmpty()) reject(ResultCode.INVALID)
+        val plan = ft8SlotMillis?.let { Ft8Transmission(it, samples.size, utcNanos, timeSource) }
         val waveform = samples.copyOf()
         val job = async(start = CoroutineStart.LAZY) {
+            plan?.prepare()
             // NOTE: 等待控制口恢复时不能占用在线音频口，进入 TX 前还会回读并复核配置。
             if (control.link.current == null) control.link.use { control.checkBase(base) }
-            link.use { audio -> play(audio, base, waveform) }
+            link.use { audio -> play(audio, base, waveform, plan) }
         }
         if (!tx.compareAndSet(null, job)) {
             job.cancel()
@@ -148,22 +177,27 @@ internal class AudioClient(
         ) reject(ResultCode.NOT_READY)
     }
 
-    private suspend fun play(audio: SocketPeer, base: DeviceSnapshot, samples: ShortArray) {
+    private suspend fun play(audio: SocketPeer, base: DeviceSnapshot, samples: ShortArray, plan: Ft8Transmission?) {
         var keys: SocketPeer? = null
         var changed = false
+        plan?.checkLead()
+        if (plan != null) deviceClock = AudioClock.probe(audio, timeSource)
+        val required = samples.size + (plan?.keyingFrames ?: 0)
         try {
             control.link.use { peer ->
                 val fresh = control.sync(peer, full = true)
                 control.checkBase(base)
-                checkReady(fresh, samples.size)
+                checkReady(fresh, required)
+                plan?.beforeKeying()
                 val released = control.release(peer)
                 control.checkBase(base)
-                checkReady(released, samples.size)
+                checkReady(released, required)
                 changed = true
                 direction(Direction.OFF)
                 audio.changeDirection(Direction.TX)
                 direction(Direction.TX)
                 if (audio.lost.isCompleted) throw audio.lost.await()
+                plan?.checkLead()
                 keys = peer
                 peer.keys(PTT)
                 val pressed = control.sync(peer)
@@ -171,22 +205,27 @@ internal class AudioClient(
                 if (pressed.status.outputs != PTT || pressed.status.timedOut != 0) reject(ResultCode.NOT_READY)
                 state.update { it.copy(transmitting = true) }
             }
+            plan?.schedule(audio, deviceClock, samples.size)
             val start = timeSource.markNow()
-            val utc = clock()
+            val utc = utcNanos() / 1_000_000
             val blocks = maxOf(2, (samples.size - 1) / BLOCK_SAMPLES + 1)
             repeat(blocks) { i ->
-                delay(i * 10L - start.elapsedNow().inWholeMilliseconds)
+                if (plan != null) {
+                    plan.waitForBlock(i)
+                } else {
+                    delay(i * 10L - start.elapsedNow().inWholeMilliseconds)
+                    val elapsed = start.elapsedNow().inWholeMilliseconds
+                    if (utcNanos() / 1_000_000 - utc - elapsed !in -250..250)
+                        throw BridgeException(Failure.CLOCK_CHANGED)
+                    if (elapsed - i * 10L > 60) throw BridgeException(Failure.TIMEOUT)
+                }
                 currentCoroutineContext().ensureActive()
-                val elapsed = start.elapsedNow().inWholeMilliseconds
-                if (clock() - utc - elapsed !in -250..250)
-                    throw BridgeException(Failure.CLOCK_CHANGED)
-                if (elapsed - i * 10L > 60) throw BridgeException(Failure.TIMEOUT)
                 control.checkBase(base)
                 if (control.link.current !== keys) throw BridgeException(Failure.DISCONNECTED)
                 audio.pcm(encodePcm(samples, i * BLOCK_SAMPLES))
             }
-            // NOTE: 固件预缓冲 20 ms，FIFO 最多 60 ms。结束时给尾音留出整个 FIFO 的播放时间。
-            delay(60)
+            // NOTE: 即时播放没有完成回执，留出整个 FIFO 的播放时间。
+            if (plan != null) plan.finish(audio, samples.size) else delay(60)
         } finally {
             withContext(NonCancellable) {
                 state.update { it.copy(transmitting = false) }

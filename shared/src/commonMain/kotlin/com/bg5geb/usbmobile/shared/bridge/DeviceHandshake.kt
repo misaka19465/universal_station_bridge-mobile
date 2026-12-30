@@ -24,42 +24,35 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 
-/** 只允许操作者主动连接时选择新的 USB 或使用不支持设备信息查询的旧固件。 */
-internal suspend fun Transport.identify(expectedMac: String?): DeviceInfo? {
+/** 只有主动连接时可以选择新的 USB。 */
+internal suspend fun Transport.identify(expectedMac: String?): DeviceInfo {
     val info = try {
         withTimeout(3000) { deviceInfo() }
     } catch (error: Exception) {
         currentCoroutineContext().ensureActive()
         throw error.asBridgeError(if (error is TimeoutCancellationException) Failure.TIMEOUT else Failure.UNREACHABLE)
     }
-    if (expectedMac != null) {
-        if (info == null) throw BridgeException(Failure.DEVICE_INFO_UNAVAILABLE)
-        if (info.apMac != expectedMac) throw BridgeException(Failure.DEVICE_CHANGED)
-    }
+    if (expectedMac != null && info.apMac != expectedMac) throw BridgeException(Failure.DEVICE_CHANGED)
     return info
 }
 
 /** 首次连接共用一次复核。独立恢复的端点在握手前后各核对一次，再放行排队的操作。 */
 internal class DeviceHandshake(
     private val transport: Transport,
-    private val expectedMac: String?,
+    private val expectedMac: String,
     private val onVerified: (DeviceInfo) -> Unit,
 ) {
     private val checks = Mutex()
     private var opened = 0
     private val confirmed = CompletableDeferred<Unit>()
 
-    val canReconnect get() = expectedMac != null
-
     suspend fun verify() {
-        val mac = expectedMac ?: throw BridgeException(Failure.DEVICE_INFO_UNAVAILABLE)
         // NOTE: C3 的 HTTP 与四条 WebSocket 共用连接槽，多个端点一起掉线时串行查询。
-        checks.withLock { onVerified(checkNotNull(transport.identify(mac))) }
+        checks.withLock { onVerified(transport.identify(expectedMac)) }
     }
 
     suspend fun afterOpen(retrying: Boolean) {
         if (retrying) return verify()
-        if (expectedMac == null) return
         // NOTE: 四条路径可能在切换热点时先后建连。全部握手后再比对，之前不能读写业务数据。
         if (checks.withLock { ++opened } == Endpoint.entries.size) {
             verify()

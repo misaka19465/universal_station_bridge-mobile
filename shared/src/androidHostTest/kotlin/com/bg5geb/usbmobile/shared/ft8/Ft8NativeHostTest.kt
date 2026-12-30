@@ -16,6 +16,8 @@
 
 package com.bg5geb.usbmobile.shared.ft8
 
+import com.bg5geb.usbmobile.shared.bridge.AudioBlock
+import com.bg5geb.usbmobile.shared.bridge.RX_TO_EOF_NS
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -32,6 +34,29 @@ import kotlin.test.assertTrue
 
 class Ft8NativeHostTest {
     private val dsp: Ft8Dsp = requireNotNull(PlatformFt8Dsp.current())
+
+    @Test
+    fun usbPacketEndAndDecimatorPhaseLocateImpulseOnTheSampleGrid() {
+        val slot = 1_800_000_000_000L
+        val silence = ShortArray(480)
+        val pulse = ShortArray(480).apply { this[3] = 30000 }
+        Ft8AudioPipeline(dsp).use { pipeline ->
+            repeat(310) { i ->
+                val eofMillis = slot + 100 + i * 10
+                val block = AudioBlock(
+                    1, i.toLong(), eofMillis + 15, if (i == 0) pulse else silence,
+                    firstSampleUtcNanos = eofMillis * 1_000_000 - RX_TO_EOF_NS,
+                )
+                val step = pipeline.push(block)
+                if (i == 15) assertEquals(slot + 233, step.spectrumFrames.single().timestampMillis)
+            }
+            val captured = assertNotNull(pipeline.flushExpired(slot + 15_000))
+            assertEquals(slot, captured.slotStartUtcMillis)
+            val pcm = captured.samples12k
+            // NOTE: 100 ms 对应 1200 点，整条链路回退 197.6 点。输入下标 3 的脉冲在抽取后下标 8 达峰。
+            assertEquals(1200 - 198 + 8, pcm.indices.maxBy { abs(pcm[it]) })
+        }
+    }
 
     @Test
     fun incompleteWaveformsAreNotReturnedForTransmission() {
@@ -257,6 +282,26 @@ class Ft8NativeHostTest {
             assertEquals(listOf(0L, 0L, 15_000L, 15_000L), slots.map { it.slotStartUtcMillis })
             assertEquals(listOf(false, true, false, true), slots.map { it.isFullSlot })
             assertEquals(listOf(162_000, 180_000, 162_000, 180_000), slots.map { it.samples12k.size })
+        }
+    }
+
+    @Test
+    fun restartWithOverlappingPacketsKeepsCapturedAudioAndSkipsOnlyDuplicates() {
+        val silence = ShortArray(480)
+        val pulse = ShortArray(480).apply { this[3] = 30000 }
+        Ft8AudioPipeline(dsp).use { pipeline ->
+            repeat(500) { i ->
+                pipeline.pushPcm48k(1, i.toLong(), i * 10L, if (i == 100) pulse else silence)
+            }
+            // NOTE: 重连后从 4988 ms 恢复。首包全部重叠，第二包只重叠 2 ms。
+            repeat(150) { i ->
+                val step = pipeline.pushPcm48k(2, i.toLong(), 4988L + i * 10, if (i == 100) pulse else silence)
+                if (i == 0) assertEquals(5000L, step.slotElapsedMillis)
+                if (i == 1) assertEquals(5008L, step.slotElapsedMillis)
+            }
+            val pcm = assertNotNull(pipeline.flushExpired(15_000)).samples12k
+            assertTrue(abs(pcm[1000 * 12 + 8]) > 0.1f)
+            assertTrue(abs(pcm[5988 * 12 + 8]) > 0.1f)
         }
     }
 

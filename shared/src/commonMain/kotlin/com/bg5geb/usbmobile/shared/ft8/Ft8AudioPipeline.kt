@@ -39,7 +39,7 @@ class Ft8AudioPipeline(
 
     private var lastStream: Long = -1L
     private var expectedIndex: Long = -1L
-    private var expectedUtcMillis: Long = -1L
+    private var expectedSample: Long = -1L
 
     private val fftBuf = FloatArray(Ft8Constants.SPECTRUM_FFT_SAMPLES)
     private var fftFill = 0
@@ -52,6 +52,7 @@ class Ft8AudioPipeline(
     private var slotFill = 0
     private var capturedSamples = 0
     private var earlyEmitted = false
+    private var alignNextBlock = false
 
     /** 关闭时隙采集时只丢弃未完成的时隙，保留抽取器和频谱窗口的连续性。 */
     internal var slotCaptureEnabled = true
@@ -61,7 +62,7 @@ class Ft8AudioPipeline(
         }
 
     // NOTE: Kotlin 缓冲区先于原生资源分配，构造未完成时由已取得句柄的一方负责回滚。
-    private val decimator = dsp.createDecimator(Ft8Constants.DECIMATION_RATIO, tapsPerRatio = 8)
+    private val decimator = dsp.createDecimator(Ft8Constants.DECIMATION_RATIO, tapsPerRatio = TAPS_PER_RATIO)
         ?: throw Ft8DspUnavailable()
     private val spectrum = try {
         dsp.createSpectrum(window, averaging) ?: throw Ft8DspUnavailable()
@@ -102,16 +103,16 @@ class Ft8AudioPipeline(
         spectrum.reset()
         lastStream = -1L
         expectedIndex = -1L
-        expectedUtcMillis = -1L
+        expectedSample = -1L
         fftFill = 0
         abandonSlot()
     }
 
     /** 消费一块 48 kHz [AudioBlock]（通常为 10 ms / 480 样本）。 */
-    fun push(block: AudioBlock): StepOutput = pushPcm48k(
+    fun push(block: AudioBlock): StepOutput = pushSamples(
         stream = block.stream,
         index = block.index,
-        receivedAtMillis = block.receivedAtMillis,
+        firstSample = decimatedStart(block.firstSampleUtcNanos),
         samples48k = block.samples,
     )
 
@@ -131,21 +132,22 @@ class Ft8AudioPipeline(
         return emitted
     }
 
-    /** 消费一块 48 kHz PCM16 数据，便于跨端原生调用和测试。 */
+    /** 注入独立 PCM16 数据，时间参数直接指定抽取后首样点的位置。USB 实时接收使用 [push]。 */
     fun pushPcm48k(
         stream: Long,
         index: Long,
         receivedAtMillis: Long,
         samples48k: ShortArray,
-    ): StepOutput {
+    ): StepOutput = pushSamples(stream, index, receivedAtMillis * SAMPLES_PER_MS, samples48k)
+
+    private fun pushSamples(stream: Long, index: Long, firstSample: Long, samples48k: ShortArray): StepOutput {
         check(!closed) { "Ft8AudioPipeline is closed" }
-        val blockDurationMs = (samples48k.size * 1000L) / Ft8Constants.USB_SAMPLE_RATE
-        val sampleUtc = slotStartUtc + slotFill * 1000L / Ft8Constants.SAMPLE_RATE
+        val cursor = slotStartUtc * SAMPLES_PER_MS + slotFill
         val discontinuity = lastStream != -1L && (
             stream != lastStream ||
                 index != expectedIndex ||
-                abs(receivedAtMillis - expectedUtcMillis) > 250L ||
-                (slotStartUtc >= 0 && abs(receivedAtMillis - sampleUtc) > 250L)
+                abs(firstSample - expectedSample) > 250 * SAMPLES_PER_MS ||
+                (slotStartUtc >= 0 && abs(firstSample - cursor) > 250 * SAMPLES_PER_MS)
             )
 
         val slots = if (slotCaptureEnabled) ArrayList<Ft8CapturedSlot>(2) else null
@@ -153,15 +155,15 @@ class Ft8AudioPipeline(
             decimator.reset()
             spectrum.reset()
             fftFill = 0
-            if (slots != null) repositionAfterGap(receivedAtMillis, slots)
+            alignNextBlock = true
         }
 
         lastStream = stream
         expectedIndex = index + 1
-        expectedUtcMillis = receivedAtMillis + blockDurationMs
 
         val peakDbfs = computePeakDbfs(samples48k)
         val samples12k = decimator.processInt16(samples48k)
+        expectedSample = firstSample + samples12k.size
         val frames = ArrayList<Ft8SpectrumFrame>(1)
 
         // NOTE: 频谱连续更新，无需等待周期边界。
@@ -181,7 +183,7 @@ class Ft8AudioPipeline(
                     spectrum.computeFloat(fftBuf, fftBuf.size, denoise)
                 }
                 frames += Ft8SpectrumFrame(
-                    timestampMillis = receivedAtMillis,
+                    timestampMillis = firstSample.floorDiv(SAMPLES_PER_MS),
                     sampleRateHz = Ft8Constants.SAMPLE_RATE,
                     fftSize = fftBuf.size,
                     bins = bins,
@@ -190,7 +192,7 @@ class Ft8AudioPipeline(
             }
         }
 
-        if (slots != null) captureSlots(receivedAtMillis, samples12k, slots)
+        if (slots != null) captureSlots(firstSample, samples12k, slots)
         return StepOutput(
             spectrumFrames = frames,
             capturedSlots = slots.orEmpty(),
@@ -222,15 +224,26 @@ class Ft8AudioPipeline(
     }
 
     companion object {
+        private const val SAMPLES_PER_MS = Ft8Constants.SAMPLE_RATE / 1000L
+        private const val TAPS_PER_RATIO = 8
         private const val SILENCE_SAMPLE_THRESHOLD = 1e-6f
         private const val MIN_DECODE_SECONDS = 3
+
+        // NOTE: 65 抽头 FIR 的群延迟是 32 帧，首输出在输入下标 3，净回退 29 帧。
+        //       拆分整秒防止 UTC 纳秒乘采样率溢出，直到落在 12 kHz 样点上才取整。
+        internal fun decimatedStart(ns: Long): Long {
+            val ratio = Ft8Constants.DECIMATION_RATIO
+            val delay = TAPS_PER_RATIO * ratio - (ratio - 1)
+            val second = 1_000_000_000L
+            val fraction = ns.mod(second) * Ft8Constants.USB_SAMPLE_RATE - delay * second
+            return ns.floorDiv(second) * Ft8Constants.SAMPLE_RATE +
+                (fraction + ratio * second / 2).floorDiv(ratio * second)
+        }
     }
 
-    private fun startCycleAt(utcMillis: Long) {
-        val cycleStart = utcMillis - utcMillis.mod(Ft8Constants.SLOT_MILLIS)
-        val offsetSamples = ((utcMillis - cycleStart) * Ft8Constants.SAMPLE_RATE / 1000L)
-            .toInt()
-            .coerceIn(0, fullSlotSamples)
+    private fun startCycleAt(sample: Long) {
+        val cycleStart = sample.floorDiv(fullSlotSamples) * Ft8Constants.SLOT_MILLIS
+        val offsetSamples = sample.mod(fullSlotSamples)
         if (offsetSamples > 0) {
             slotBuf.fill(0f, 0, offsetSamples)
         }
@@ -238,61 +251,54 @@ class Ft8AudioPipeline(
         slotFill = offsetSamples
         capturedSamples = 0
         earlyEmitted = offsetSamples >= earlySlotSamples
+        alignNextBlock = false
     }
 
-    private fun repositionAfterGap(utcMillis: Long, slots: MutableList<Ft8CapturedSlot>) {
-        val blockSlotStart = utcMillis - utcMillis.mod(Ft8Constants.SLOT_MILLIS)
-        val blockOffsetSamples = ((utcMillis - blockSlotStart) * Ft8Constants.SAMPLE_RATE / 1000L)
-            .toInt()
-            .coerceIn(0, fullSlotSamples)
+    private fun alignBlock(sample: Long, size: Int, slots: MutableList<Ft8CapturedSlot>): Int {
+        val position = sample - slotStartUtc * SAMPLES_PER_MS
+        if (position >= fullSlotSamples) {
+            if (capturedSamples >= minDecodeSamples) {
+                slotBuf.fill(0f, slotFill, fullSlotSamples)
+                slots += Ft8CapturedSlot(slotStartUtc, slotBuf.copyOf(), isFullSlot = true)
+            }
+            startCycleAt(sample)
+            return 0
+        }
+        // NOTE: 校时后新包可能与已有样点重叠，甚至落在刚结束的时隙。只跳过重叠前缀，
+        //       整包重叠则下一包继续定位。真正的 UTC 回拨由接收会话显式 reset。
+        val overlap = (slotFill - position).coerceIn(0L, size.toLong()).toInt()
+        alignNextBlock = overlap == size
+        if (position > slotFill) {
+            slotBuf.fill(0f, slotFill, position.toInt())
+            slotFill = position.toInt()
+            emitEarlyIfReady(slots)
+        }
+        return overlap
+    }
 
-        when {
-            slotStartUtc == blockSlotStart && blockOffsetSamples >= slotFill -> {
-                if (blockOffsetSamples > slotFill) {
-                    slotBuf.fill(0f, slotFill, blockOffsetSamples)
-                }
-                if (emitEarlyWindow && !earlyEmitted && blockOffsetSamples >= earlySlotSamples) {
-                    earlyEmitted = true
-                    if (capturedSamples >= minDecodeSamples) {
-                        slots += Ft8CapturedSlot(slotStartUtc, slotBuf.copyOf(earlySlotSamples), isFullSlot = false)
-                    }
-                }
-                slotFill = blockOffsetSamples
-            }
-            slotStartUtc >= 0L && blockSlotStart > slotStartUtc -> {
-                if (capturedSamples >= minDecodeSamples && slotFill > 0) {
-                    if (slotFill < fullSlotSamples) {
-                        slotBuf.fill(0f, slotFill, fullSlotSamples)
-                    }
-                    slots += Ft8CapturedSlot(slotStartUtc, slotBuf.copyOf(), isFullSlot = true)
-                }
-                startCycleAt(utcMillis)
-            }
-            else -> {
-                startCycleAt(utcMillis)
-            }
+    private fun emitEarlyIfReady(slots: MutableList<Ft8CapturedSlot>) {
+        if (!emitEarlyWindow || earlyEmitted || slotFill < earlySlotSamples) return
+        earlyEmitted = true
+        if (capturedSamples >= minDecodeSamples) {
+            slots += Ft8CapturedSlot(slotStartUtc, slotBuf.copyOf(earlySlotSamples), isFullSlot = false)
         }
     }
 
-    private fun captureSlots(utcMillis: Long, samples: FloatArray, slots: MutableList<Ft8CapturedSlot>) {
-        if (slotStartUtc < 0L) {
-            startCycleAt(utcMillis)
+    private fun captureSlots(sample: Long, samples: FloatArray, slots: MutableList<Ft8CapturedSlot>) {
+        if (slotStartUtc == -1L) {
+            startCycleAt(sample)
         }
 
-        // NOTE: 对齐后按样本数切分，避免网络到包抖动导致提前结束或丢弃跨界样本。
-        var offset = 0
+        // NOTE: 时隙内按样本数连续写入，避免把逐包时间戳抖动调制到波形上。每次跨界后
+        //       用下一包的采集时间校准新时隙，限制采样时钟与 UTC 的偏差逐周期累积。
+        var offset = if (alignNextBlock) alignBlock(sample, samples.size, slots) else 0
         while (offset < samples.size) {
             val take = minOf(fullSlotSamples - slotFill, samples.size - offset)
             samples.copyInto(slotBuf, slotFill, offset, offset + take)
             offset += take
             slotFill += take
             capturedSamples += take
-            if (emitEarlyWindow && !earlyEmitted && slotFill >= earlySlotSamples) {
-                earlyEmitted = true
-                if (capturedSamples >= minDecodeSamples) {
-                    slots += Ft8CapturedSlot(slotStartUtc, slotBuf.copyOf(earlySlotSamples), isFullSlot = false)
-                }
-            }
+            emitEarlyIfReady(slots)
             if (slotFill == fullSlotSamples) {
                 if (capturedSamples >= minDecodeSamples) {
                     slots += Ft8CapturedSlot(slotStartUtc, slotBuf.copyOf(), isFullSlot = true)
@@ -301,6 +307,7 @@ class Ft8AudioPipeline(
                 slotFill = 0
                 capturedSamples = 0
                 earlyEmitted = false
+                alignNextBlock = true
             }
         }
     }
@@ -310,6 +317,7 @@ class Ft8AudioPipeline(
         slotFill = 0
         capturedSamples = 0
         earlyEmitted = false
+        alignNextBlock = false
     }
 
     override fun close() {

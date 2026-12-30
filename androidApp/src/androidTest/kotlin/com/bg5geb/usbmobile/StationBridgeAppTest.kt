@@ -149,7 +149,7 @@ class StationBridgeAppTest {
 
     @Test
     fun deviceInfoAndReconnectFailureFollowTheSession() {
-        val info = DeviceInfo(1, "USB", "esp32c3", "02:A0:05:00:1A:2B", "USB-001A2B", "dev", "1234abcd", 3)
+        val info = DeviceInfo(2, "USB", "esp32c3", "02:A0:05:00:1A:2B", "USB-001A2B", "dev", "1234abcd", 3)
         val state = mutableStateOf(SessionState(connection = Connection.CONNECTED, deviceInfo = info))
         compose.activityRule.scenario.onActivity { activity ->
             val session = ViewModelProvider(activity)[DeviceViewModel::class.java].session
@@ -164,8 +164,8 @@ class StationBridgeAppTest {
         text(R.string.device_info).assertDoesNotExist()
         text(R.string.device_changed).performScrollTo().assertIsDisplayed()
         icon(R.string.retry).assertHasClickAction()
-        compose.runOnIdle { state.value = SessionState(connection = Connection.CONNECTED) }
-        text(R.string.manual_reconnect).performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { state.value = SessionState(connection = Connection.FAILED, failure = Failure.DEVICE_INFO_UNAVAILABLE) }
+        text(R.string.device_info_unavailable).performScrollTo().assertIsDisplayed()
     }
 
     @Test

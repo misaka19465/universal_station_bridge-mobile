@@ -159,9 +159,6 @@ private fun ConnectionPanel(state: SessionState, denied: Boolean, connect: () ->
                 }
             }
             if (help != null) Text(stringResource(help))
-            if (state.connection == Connection.CONNECTED && state.deviceInfo == null) {
-                Text(stringResource(R.string.manual_reconnect))
-            }
             if (denied) SettingsButton(appSettings = true)
         }
     }

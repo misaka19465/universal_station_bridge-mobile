@@ -29,6 +29,7 @@ import com.bg5geb.usbmobile.shared.bridge.Rs232
 import com.bg5geb.usbmobile.shared.bridge.SerialTarget
 import com.bg5geb.usbmobile.shared.bridge.Socket
 import com.bg5geb.usbmobile.shared.bridge.TargetKind
+import com.bg5geb.usbmobile.shared.bridge.TestAudio
 import com.bg5geb.usbmobile.shared.bridge.Transport
 import com.bg5geb.usbmobile.shared.bridge.epochBytes
 import com.bg5geb.usbmobile.shared.bridge.put16
@@ -39,7 +40,6 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -200,6 +200,7 @@ class RadioFrequencySessionTest {
         }
 
         inner class FakeSocket(val endpoint: Endpoint) : Socket {
+            private val audio = TestAudio()
             val messages = Channel<Frame>(Channel.UNLIMITED)
             var closed = false
 
@@ -209,13 +210,8 @@ class RadioFrequencySessionTest {
                 }
             }
 
-            override suspend fun receive(): Frame {
-                if (endpoint == Endpoint.AUDIO && messages.isEmpty) {
-                    delay(10)
-                    if (!closed && messages.isEmpty) return Frame.Binary(true, ByteArray(960))
-                }
-                return messages.receive()
-            }
+            override suspend fun receive(): Frame =
+                if (endpoint == Endpoint.AUDIO) audio.receive(messages) else messages.receive()
 
             override suspend fun send(frame: Frame) {
                 check(!closed)
@@ -236,9 +232,7 @@ class RadioFrequencySessionTest {
                     }
                     Endpoint.AUDIO -> {
                         if (frame is Frame.Text) {
-                            val text = frame.readText()
-                            val reply = if (text == "direction") "direction rx 0" else "$text 0"
-                            messages.send(Frame.Text(reply))
+                            messages.send(audio.reply(frame.readText()))
                         }
                     }
                     Endpoint.A, Endpoint.B -> {

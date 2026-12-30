@@ -16,7 +16,13 @@
 
 package com.bg5geb.usbmobile.shared.bridge
 
+import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.ft8.Ft8MessagePacker
+import com.bg5geb.usbmobile.shared.ft8.PlatformFt8Dsp
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineStart
@@ -60,12 +66,15 @@ class FirmwareTest {
     private fun firmware(
         fault: String = "",
         busy: Boolean = false,
+        timeout: Long = 15_000,
+        dac: File? = null,
         test: suspend DeviceSession.(Connections) -> Unit,
     ) {
         val elf = System.getenv("BRIDGE_ELF")
         assumeNotNull(elf)
         val process = ProcessBuilder("python", "-B", "-u", "-c", launcher, requireNotNull(elf), fault, if (busy) "busy" else "")
             .directory(File(requireNotNull(System.getProperty("bridge.fixtures"))))
+            .apply { if (dac != null) environment()["PCM_TRACE"] = dac.absolutePath }
             .redirectError(ProcessBuilder.Redirect.INHERIT)
             .start()
         try {
@@ -75,7 +84,7 @@ class FirmwareTest {
             val session = DeviceSession(transport)
             runBlocking {
                 try {
-                    withTimeout(15_000) {
+                    withTimeout(timeout) {
                         session.connect()
                         val result = session.state.first { it.connection == Connection.CONNECTED || it.connection == Connection.FAILED }
                         if (!busy) assertEquals(Connection.CONNECTED, result.connection, result.toString())
@@ -96,6 +105,7 @@ class FirmwareTest {
     @Test
     fun coldStartSelectApplyAndReadBack() = firmware("factory") {
         val info = requireNotNull(currentState.deviceInfo)
+        assertEquals(2, info.apiVersion)
         assertEquals("02:A0:05:00:1A:2B", info.apMac)
         assertEquals("USB-001A2B", info.ssid)
         assertEquals("linux", info.chip)
@@ -186,6 +196,36 @@ class FirmwareTest {
         assertEquals(Connection.CONNECTED, restored.connection, restored.toString())
         assertEquals(snapshot.config, restored.snapshot?.config)
         assertEquals(1, write(Port.A, byteArrayOf(1)))
+    }
+
+    @Test
+    fun timedFt8PlaysACompleteWaveformAndReleasesPtt() {
+        val dac = Files.createTempFile("ft8-dac", ".raw").toFile()
+        try {
+            firmware(timeout = 35_000, dac = dac) {
+                val message = Ft8Message(i3 = 1, callsignTo = "W1AW", callsignFrom = "BG5GEB", extraInfo = "-08")
+                val wave = requireNotNull(Ft8MessagePacker.encodeWaveform48kPcm16(
+                    message, 1750f, requireNotNull(PlatformFt8Dsp.current()),
+                ))
+                assertEquals(606720, wave.size)
+                val base = refresh()
+                val slot = (System.currentTimeMillis() / 15_000 + 1) * 15_000
+                transmitFt8(base, wave, slot)
+                assertTrue(System.currentTimeMillis() >= slot + 13_140)
+                assertEquals(0, refresh().status.outputs)
+                assertEquals(Direction.RX, audioDirection())
+                assertEquals(480, pcm.first().samples.size)
+
+                // NOTE: 模拟器两路时钟等速、增益为 0 dB，扣除前导静音后波形应逐点一致。
+                val buffer = ByteBuffer.wrap(dac.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                val out = ShortArray(buffer.remaining()).also { buffer.get(it) }
+                val start = out.indexOfFirst { it != 0.toShort() } - wave.indexOfFirst { it != 0.toShort() }
+                assertTrue(start >= 0 && start + wave.size <= out.size)
+                assertTrue(wave.contentEquals(out.copyOfRange(start, start + wave.size)))
+            }
+        } finally {
+            dac.delete()
+        }
     }
 
     @Test

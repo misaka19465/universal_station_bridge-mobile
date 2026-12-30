@@ -125,6 +125,6 @@ class ProtocolTest {
         assertEquals(ResultCode.DENIED, assertFailsWith<BridgeException> { audioReply("pcm 4") }.code)
         assertNull(serialReply("lines 0 0 0 0 0 0 0 0 0 0", "lines")!!.coding)
         val samples = ShortArray(480) { if (it % 2 == 0) -32768 else 32767 }
-        assertContentEquals(samples, decodePcm(encodePcm(samples, 0)))
+        assertContentEquals(samples, decodePcm(capturePacket(samples, 1, 0, 10_000).data))
     }
 }

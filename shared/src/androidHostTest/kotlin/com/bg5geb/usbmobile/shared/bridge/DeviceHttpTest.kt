@@ -23,7 +23,6 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 
 class DeviceHttpTest {
     private data class Reply(
@@ -34,18 +33,18 @@ class DeviceHttpTest {
     )
 
     @Test
-    fun onlyAnExplicitNotFoundAllowsLegacyMode() = runBlocking {
+    fun requiresSuccessfulDeviceInfoResponse() = runBlocking {
         val valid = """
-            {"api_version":1,"product":"USB","chip":"esp32c3","ap_mac":"02:A0:05:00:1A:2B",
+            {"api_version":2,"product":"USB","chip":"esp32c3","ap_mac":"02:A0:05:00:1A:2B",
              "ssid":"USB-001A2B","firmware_version":"dev","firmware_build":"1234abcd","config_version":3}
         """.trimIndent()
         // NOTE: 超长部分是合法尾随空白，单靠 JSON 解析无法检测到。
         val oversized = valid + " ".repeat(MAX_DEVICE_INFO_BYTES)
         val invalid = listOf(
-            Reply(302), Reply(409), Reply(500), Reply(200, "text/html", valid),
+            Reply(302), Reply(404), Reply(409), Reply(500), Reply(200, "text/html", valid),
             Reply(200, body = oversized), Reply(200, body = oversized, chunked = true),
         )
-        val replies = ConcurrentLinkedQueue(listOf(Reply(404)) + invalid)
+        val replies = ConcurrentLinkedQueue(listOf(Reply(200, body = valid)) + invalid)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/api/info") { request ->
             request.use {
@@ -60,7 +59,7 @@ class DeviceHttpTest {
         server.start()
         val transport = BridgeTransport("127.0.0.1:${server.address.port}")
         try {
-            assertNull(transport.identify(null))
+            assertEquals(testDeviceInfo, transport.identify(null))
             for (reply in invalid) {
                 val error = assertFailsWith<BridgeException> { transport.identify(null) }
                 assertEquals(Failure.DEVICE_INFO_UNAVAILABLE, error.failure, reply.toString())

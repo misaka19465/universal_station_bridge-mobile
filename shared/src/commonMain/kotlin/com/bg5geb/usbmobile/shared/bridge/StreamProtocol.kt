@@ -81,8 +81,55 @@ const val SAMPLE_RATE = 48_000
 internal const val BLOCK_SAMPLES = SAMPLE_RATE / 100
 
 internal fun decodePcm(bytes: ByteArray): ShortArray {
-    expectFrame(bytes.size == BLOCK_SAMPLES * 2)
+    expectFrame(bytes.size == BLOCK_SAMPLES * 2 + 16)
     return ShortArray(BLOCK_SAMPLES) { bytes.u16(it * 2).toShort() }
+}
+
+internal data class CaptureStamp(val route: Long, val frame: Long, val eofUs: Long) {
+    fun follows(last: CaptureStamp): Boolean =
+        route == last.route && (frame - last.frame).toUInt() == BLOCK_SAMPLES.toUInt() && eofUs > last.eofUs
+}
+
+// NOTE: 时间差需换算为有符号纳秒，拒绝会在换算时溢出的计时器值。
+private const val MAX_TIMER_US = Long.MAX_VALUE / 1000
+
+internal fun decodeStamp(bytes: ByteArray): CaptureStamp {
+    val pos = BLOCK_SAMPLES * 2
+    expectFrame(bytes.size == pos + 16)
+    val eof = bytes.u32(pos + 8) or (bytes.u32(pos + 12) shl 32)
+    expectFrame(eof in 0..MAX_TIMER_US)
+    return CaptureStamp(bytes.u32(pos), bytes.u32(pos + 4), eof)
+}
+
+private fun String.unsigned(max: Long): Long {
+    expectFrame(isNotEmpty() && all { it in '0'..'9' })
+    return toLongOrNull()?.takeIf { it <= max } ?: throw BridgeException(Failure.MALFORMED)
+}
+
+private fun audioFields(text: String, command: String, size: Int): List<String> {
+    val fields = text.split(' ')
+    if (fields.first() != command) audioReply(text)
+    expectFrame(fields.first() == command && fields.size == size)
+    return fields
+}
+
+internal fun timingReply(text: String): Pair<Long, Long> {
+    val fields = audioFields(text, "timing", 3)
+    val sent = fields[2].unsigned(MAX_TIMER_US)
+    return fields[1].unsigned(sent) to sent
+}
+
+internal fun scheduleReply(text: String) {
+    val fields = audioFields(text, "schedule", 2)
+    val code = enumValue<ResultCode>(fields[1].decimal())
+    if (code != ResultCode.OK) reject(code)
+}
+
+internal fun checkPlayed(text: String, samples: Int) {
+    val fields = audioFields(text, "played", 3)
+    val first = fields[1].unsigned(UInt.MAX_VALUE.toLong())
+    val end = fields[2].unsigned(UInt.MAX_VALUE.toLong())
+    expectFrame((end - first).toUInt() == samples.toUInt())
 }
 
 internal fun encodePcm(samples: ShortArray, offset: Int): ByteArray {

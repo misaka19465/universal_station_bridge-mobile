@@ -117,7 +117,6 @@ internal class EndpointLink(
             if (!established() || retries == 3 || fault.failure == Failure.DEVICE_CHANGED ||
                 fault.failure == Failure.DEVICE_INFO_UNAVAILABLE
             ) throw fault
-            if (!handshake.canReconnect) throw BridgeException(Failure.DEVICE_INFO_UNAVAILABLE)
             publish(EndpointState(Connection.RETRYING, fault.failure, fault.code))
             delay(250L shl retries++)
         }

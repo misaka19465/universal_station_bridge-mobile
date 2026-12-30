@@ -20,10 +20,10 @@ import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.DeviceSession
 import com.bg5geb.usbmobile.shared.bridge.Endpoint
 import com.bg5geb.usbmobile.shared.bridge.Socket
+import com.bg5geb.usbmobile.shared.bridge.TestAudio
 import com.bg5geb.usbmobile.shared.bridge.Transport
 import com.bg5geb.usbmobile.shared.bridge.catalogBytes
 import com.bg5geb.usbmobile.shared.bridge.configBytes
-import com.bg5geb.usbmobile.shared.bridge.encodePcm
 import com.bg5geb.usbmobile.shared.bridge.epochBytes
 import com.bg5geb.usbmobile.shared.bridge.put16
 import com.bg5geb.usbmobile.shared.bridge.statusBytes
@@ -53,7 +53,8 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReceptionSessionNativeHostTest {
 
-    private class NativeWire(val id: Endpoint) : Socket {
+    private class NativeWire(val id: Endpoint, now: () -> Long) : Socket {
+        private val audio = TestAudio(now)
         val incoming = Channel<Frame>(Channel.UNLIMITED)
         var closed = false
         private val epoch = 7L
@@ -70,7 +71,7 @@ class ReceptionSessionNativeHostTest {
         }
 
         fun pushPcm(samples: ShortArray) {
-            incoming.trySend(Frame.Binary(true, encodePcm(samples, 0)))
+            incoming.trySend(audio.packet(samples))
         }
 
         override suspend fun send(frame: Frame) {
@@ -91,7 +92,7 @@ class ReceptionSessionNativeHostTest {
                     Frame.Binary(true, byteArrayOf((op or 128).toByte(), 0) + epochBytes(epoch) + body)
                 }
                 Endpoint.AUDIO -> when (frame) {
-                    is Frame.Text -> Frame.Text(if (frame.readText() == "direction") "direction rx 0" else frame.readText() + " 0")
+                    is Frame.Text -> audio.reply(frame.readText())
                     else -> return
                 }
                 else -> if (frame is Frame.Binary) Frame.Text("write 0 ${frame.data.size}") else Frame.Text("lines 0 9600 8 0 1 0 0 0 0 123")
@@ -100,12 +101,12 @@ class ReceptionSessionNativeHostTest {
         }
     }
 
-    private class NativeTransport : Transport {
+    private class NativeTransport(private val now: () -> Long) : Transport {
         override suspend fun deviceInfo() = testDeviceInfo
 
         val sockets = mutableMapOf<Endpoint, NativeWire>()
         override suspend fun withSocket(endpoint: Endpoint, block: suspend (Socket) -> Unit) {
-            val wire = NativeWire(endpoint)
+            val wire = NativeWire(endpoint, now)
             sockets[endpoint] = wire
             block(wire)
         }
@@ -116,7 +117,7 @@ class ReceptionSessionNativeHostTest {
     fun endToEnd48kUsbAudioDecodesRealFt8SignalsFiltersOwnEchoAndMergesEarlyFull() = runTest {
         val dsp = requireNotNull(PlatformFt8Dsp.current())
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val transport = NativeTransport()
+        val transport = NativeTransport { testScheduler.currentTime }
 
         val msgCq = Ft8Message(i3 = 1, callsignTo = "CQ", callsignFrom = "JA1XYZ", extraInfo = "PM95")
         val msgReply = Ft8Message(i3 = 1, callsignTo = "BG5GEB", callsignFrom = "W1AW", extraInfo = "-10")
@@ -132,7 +133,8 @@ class ReceptionSessionNativeHostTest {
             slot48k[24_000 + i] = sum.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
 
-        val clock = { testScheduler.currentTime }
+        // NOTE: 模拟首包在时隙起点之后到达，包含组包和设备处理时间。
+        val clock = { testScheduler.currentTime + 17L }
         val device = DeviceSession(transport, dispatcher, clock, testScheduler.timeSource)
         val reception = ReceptionSession(
             deviceSession = device,

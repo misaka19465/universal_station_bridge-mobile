@@ -19,7 +19,7 @@ package com.bg5geb.usbmobile.shared.bridge
 internal fun ByteArray.u8(i: Int) = this[i].toInt() and 255
 internal fun ByteArray.u16(i: Int) = u8(i) or (u8(i + 1) shl 8)
 internal fun ByteArray.i16(i: Int) = u16(i).toShort().toInt()
-private fun ByteArray.u32(i: Int) = u16(i).toLong() or (u16(i + 2).toLong() shl 16)
+internal fun ByteArray.u32(i: Int) = u16(i).toLong() or (u16(i + 2).toLong() shl 16)
 internal fun ByteArray.put16(i: Int, value: Int) {
     this[i] = value.toByte()
     this[i + 1] = (value shr 8).toByte()
@@ -33,7 +33,7 @@ private fun ByteArray.bit(i: Int): Boolean {
     return u8(i) != 0
 }
 
-private const val CONFIG_VERSION = 3
+internal const val CONFIG_VERSION = 3
 
 private fun ByteArray.target(i: Int) =
     SerialTarget(enumValue(u8(i)), u8(i + 1), u8(i + 2), u16(i + 3), u16(i + 5))

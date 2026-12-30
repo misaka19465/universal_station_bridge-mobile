@@ -52,12 +52,12 @@ internal fun decodeDeviceInfo(bytes: ByteArray): DeviceInfo {
     val firmware = text("firmware_version")
     val build = text("firmware_build")
     val config = number("config_version")
-    if (version != 1 || product != "USB" || !macFormat.matches(mac) ||
+    if (version != 2 || product != "USB" || !macFormat.matches(mac) ||
         mac == "00:00:00:00:00:00" || mac[1].digitToInt(16) and 1 != 0 ||
         ssid != "USB-" + mac.takeLast(8).replace(":", "").uppercase() ||
         chip.length !in 1..32 || chip.any { it !in '!'..'~' } ||
         firmware.length > 31 || firmware.any { it !in ' '..'~' } ||
-        !buildFormat.matches(build) || config !in 1..255
+        !buildFormat.matches(build) || config != CONFIG_VERSION
     ) invalid()
     return DeviceInfo(version, product, chip, mac.uppercase(), ssid, firmware, build, config)
 }

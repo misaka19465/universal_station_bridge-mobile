@@ -17,7 +17,6 @@
     <string name="device_status">USB 状态</string>
     <string name="device_changed">当前热点属于另一台 USB，已停止自动重连。请核对热点后再重试。</string>
     <string name="device_info_unavailable">无法确认当前连接的是哪台 USB。请核对热点后手动连接。</string>
-    <string name="manual_reconnect">当前固件不提供设备信息。断线或返回应用后，请手动连接。</string>
     <string name="device_info">设备信息</string>
     <string name="hotspot_name">热点名称</string>
     <string name="hotspot_mac">热点 MAC 地址</string>

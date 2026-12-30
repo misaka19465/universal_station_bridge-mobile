@@ -29,13 +29,13 @@ import com.bg5geb.usbmobile.shared.bridge.Op
 import com.bg5geb.usbmobile.shared.bridge.ResultCode
 import com.bg5geb.usbmobile.shared.bridge.SerialTarget
 import com.bg5geb.usbmobile.shared.bridge.Socket
+import com.bg5geb.usbmobile.shared.bridge.TestAudio
 import com.bg5geb.usbmobile.shared.bridge.Transport
 import com.bg5geb.usbmobile.shared.bridge.catalogBytes
 import com.bg5geb.usbmobile.shared.bridge.configBytes
 import com.bg5geb.usbmobile.shared.bridge.decodeCatalog
 import com.bg5geb.usbmobile.shared.bridge.decodeConfig
 import com.bg5geb.usbmobile.shared.bridge.encode
-import com.bg5geb.usbmobile.shared.bridge.encodePcm
 import com.bg5geb.usbmobile.shared.bridge.epochBytes
 import com.bg5geb.usbmobile.shared.bridge.put16
 import com.bg5geb.usbmobile.shared.bridge.statusBytes
@@ -74,7 +74,8 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReceptionSessionCommonTest {
 
-    private class FakeWire(val id: Endpoint) : Socket {
+    private class FakeWire(val id: Endpoint, now: () -> Long) : Socket {
+        private val audio = TestAudio(now)
         val incoming = Channel<Frame>(Channel.UNLIMITED)
         val sent = mutableListOf<Frame>()
         var closed = false
@@ -94,7 +95,7 @@ class ReceptionSessionCommonTest {
         }
 
         fun pushPcm(samples: ShortArray) {
-            incoming.trySend(Frame.Binary(true, encodePcm(samples, 0)))
+            incoming.trySend(audio.packet(samples))
         }
 
         override suspend fun send(frame: Frame) {
@@ -141,7 +142,7 @@ class ReceptionSessionCommonTest {
                     }
                 }
                 Endpoint.AUDIO -> when (frame) {
-                    is Frame.Text -> Frame.Text(if (frame.readText() == "direction") "direction rx 0" else frame.readText() + " 0")
+                    is Frame.Text -> audio.reply(frame.readText())
                     else -> return
                 }
                 else -> if (frame is Frame.Binary) Frame.Text("write 0 ${frame.data.size}") else Frame.Text("lines 0 9600 8 0 1 0 0 0 0 123")
@@ -150,7 +151,7 @@ class ReceptionSessionCommonTest {
         }
     }
 
-    private class FakeTransport : Transport {
+    private class FakeTransport(private val now: () -> Long) : Transport {
         override suspend fun deviceInfo() = testDeviceInfo
 
         val sockets = mutableMapOf<Endpoint, FakeWire>()
@@ -161,7 +162,7 @@ class ReceptionSessionCommonTest {
             openCounts[endpoint] = (openCounts[endpoint] ?: 0) + 1
             val fail = failEndpoint
             if (fail != null && fail.first == endpoint) throw BridgeException(fail.second)
-            val wire = FakeWire(endpoint)
+            val wire = FakeWire(endpoint, now)
             sockets[endpoint] = wire
             block(wire)
         }
@@ -278,8 +279,13 @@ class ReceptionSessionCommonTest {
         dxCallTo2 = "",
     )
 
+    // NOTE: 模拟首包 DMA 在时隙开始后 17 ms 完成，覆盖 16.467 ms 接收延迟。
+    private companion object {
+        const val FIRST_PACKET_MS = 17L
+    }
+
     private class VirtualClock(initialUtcMillis: Long, private val testTimeMillis: () -> Long) {
-        private var offset = initialUtcMillis - testTimeMillis()
+        private var offset = initialUtcMillis + FIRST_PACKET_MS - testTimeMillis()
         fun now(): Long = testTimeMillis() + offset
         fun jumpBy(deltaMillis: Long) { offset += deltaMillis }
     }
@@ -298,7 +304,7 @@ class ReceptionSessionCommonTest {
 
     private suspend fun TestScope.assertUnavailable(dsp: Ft8Dsp) {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val device = DeviceSession(FakeTransport(), dispatcher)
+        val device = DeviceSession(FakeTransport { testScheduler.currentTime }, dispatcher)
         val reception = ReceptionSession(device, { dsp }, pipelineDispatcher = dispatcher,
             decoderDispatcher = dispatcher, tickIntervalMillis = 0)
         try {
@@ -338,7 +344,7 @@ class ReceptionSessionCommonTest {
     fun inactiveDuringDeviceOnlySessionAndActivatesOnDemand() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp()
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
         val reception = ReceptionSession(
@@ -387,7 +393,7 @@ class ReceptionSessionCommonTest {
     fun continuousReceptionAcrossSameModeReselectAndPreferenceUpdatesMergesEarlyAndFull() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { utc, samples, isDeep ->
             if (samples < 180_000) {
                 listOf(rawDecode(1, "BG5GEB", snr = -10))
@@ -414,9 +420,8 @@ class ReceptionSessionCommonTest {
             runCurrent()
             val audioWire = transport.sockets.getValue(Endpoint.AUDIO)
 
-            // 先对齐到 UTC 15_000 ms 边界。
-            val toBoundary = ((15_000L - (clock.now() % 15_000L)) % 15_000L).toInt()
-            advanceTimeBy(toBoundary.toLong())
+            val toBoundary = (FIRST_PACKET_MS - clock.now()).mod(15_000L)
+            advanceTimeBy(toBoundary)
             runCurrent()
 
             // 前 5 秒接收中切换设置并重新选择 FT8，不能打断当前时隙。
@@ -458,7 +463,7 @@ class ReceptionSessionCommonTest {
     fun lateStartZeroPadsAndDecodesCurrentCycle() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(3_000L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { utc, _, _ -> listOf(rawDecode((utc / 15_000L + 1).toByte(), "K1JT")) }
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
         val reception = ReceptionSession(
@@ -502,7 +507,7 @@ class ReceptionSessionCommonTest {
     fun distinguishesMutedSilentOccupiedAndNoDecodesAfterCompleteSlot() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { _, _, _ -> emptyList() }
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
         val reception = ReceptionSession(
@@ -577,7 +582,7 @@ class ReceptionSessionCommonTest {
     fun audioDisconnectAbandonsIncompleteSlotWithoutStitchingAndPreservesHistory() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { utc, _, _ ->
             listOf(rawDecode((utc / 15_000L + 1).toByte(), "BG5GEB"))
         }
@@ -635,7 +640,7 @@ class ReceptionSessionCommonTest {
     fun clockJumpCancelsPendingTxAbandonsSlotClearsXslotAndRealigns() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { utc, _, _ -> listOf(rawDecode((utc / 15_000L + 1).toByte(), "W1AW")) }
         var txCancelled = 0
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
@@ -685,7 +690,7 @@ class ReceptionSessionCommonTest {
     fun modelSwitchMarksAffectedSlotClearsXslotAndSeparatesSamples() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { utc, _, _ -> listOf(rawDecode((utc / 15_000L + 1).toByte(), "BG5GEB")) }
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
         val reception = ReceptionSession(
@@ -730,7 +735,7 @@ class ReceptionSessionCommonTest {
     fun backgroundSuspendRecordsIntervalPreservesHistoryAndRespectsManualDisconnect() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { utc, _, _ -> listOf(rawDecode((utc / 15_000L + 1).toByte(), "BG5GEB")) }
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
         val reception = ReceptionSession(
@@ -802,7 +807,7 @@ class ReceptionSessionCommonTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val decoder = HoldableDispatcher(dispatcher)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { _, _, _ -> listOf(rawDecode(1, "BG5GEB")) }
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
         val reception = ReceptionSession(
@@ -888,8 +893,8 @@ class ReceptionSessionCommonTest {
     @Test
     fun clearingDuringEarlyDecodeRejectsBothLatePassesButKeepsNextSlot() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val transport = FakeTransport()
-        val clock = { testScheduler.currentTime }
+        val transport = FakeTransport { testScheduler.currentTime }
+        val clock = { testScheduler.currentTime + FIRST_PACKET_MS }
         val device = DeviceSession(transport, dispatcher, clock, testScheduler.timeSource)
         lateinit var reception: ReceptionSession
         var clear = true
@@ -927,8 +932,8 @@ class ReceptionSessionCommonTest {
     @Test
     fun switchingThroughNoneIgnoresLateResultsEvenAfterReturningToFt8() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val transport = FakeTransport()
-        val clock = { testScheduler.currentTime }
+        val transport = FakeTransport { testScheduler.currentTime }
+        val clock = { testScheduler.currentTime + FIRST_PACKET_MS }
         val device = DeviceSession(transport, dispatcher, clock, testScheduler.timeSource)
         lateinit var reception: ReceptionSession
         val dsp = FakeFt8Dsp { _, _, _ ->
@@ -1040,7 +1045,7 @@ class ReceptionSessionCommonTest {
 
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { _, _, _ -> listOf(rawDecode(1, "BG5GEB")) }
         var txCancelCount = 0
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
@@ -1167,7 +1172,7 @@ class ReceptionSessionCommonTest {
     fun closeWaitsForNativeDecoderRetiredByModeSwitch() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val decoder = HoldableDispatcher(dispatcher)
-        val device = DeviceSession(FakeTransport(), dispatcher)
+        val device = DeviceSession(FakeTransport { testScheduler.currentTime }, dispatcher)
         val backend = FakeFt8Dsp()
         val reception = ReceptionSession(device, { backend }, pipelineDispatcher = dispatcher,
             decoderDispatcher = decoder, tickIntervalMillis = 0)
@@ -1198,7 +1203,7 @@ class ReceptionSessionCommonTest {
         val baseDispatcher = StandardTestDispatcher(testScheduler)
         val pipelineDispatcher = HoldableDispatcher(baseDispatcher)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { _, _, _ -> listOf(rawDecode(1, "BG5GEB")) }
         var txCancelled = 0
         val device = DeviceSession(transport, baseDispatcher, clock::now, testScheduler.timeSource)
@@ -1253,7 +1258,7 @@ class ReceptionSessionCommonTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val baseUtc = 1_800_000L // 00:30:00
         val clock = VirtualClock(baseUtc) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         var era = 0
         val dsp = FakeFt8Dsp { utc, _, _ ->
             val idx = ((utc - baseUtc) / 15_000L).toInt()
@@ -1294,7 +1299,7 @@ class ReceptionSessionCommonTest {
             // 1. 回拨 15 分钟回到与旧历史第 2 条相同的 UTC（baseUtc + 15_000L），不能与旧记录合并
             era = 1
             val targetSameUtc = baseUtc + 15_000L
-            clock.jumpBy(targetSameUtc - clock.now())
+            clock.jumpBy(targetSameUtc + FIRST_PACKET_MS - clock.now())
             streamBlocks(audioWire, 1500, signal)
 
             val afterSameUtc = reception.currentState.ft8Slots
@@ -1309,7 +1314,7 @@ class ReceptionSessionCommonTest {
             // 2. 继续回拨超过 15 分钟到比全部历史都早的 UTC（baseUtc - 900_000L），新结果必须排在最前而非被截断丢弃
             era = 2
             val muchEarlierUtc = baseUtc - 900_000L
-            clock.jumpBy(muchEarlierUtc - clock.now())
+            clock.jumpBy(muchEarlierUtc + FIRST_PACKET_MS - clock.now())
             streamBlocks(audioWire, 1500, signal)
 
             val afterEarlier = reception.currentState.ft8Slots
@@ -1330,7 +1335,7 @@ class ReceptionSessionCommonTest {
     fun fullSlotRetainsSignalHistoryWhenFinalBlockIsSilent() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { _, _, _ -> emptyList() }
         val device = DeviceSession(transport, dispatcher, clock::now, testScheduler.timeSource)
         val reception = ReceptionSession(
@@ -1367,7 +1372,7 @@ class ReceptionSessionCommonTest {
     fun noDecodesFlagUpdatesIndependentlyWithHistoryAndEchoOnlySlots() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = VirtualClock(0L) { testScheduler.currentTime }
-        val transport = FakeTransport()
+        val transport = FakeTransport { testScheduler.currentTime }
         val dsp = FakeFt8Dsp { utc, _, _ ->
             when (utc) {
                 0L -> listOf(rawDecode(1, "JA1XYZ"))

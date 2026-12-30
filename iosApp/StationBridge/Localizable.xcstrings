@@ -137,23 +137,6 @@
         }
       }
     },
-    "This firmware doesn’t report device information. Reconnect manually after a disconnection or when returning to the app.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This firmware doesn’t report device information. Reconnect manually after a disconnection or when returning to the app."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当前固件不提供设备信息。断线或返回应用后，请手动连接。"
-          }
-        }
-      }
-    },
     "Device information": {
       "extractionState": "manual",
       "localizations": {

@@ -48,8 +48,6 @@ struct ConnectionView: View {
         }
         if let help {
           Text(help).foregroundStyle(.secondary)
-        } else if state.connection == .connected && state.deviceInfo == nil {
-          Text("This firmware doesn’t report device information. Reconnect manually after a disconnection or when returning to the app.").foregroundStyle(.secondary)
         }
         if localNetworkDenied,
           let url = URL(string: UIApplication.openSettingsURLString)

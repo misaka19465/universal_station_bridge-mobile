@@ -45,10 +45,16 @@ private const val STORAGE_CONFIRM_TIMEOUT_MS = 10_000L
 class DeviceSession internal constructor(
     private val transport: Transport,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    clock: (() -> Long)? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     constructor() : this(BridgeTransport("192.168.4.1:80"))
+
+    private val utcNanos: () -> Long = if (clock == null) {
+        { Clock.System.now().let { it.epochSeconds * 1_000_000_000 + it.nanosecondsOfSecond } }
+    } else {
+        { clock() * 1_000_000 }
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow(SessionState())
@@ -69,7 +75,7 @@ class DeviceSession internal constructor(
         val attempt: Long = 0,
         val resumeMac: String? = null,
     )
-    private class Active(val attempt: Long, val device: LiveDevice, val apMac: String?)
+    private class Active(val attempt: Long, val device: LiveDevice, val apMac: String)
 
     private val runner = scope.launch {
         var lastClose: TimeMark? = null
@@ -87,8 +93,8 @@ class DeviceSession internal constructor(
                 mutableState.update { it.reset(Connection.FAILED).copy(failure = error.failure) }
                 return@collectLatest
             }
-            val device = LiveDevice(transport, info?.apMac, mutableState, audio, serial, streams, clock, timeSource)
-            active.value = Active(request.attempt, device, info?.apMac)
+            val device = LiveDevice(transport, info.apMac, mutableState, audio, serial, streams, utcNanos, timeSource)
+            active.value = Active(request.attempt, device, info.apMac)
             try {
                 device.run()
             } finally {
@@ -115,7 +121,7 @@ class DeviceSession internal constructor(
             // NOTE: 快速切回前台时 StateFlow 可能合并两次更新，代次变化仍须让旧连接和暂存失效。
             if (it.foreground == foreground) return@update it
             val mac = it.resumeMac ?: active.value?.takeIf { owner -> owner.attempt == it.attempt }?.apMac
-            // NOTE: 旧固件和查询未完成的首次连接没有可核对的地址，离开前台就取消自动恢复。
+            // NOTE: 首次查询未完成时还没有可核对的地址，离开前台就取消自动恢复。
             val requested = it.requested && state.value.connection != Connection.FAILED && (foreground || mac != null)
             it.copy(
                 foreground = foreground,
@@ -307,6 +313,14 @@ class DeviceSession internal constructor(
     /** 模式已核实频率后提交完整的 48 kHz 单声道波形。返回前释放手机 PTT 并恢复 RX。 */
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun transmit(base: DeviceSnapshot, samples: ShortArray) = device().audio.transmit(base, samples)
+
+    /**
+     * 将 79 个符号的 48 kHz 单声道波形对准指定 UTC 时隙起点后 500 ms。
+     * 调用者须核实频率，传入整 15 秒边界和未补前后静音的 606720 个样点。过期会拒绝发送。
+     */
+    @Throws(BridgeException::class, CancellationException::class)
+    suspend fun transmitFt8(base: DeviceSnapshot, samples: ShortArray, slotStartUtcMillis: Long) =
+        device().audio.transmit(base, samples, slotStartUtcMillis)
 
     @Throws(BridgeException::class, CancellationException::class)
     suspend fun stopTransmission() {

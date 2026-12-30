@@ -20,15 +20,45 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-@OptIn(ExperimentalCoroutinesApi::class)
+internal fun capturePacket(samples: ShortArray, route: Long, frame: Long, eofUs: Long): Frame.Binary {
+    val stamp = epochBytes(route) + epochBytes(frame) + epochBytes(eofUs) + epochBytes(eofUs ushr 32)
+    return Frame.Binary(true, encodePcm(samples, 0) + stamp)
+}
+
+internal class TestAudio(private val nowMillis: (() -> Long)? = null) {
+    private var frame = 0L
+    private fun nowUs() = 1_000_000L + (nowMillis?.invoke()?.times(1000) ?: frame * 1_000_000 / SAMPLE_RATE)
+
+    fun reply(command: String) = Frame.Text(when (command) {
+        "direction" -> "direction rx 0"
+        "timing" -> nowUs().let { "timing $it $it" }
+        else -> "$command 0"
+    })
+
+    fun packet(samples: ShortArray = ShortArray(BLOCK_SAMPLES)): Frame.Binary {
+        val data = capturePacket(samples, 1, frame, nowUs())
+        frame += BLOCK_SAMPLES
+        return data
+    }
+
+    // NOTE: 命令回执可随时到达，只有 PCM 按 10 ms 节拍产生。
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun receive(messages: Channel<Frame>): Frame = select {
+        messages.onReceive { it }
+        onTimeout(10) { packet() }
+    }
+}
+
 internal class Wire(val id: Endpoint) : Socket {
+    private val audio = TestAudio()
     val messages = Channel<Frame>(Channel.UNLIMITED)
     val sent = mutableListOf<Frame>()
     var closed = false
@@ -45,13 +75,8 @@ internal class Wire(val id: Endpoint) : Socket {
         if (id == Endpoint.AUDIO) messages.trySend(Frame.Text("direction rx 0"))
     }
 
-    override suspend fun receive(): Frame {
-        if (id == Endpoint.AUDIO && messages.isEmpty) {
-            delay(10)
-            if (!closed && messages.isEmpty) return Frame.Binary(true, ByteArray(960))
-        }
-        return messages.receive()
-    }
+    override suspend fun receive(): Frame =
+        if (id == Endpoint.AUDIO) audio.receive(messages) else messages.receive()
 
     override fun close() {
         closed = true
@@ -95,7 +120,7 @@ internal class Wire(val id: Endpoint) : Socket {
                 Frame.Binary(true, byteArrayOf((op or 128).toByte(), 0) + epochBytes(epoch) + body)
             }
             Endpoint.AUDIO -> when (frame) {
-                is Frame.Text -> Frame.Text(if (frame.readText() == "direction") "direction rx 0" else frame.readText() + " 0")
+                is Frame.Text -> audio.reply(frame.readText())
                 else -> return
             }
             else -> if (frame is Frame.Binary) Frame.Text("write 0 ${frame.data.size}") else Frame.Text("lines 0 9600 8 0 1 0 0 0 0 123")
@@ -104,13 +129,13 @@ internal class Wire(val id: Endpoint) : Socket {
     }
 }
 
-internal val testDeviceInfo = DeviceInfo(1, "USB", "esp32c3", "02:A0:05:00:1A:2B", "USB-001A2B", "dev", "1234abcd", 3)
+internal val testDeviceInfo = DeviceInfo(2, "USB", "esp32c3", "02:A0:05:00:1A:2B", "USB-001A2B", "dev", "1234abcd", 3)
 
 internal class Network : Transport {
-    var info: DeviceInfo? = testDeviceInfo
+    var info = testDeviceInfo
     var queries = 0
     var onQuery: suspend (Int) -> Unit = {}
-    override suspend fun deviceInfo(): DeviceInfo? {
+    override suspend fun deviceInfo(): DeviceInfo {
         onQuery(++queries)
         return info
     }

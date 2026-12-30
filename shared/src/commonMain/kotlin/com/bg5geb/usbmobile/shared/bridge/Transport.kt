@@ -45,8 +45,7 @@ internal interface Socket {
 }
 
 internal interface Transport {
-    /** 仅在固件明确返回 HTTP 404 时返回 null。 */
-    suspend fun deviceInfo(): DeviceInfo?
+    suspend fun deviceInfo(): DeviceInfo
     suspend fun withSocket(endpoint: Endpoint, block: suspend (Socket) -> Unit)
     fun close()
 }
@@ -68,15 +67,14 @@ internal class BridgeTransport(private val hostPort: String) : Transport {
         }
     }
 
-    override suspend fun deviceInfo(): DeviceInfo? =
+    override suspend fun deviceInfo(): DeviceInfo =
         client.prepareGet("http://$hostPort/api/info") {
             header(HttpHeaders.CacheControl, "no-cache")
         }.execute { response ->
-            if (response.status == HttpStatusCode.NotFound) return@execute null
             if (response.status != HttpStatusCode.OK || response.contentType()?.match(ContentType.Application.Json) != true ||
                 (response.contentLength() ?: 0) !in 0..MAX_DEVICE_INFO_BYTES.toLong()
             ) throw BridgeException(Failure.DEVICE_INFO_UNAVAILABLE)
-            // NOTE: 固件当前响应不超过 255 字节。即使未声明长度，也只读取到上限后的第一个字节。
+            // NOTE: 即使未声明长度，也只读取到上限后的第一个字节。
             val bytes = response.bodyAsChannel().readBuffer(MAX_DEVICE_INFO_BYTES + 1L).readByteArray()
             decodeDeviceInfo(bytes)
         }
