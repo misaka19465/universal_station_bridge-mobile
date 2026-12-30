@@ -16,10 +16,13 @@
 
 package com.bg5geb.usbmobile.shared.log
 
+import kotlinx.io.Buffer
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.readByteArray
+
 /** 生成 RFC 4122 小写 UUIDv4 字符串，用于唯一标识本地与导出 QSO 记录。 */
 internal expect fun generateQsoUuid(): String
-
-internal expect fun platformReadFileBytes(path: String): ByteArray
 
 internal expect fun platformWriteFileBytesAtomic(path: String, bytes: ByteArray)
 
@@ -33,10 +36,23 @@ internal expect fun platformCreateTempPath(prefix: String, suffix: String): Stri
 
 /**
  * 跨平台文件读写门面，供 `.adi` 导入导出与 SQLite 路径准备共用。
- * Android 使用 `java.io.File`，iOS 使用 `Foundation.NSFileManager` / `NSData`。
  */
 internal object PlatformLogFiles {
-    fun readBytes(path: String): ByteArray = platformReadFileBytes(path)
+    fun readBytes(path: String, maxBytes: Int): ByteArray {
+        val file = Path(path)
+        if ((SystemFileSystem.metadataOrNull(file)?.size ?: 0L) > maxBytes) {
+            throw QsoLogException(QsoLogErrorCode.IO_ERROR)
+        }
+        SystemFileSystem.source(file).use { source ->
+            // NOTE: 文件长度可能在检查后变化。最多探测到上限后一字节，只有确认 EOF 才交付完整快照。
+            val buffer = Buffer()
+            while (buffer.size <= maxBytes) {
+                val count = source.readAtMostTo(buffer, maxBytes + 1L - buffer.size)
+                if (count < 0) return buffer.readByteArray()
+            }
+            throw QsoLogException(QsoLogErrorCode.IO_ERROR)
+        }
+    }
 
     /** 通过同目录临时文件原子替换写入目标路径，避免异常中断造成 `.adi` 文件损坏。 */
     fun writeBytesAtomic(path: String, bytes: ByteArray) = platformWriteFileBytesAtomic(path, bytes)

@@ -420,6 +420,22 @@ class QsoLogSessionTest {
     }
 
     @Test
+    fun pathReaderAllowsExactlyTheLimitAndRejectsLargerFiles() {
+        val path = PlatformLogFiles.createTempPath("bounded", ".adi")
+        try {
+            val bytes = ByteArray(16_385) { it.toByte() }
+            PlatformLogFiles.writeBytesAtomic(path, bytes)
+            assertTrue(bytes.contentEquals(PlatformLogFiles.readBytes(path, bytes.size)))
+            val error = assertFailsWith<QsoLogException> { PlatformLogFiles.readBytes(path, bytes.size - 1) }
+            assertEquals(QsoLogErrorCode.IO_ERROR, error.code)
+            PlatformLogFiles.writeBytesAtomic(path, byteArrayOf())
+            assertTrue(PlatformLogFiles.readBytes(path, 0).isEmpty())
+        } finally {
+            PlatformLogFiles.delete(path)
+        }
+    }
+
+    @Test
     fun fullAdiFileExportAndSqlitePersistenceAcrossReopen() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val dbPath = PlatformLogFiles.createTempPath("qso-log-test", ".db")

@@ -29,8 +29,6 @@ fun defaultAndroidLogDatabasePath(context: Context, fileName: String = DEFAULT_L
 
 internal actual fun generateQsoUuid(): String = UUID.randomUUID().toString()
 
-internal actual fun platformReadFileBytes(path: String): ByteArray = File(path).readBytes()
-
 internal actual fun platformWriteFileBytesAtomic(path: String, bytes: ByteArray) {
     val target = File(path)
     val parent = target.parentFile

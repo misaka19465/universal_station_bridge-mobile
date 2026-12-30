@@ -38,7 +38,6 @@ import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
-import platform.Foundation.dataWithContentsOfFile
 import platform.Foundation.writeToFile
 import platform.posix.memcpy
 
@@ -88,20 +87,10 @@ fun defaultIosLogDatabasePath(fileName: String): String {
 
 internal actual fun generateQsoUuid(): String = NSUUID().UUIDString.lowercase()
 
-internal actual fun platformReadFileBytes(path: String): ByteArray {
-    val data = NSData.dataWithContentsOfFile(path)
-        ?: throw QsoLogException(QsoLogErrorCode.IO_ERROR, message = "Failed to read file: $path")
-    return nsDataToByteArray(data, source = path)
-}
-
-private fun nsDataToByteArray(data: NSData, maxBytes: Int? = null, source: String? = null): ByteArray {
+private fun nsDataToByteArray(data: NSData, maxBytes: Int): ByteArray {
     val byteCount = data.length
     if (byteCount == 0UL) return ByteArray(0)
-    val limit = (maxBytes ?: Int.MAX_VALUE).toULong()
-    if (byteCount > limit) {
-        val label = source?.let { ": $it" }.orEmpty()
-        throw QsoLogException(QsoLogErrorCode.IO_ERROR, message = "File too large to read$label ($byteCount bytes)")
-    }
+    if (byteCount > maxBytes.toULong()) throw QsoLogException(QsoLogErrorCode.IO_ERROR)
     val out = ByteArray(byteCount.toInt())
     val src = data.bytes ?: return ByteArray(0)
     out.usePinned { pinned ->

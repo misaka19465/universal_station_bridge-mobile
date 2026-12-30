@@ -105,6 +105,7 @@ kotlin {
             kotlin.srcDir(generateAppVersion)
             dependencies {
                 api(libs.kotlinx.coroutines.core)
+                implementation(libs.kotlinx.io.core)
                 implementation(libs.androidx.sqlite)
                 implementation(libs.androidx.sqlite.bundled)
                 implementation(libs.ktor.client.cio)

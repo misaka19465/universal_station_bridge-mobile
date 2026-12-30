@@ -244,6 +244,7 @@ class QsoLogSession internal constructor(
         bytes: ByteArray,
         options: AdiImportOptions = AdiImportOptions(),
     ): AdiImportPreview = runDb {
+        if (bytes.size > AdiImportOptions.MAX_IMPORT_BYTES) throw QsoLogException(QsoLogErrorCode.IO_ERROR)
         store.open()
         val summary = store.analyzeAndOptionallyImport(
             bytes = bytes,
@@ -290,6 +291,7 @@ class QsoLogSession internal constructor(
         bytes: ByteArray,
         options: AdiImportOptions = AdiImportOptions(),
     ): AdiImportResult = runDb {
+        if (bytes.size > AdiImportOptions.MAX_IMPORT_BYTES) throw QsoLogException(QsoLogErrorCode.IO_ERROR)
         store.open()
         val summary = store.analyzeAndOptionallyImport(
             bytes = bytes,
@@ -422,7 +424,7 @@ class QsoLogSession internal constructor(
     private suspend fun readFileSafely(path: String): ByteArray = withContext(dbDispatcher) {
         if (closed) throw QsoLogException(QsoLogErrorCode.CLOSED, message = "QSO log session is closed")
         try {
-            PlatformLogFiles.readBytes(path)
+            PlatformLogFiles.readBytes(path, AdiImportOptions.MAX_IMPORT_BYTES)
         } catch (e: QsoLogException) {
             throw e
         } catch (t: Throwable) {
