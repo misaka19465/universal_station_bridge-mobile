@@ -101,6 +101,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -108,13 +109,14 @@ import androidx.core.graphics.createBitmap
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.Reception
 import com.bg5geb.usbmobile.shared.bridge.SessionState
-import com.bg5geb.usbmobile.shared.dxcc.DxccEntity
-import com.bg5geb.usbmobile.shared.dxcc.DxccResolver
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.log.QsoWorkedIndex
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 import com.bg5geb.usbmobile.shared.reception.AudioInputLevel
 import com.bg5geb.usbmobile.shared.reception.AudioLevelStatus
 import com.bg5geb.usbmobile.shared.reception.DecodeFilterCounts
+import com.bg5geb.usbmobile.shared.reception.DecodeHighlight
+import com.bg5geb.usbmobile.shared.reception.DecodeHighlighter
 import com.bg5geb.usbmobile.shared.reception.DecodeMath
 import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
 import com.bg5geb.usbmobile.shared.reception.ModeOutput
@@ -126,7 +128,6 @@ import com.bg5geb.usbmobile.shared.reception.ReceptionStatus
 import com.bg5geb.usbmobile.shared.reception.SnrQuality
 import com.bg5geb.usbmobile.shared.reception.SpectrumMath
 import com.bg5geb.usbmobile.shared.reception.TextDecodeItem
-import com.bg5geb.usbmobile.shared.reception.WaterfallMessageKind
 import com.bg5geb.usbmobile.shared.reception.formatUtcTime
 import kotlin.math.roundToInt
 
@@ -156,15 +157,12 @@ private sealed interface DecodeListItem {
         val slotUtcMillis: Long,
         val message: Ft8Message,
         val formatted: String,
-        val kind: WaterfallMessageKind,
-        val dxcc: DxccEntity?,
     ) : DecodeListItem
 
     data class TextRow(
         override val key: String,
         val formattedUtc: String,
         val item: TextDecodeItem,
-        val kind: WaterfallMessageKind,
     ) : DecodeListItem
 }
 
@@ -178,6 +176,7 @@ internal fun DecodeScreen(
     openDevice: () -> Unit,
     rig: RigFrequencyState,
     onSelectFrequency: (Long) -> Unit,
+    workedIndex: QsoWorkedIndex?,
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -225,6 +224,11 @@ internal fun DecodeScreen(
     val showWeakPrefix = preferences.showWeakPrefix
     val sortOrder = preferences.decodeSortOrder
     val activeFilter = preferences.decodeFilter
+    val palette = preferences.decodeColors
+    val dark = isDarkPalette()
+    val highlighter = remember(palette, dark, ownCallsign, workedIndex, rig.effectiveBandName, rig.history, activeMode.id) {
+        DecodeHighlighter(palette, dark, ownCallsign, workedIndex, rig, activeMode.id.id)
+    }
 
     val filterCounts = remember(receptionState.activeFt8Slots, receptionState.activeTextItems, isFt8, isTextMode, ownCallsign) {
         when {
@@ -278,7 +282,7 @@ internal fun DecodeScreen(
         )
     }
 
-    val flatItems = remember(filteredFt8Slots, filteredTextSlots, isFt8, isTextMode, ownCallsign, showWeakPrefix, reception) {
+    val flatItems = remember(filteredFt8Slots, filteredTextSlots, isFt8, isTextMode, showWeakPrefix, reception) {
         buildList {
             if (isFt8) {
                 for (group in filteredFt8Slots) {
@@ -298,8 +302,6 @@ internal fun DecodeScreen(
                                 slotUtcMillis = group.slotUtcMillis,
                                 message = msg,
                                 formatted = formatted,
-                                kind = SpectrumMath.classifyMessage(msg, ownCallsign),
-                                dxcc = DxccResolver.lookupFt8Message(msg, reception),
                             )
                         )
                     }
@@ -319,7 +321,6 @@ internal fun DecodeScreen(
                                 key = "txt_${group.slotUtcMillis}_$idx",
                                 formattedUtc = group.formattedSlotUtc,
                                 item = item,
-                                kind = DecodeMath.classifyTextItem(item, ownCallsign),
                             )
                         )
                     }
@@ -431,8 +432,11 @@ internal fun DecodeScreen(
                                 )
                             }
                             is DecodeListItem.Ft8Row -> {
+                                val highlight = remember(highlighter, entry, reception) {
+                                    highlighter.ft8(entry.message, entry.slotUtcMillis, reception)
+                                }
                                 val dxccDisplay = if (showDxcc) {
-                                    entry.dxcc?.let { entity ->
+                                    highlight.entity?.let { entity ->
                                         entity.labelRes()?.let { stringResource(it) } ?: entity.primaryPrefix
                                     }
                                 } else {
@@ -440,7 +444,7 @@ internal fun DecodeScreen(
                                 }
                                 DecodeMessageRow(
                                     text = entry.formatted,
-                                    kind = entry.kind,
+                                    highlight = highlight,
                                     snr = entry.message.snr,
                                     timeSec = entry.message.timeSec,
                                     freqHz = entry.message.freqHz,
@@ -458,7 +462,7 @@ internal fun DecodeScreen(
                                                     .filter { it.isNotEmpty() }
                                                     .joinToString(" / ")
                                             },
-                                            dxcc = entry.dxcc?.detailLabel(context).orEmpty(),
+                                            dxcc = highlight.entity?.detailLabel(context).orEmpty(),
                                             grid = msg.maidenGrid,
                                             snr = DecodeMath.formatSnr(msg.snr),
                                             dt = DecodeMath.formatDt(msg.timeSec),
@@ -470,7 +474,7 @@ internal fun DecodeScreen(
                             is DecodeListItem.TextRow -> {
                                 DecodeMessageRow(
                                     text = entry.item.text,
-                                    kind = entry.kind,
+                                    highlight = remember(highlighter, entry) { highlighter.text(entry.item) },
                                     snr = entry.item.snr,
                                     timeSec = entry.item.timeSec,
                                     freqHz = entry.item.freqHz,
@@ -983,7 +987,7 @@ private fun TimeGroupDivider(utc: String, count: Int) {
 @Composable
 private fun DecodeMessageRow(
     text: String,
-    kind: WaterfallMessageKind,
+    highlight: DecodeHighlight,
     snr: Int,
     timeSec: Float,
     freqHz: Float,
@@ -991,10 +995,9 @@ private fun DecodeMessageRow(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val toMe = kind == WaterfallMessageKind.TO_ME
-    val cq = kind == WaterfallMessageKind.CQ
-    val contentColor = if (toMe) colors.onPrimaryContainer else colors.onSurface
-    val metricColor = if (toMe) colors.onPrimaryContainer else colors.onSurfaceVariant
+    val ink = highlight.textRgb?.decodeColor()
+    val contentColor = ink ?: colors.onSurface
+    val metricColor = ink ?: colors.onSurfaceVariant
     val metricStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
     val fontScale = LocalDensity.current.fontScale
     val metricWidth = 32.dp * fontScale
@@ -1022,12 +1025,11 @@ private fun DecodeMessageRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(highlight.backgroundRgb?.decodeColor() ?: Color.Transparent)
             .semantics { contentDescription = description }
             .clickable(role = Role.Button, onClick = onClick)
             .minimumInteractiveComponentSize()
-            .padding(horizontal = 8.dp)
-            .background(if (toMe) colors.primaryContainer else Color.Transparent, MaterialTheme.shapes.small)
-            .padding(8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1035,20 +1037,23 @@ private fun DecodeMessageRow(
             modifier = Modifier.weight(1f),
             spacing = 8.dp,
             primary = {
-                Text(
-                    text = text,
-                    color = if (cq) colors.primary else contentColor,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = when {
-                        toMe -> FontWeight.Bold
-                        cq -> FontWeight.SemiBold
-                        else -> FontWeight.Normal
-                    },
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = text,
+                        modifier = Modifier.weight(1f, fill = false),
+                        color = contentColor,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = if (highlight.bold) FontWeight.Bold else FontWeight.Normal,
+                        textDecoration = if (highlight.strike) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    highlight.markerRgb?.let {
+                        Spacer(Modifier.size(8.dp).background(it.decodeColor(), CircleShape))
+                    }
+                }
             },
             trailing = if (!dxcc.isNullOrEmpty()) {
                 {
@@ -1083,7 +1088,7 @@ private fun DecodeMessageRow(
         )
         Text(
             text = DecodeMath.formatCompactDt(timeSec),
-            color = if (drift && !toMe) colors.error else metricColor,
+            color = if (drift && highlight.backgroundRgb == null) colors.error else metricColor,
             style = metricStyle,
             fontWeight = if (drift) FontWeight.Bold else FontWeight.Medium,
             textAlign = TextAlign.End,

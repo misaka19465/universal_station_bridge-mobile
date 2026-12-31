@@ -16,7 +16,7 @@
 
 import CoreGraphics
 import Foundation
-import Shared
+@preconcurrency import Shared
 import SwiftUI
 import UIKit
 
@@ -35,12 +35,12 @@ private struct InspectedMessage: Identifiable {
 
 private enum DecodeListItem: Identifiable {
   case divider(id: String, utc: String, count: Int)
-  case ft8(id: String, utc: String, message: Ft8Message, formatted: String, kind: WaterfallMessageKind, dxcc: DxccEntity?)
-  case text(id: String, utc: String, item: TextDecodeItem, kind: WaterfallMessageKind)
+  case ft8(id: String, utc: String, slot: Int64, message: Ft8Message, formatted: String)
+  case text(id: String, utc: String, item: TextDecodeItem)
 
   var id: String {
     switch self {
-    case .divider(let id, _, _), .ft8(let id, _, _, _, _, _), .text(let id, _, _, _):
+    case .divider(let id, _, _), .ft8(let id, _, _, _, _), .text(let id, _, _):
       return id
     }
   }
@@ -54,6 +54,10 @@ struct DecodeView: View {
   let selectFrequency: (Int64) -> Void
   let openDevice: () -> Void
 
+  @Environment(\.colorScheme) private var scheme
+  @AppStorage("decodeColors") private var decodeColors = ""
+  @State private var workedIndex: QsoWorkedIndex?
+  @State private var logObservation: Shared.Subscription?
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("decodeFilter") private var decodeFilterRaw = "ALL"
   @AppStorage("decodeSortOrder") private var decodeSortOrderRaw = "NEWEST_FIRST"
@@ -103,6 +107,14 @@ struct DecodeView: View {
     }
     .background(Color(.systemGroupedBackground).ignoresSafeArea(edges: .top))
     .toolbar(.hidden, for: .navigationBar)
+    .task {
+      guard let session = try? await IosLogbook.shared.loadSession(), !Task.isCancelled else { return }
+      logObservation = session.observe { workedIndex = $0.workedIndex }
+    }
+    .onDisappear {
+      logObservation?.cancel()
+      logObservation = nil
+    }
   }
 
   private var decodeContent: some View {
@@ -120,6 +132,10 @@ struct DecodeView: View {
       )
     }()
 
+    let highlighter = DecodeHighlighter(
+      colors: DecodeColors(encoded: decodeColors), dark: scheme == .dark, ownCallsign: callsign,
+      worked: workedIndex, rig: rig, mode: activeMode.id.id
+    )
     let flatItems = buildFlatItems()
     let hasAnyResults = receptionState.activeModeHasResults
     let hasFilteredResults = isTextMode ? !flatItems.isEmpty : (receptionState.activeImageOutput?.hasImage == true)
@@ -177,8 +193,9 @@ struct DecodeView: View {
               switch entry {
               case .divider(_, let utc, let count):
                 TimeGroupDivider(utc: utc, count: count)
-              case .ft8(_, let utc, let message, let formatted, let kind, let dxccEntity):
-                let dxccDisplay = showDxcc ? dxccEntity?.localizedName : nil
+              case .ft8(_, let utc, let slot, let message, let formatted):
+                let highlight = highlighter.ft8(message: message, slotUtcMillis: slot, reception: reception)
+                let dxccDisplay = showDxcc ? highlight.entity?.localizedName : nil
                 Button {
                   inspected = InspectedMessage(
                     text: formatted,
@@ -189,7 +206,7 @@ struct DecodeView: View {
                       : [message.plainCallsignTo, message.plainDxCallTo2]
                         .filter { !$0.isEmpty }
                         .joined(separator: " / "),
-                    dxcc: dxccEntity?.detailLabel ?? "",
+                    dxcc: highlight.entity?.detailLabel ?? "",
                     grid: message.maidenGrid,
                     snr: DecodeMath.shared.formatSnr(snr: message.snr),
                     dt: DecodeMath.shared.formatDt(timeSec: message.timeSec),
@@ -198,7 +215,7 @@ struct DecodeView: View {
                 } label: {
                   DecodeMessageRow(
                     text: formatted,
-                    kind: kind,
+                    highlight: highlight,
                     snr: message.snr,
                     timeSec: message.timeSec,
                     freqHz: message.freqHz,
@@ -206,7 +223,7 @@ struct DecodeView: View {
                   )
                 }
                 .buttonStyle(.plain)
-              case .text(_, let utc, let item, let kind):
+              case .text(_, let utc, let item):
                 Button {
                   inspected = InspectedMessage(
                     text: item.text,
@@ -222,7 +239,7 @@ struct DecodeView: View {
                 } label: {
                   DecodeMessageRow(
                     text: item.text,
-                    kind: kind,
+                    highlight: highlighter.text(item: item),
                     snr: item.snr,
                     timeSec: item.timeSec,
                     freqHz: item.freqHz,
@@ -293,9 +310,8 @@ struct DecodeView: View {
         result.append(.divider(id: "div_ft8_\(group.sequenceId)", utc: group.formattedSlotUtc, count: group.messages.count))
         for (idx, msg) in group.messages.enumerated() {
           let formatted = reception.formatMessage(message: msg, showWeakPrefix: showWeakPrefix)
-          let kind = SpectrumMath.shared.classifyMessage(message: msg, ownCallsign: callsign)
-          let dxcc = DxccResolver.shared.lookupFt8Message(message: msg, reception: reception)
-          result.append(.ft8(id: "ft8_\(group.sequenceId)_\(idx)", utc: group.formattedSlotUtc, message: msg, formatted: formatted, kind: kind, dxcc: dxcc))
+          result.append(.ft8(id: "ft8_\(group.sequenceId)_\(idx)", utc: group.formattedSlotUtc,
+                             slot: group.slotUtcMillis, message: msg, formatted: formatted))
         }
       }
     } else if isTextMode {
@@ -309,8 +325,7 @@ struct DecodeView: View {
       for group in groups {
         result.append(.divider(id: "div_txt_\(group.slotUtcMillis)", utc: group.formattedSlotUtc, count: group.items.count))
         for (idx, item) in group.items.enumerated() {
-          let kind = DecodeMath.shared.classifyTextItem(item: item, ownCallsign: callsign)
-          result.append(.text(id: "txt_\(group.slotUtcMillis)_\(idx)", utc: group.formattedSlotUtc, item: item, kind: kind))
+          result.append(.text(id: "txt_\(group.slotUtcMillis)_\(idx)", utc: group.formattedSlotUtc, item: item))
         }
       }
     }
@@ -656,7 +671,7 @@ private struct TimeGroupDivider: View {
 
 private struct DecodeMessageRow: View {
   let text: String
-  let kind: WaterfallMessageKind
+  let highlight: DecodeHighlight
   let snr: Int32
   let timeSec: Float
   let freqHz: Float
@@ -675,7 +690,10 @@ private struct DecodeMessageRow: View {
   }
 
   var body: some View {
-    let toMe = kind == .toMe
+    let ink = highlight.textRgb.map { Color(decodeRgb: $0.int32Value) }
+    let contentColor = ink ?? .primary
+    let metricColor = ink ?? .secondary
+    let fill = highlight.backgroundRgb.map { Color(decodeRgb: $0.int32Value) } ?? .clear
     let quality = DecodeMath.shared.classifySnr(snr: snr)
     let drift = DecodeMath.shared.isClockDriftWarning(timeSec: timeSec)
     let hasDxcc = dxcc?.isEmpty == false
@@ -685,17 +703,25 @@ private struct DecodeMessageRow: View {
       HStack(spacing: 0) {
         Text(text)
           .font(.footnote.monospaced())
-          .fontWeight(toMe ? .bold : (kind == .cq ? .semibold : .regular))
-          .foregroundStyle(.primary)
+          .fontWeight(highlight.bold ? .bold : .regular)
+          .strikethrough(highlight.strike, color: contentColor)
+          .foregroundStyle(contentColor)
           .truncationMode(.tail)
           .layoutPriority(2)
+
+        if let marker = highlight.markerRgb {
+          Circle()
+            .fill(Color(decodeRgb: marker.int32Value))
+            .frame(width: 8, height: 8)
+            .padding(.leading, 4)
+        }
 
         Spacer(minLength: hasDxcc ? 8 : 0)
 
         if let dxcc, !dxcc.isEmpty {
           Text(dxcc)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(metricColor)
             .truncationMode(.tail)
             .layoutPriority(1)
         }
@@ -703,19 +729,19 @@ private struct DecodeMessageRow: View {
       .frame(maxWidth: .infinity, alignment: .leading)
 
       Text(DecodeMath.shared.formatCompactSnr(snr: snr))
-        .foregroundStyle(quality == .strong || quality == .good ? Color.primary : .secondary)
+        .foregroundStyle(quality == .strong || quality == .good ? contentColor : metricColor)
         .fontWeight(quality == .strong ? .bold : .medium)
         .fixedSize()
         .layoutPriority(2)
 
       Text(DecodeMath.shared.formatCompactFreq(freqHz: freqHz))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(metricColor)
         .fixedSize()
         .frame(minWidth: metricWidth, alignment: .trailing)
         .layoutPriority(2)
 
       Text(DecodeMath.shared.formatCompactDt(timeSec: timeSec))
-        .foregroundStyle(drift ? Color.red : .secondary)
+        .foregroundStyle(drift && highlight.backgroundRgb == nil ? Color.red : metricColor)
         .fontWeight(drift ? .bold : .regular)
         .fixedSize()
         .frame(minWidth: metricWidth, alignment: .trailing)
@@ -723,18 +749,10 @@ private struct DecodeMessageRow: View {
     }
     .font(.caption.monospaced())
     .lineLimit(1)
-    .padding(8)
-    .background(
-      toMe ? Color(.secondarySystemGroupedBackground) : .clear,
-      in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-    )
-    .overlay(alignment: .leading) {
-      if toMe {
-        Capsule().fill(.tint).frame(width: 3).padding(.vertical, 8)
-      }
-    }
-    .frame(minHeight: 44)
-    .padding(.horizontal, 8)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity, minHeight: 44)
+    .background(fill)
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(spokenMessage)

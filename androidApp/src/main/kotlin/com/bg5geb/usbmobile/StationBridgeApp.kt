@@ -163,7 +163,10 @@ internal fun StationBridgeApp(
                     Tab.SPECTRUM -> SpectrumScreen(state, receptionState, preferences, reception, ::openDevice)
                     Tab.DECODE -> {
                         val rig by radio.state.collectAsState()
-                        DecodeScreen(state, receptionState, preferences, reception, ::openDevice, rig, radio::selectFrequency)
+                        DecodeScreen(
+                            state, receptionState, preferences, reception, ::openDevice,
+                            rig, radio::selectFrequency, logbook.workedIndex,
+                        )
                     }
                     Tab.SETTINGS -> SettingsScreen(preferences, logbook)
                 }

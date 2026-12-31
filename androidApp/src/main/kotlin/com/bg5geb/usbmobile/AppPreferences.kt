@@ -24,6 +24,7 @@ import androidx.core.content.edit
 import com.bg5geb.usbmobile.shared.SpectrumWidth
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.reception.DEFAULT_TX_FREQ_HZ
+import com.bg5geb.usbmobile.shared.reception.DecodeColors
 import com.bg5geb.usbmobile.shared.reception.DecodeMath
 import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
 import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
@@ -56,6 +57,9 @@ internal class AppPreferences(private val store: SharedPreferences) {
     }
     var decodeSortOrder by Preference(DecodeMath.parseSortOrder(store.getString("decodeSortOrder", null))) {
         store.edit { putString("decodeSortOrder", it.name) }
+    }
+    var decodeColors by Preference(DecodeColors(store.getString("decodeColors", null).orEmpty())) {
+        store.edit { putString("decodeColors", it.encoded) }
     }
     var showDxcc by flag("showDxcc", true)
     var showWeakPrefix by flag("showWeakPrefix")

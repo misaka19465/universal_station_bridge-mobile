@@ -16,6 +16,7 @@
 
 package com.bg5geb.usbmobile.shared.log
 
+import com.bg5geb.usbmobile.shared.dxcc.DxccResolver
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import kotlin.math.abs
 
@@ -47,21 +48,27 @@ data class WorkedStatus(
     val isNewGridOnBand: Boolean get() = hasValidGrid && hasBand && !workedGrid4OnBand
 }
 
-/**
- * 不可变内存已通联（B4）快速索引。
- * 随 SQLite 写入同步刷新，供解码列表与瀑布图在 UI 线程 O(1) 同步查询，避免阻塞界面。
- */
-data class QsoWorkedIndex(
-    val workedCalls: Set<String> = emptySet(),
-    val workedBaseCalls: Set<String> = emptySet(),
-    val workedCallBands: Set<String> = emptySet(),
-    val workedBaseCallBands: Set<String> = emptySet(),
-    val workedCallBandModes: Set<String> = emptySet(),
-    val workedBaseCallBandModes: Set<String> = emptySet(),
-    val workedGrids4: Set<String> = emptySet(),
-    val workedGrid4Bands: Set<String> = emptySet(),
-    val workedGrid4BandModes: Set<String> = emptySet(),
+/** 同一统计范围内的通联记录。集合只在后台构建索引时写入。 */
+internal class WorkedValues {
+    val calls = HashSet<String>()
+    val baseCalls = HashSet<String>()
+    val grids = HashSet<String>()
+    val prefixes = HashSet<String>()
+    val entities = HashSet<Int>()
+    val cqZones = HashSet<Int>()
+    val ituZones = HashSet<Int>()
+
+    fun matches(call: String, base: String?) = call in calls || (base != null && base in baseCalls)
+}
+
+/** 随日志变更刷新的通联快照。按波段和模式分组，多个集合复用呼号和网格字符串。 */
+class QsoWorkedIndex private constructor(
+    internal val all: WorkedValues,
+    private val bands: Map<String, WorkedValues>,
+    private val bandModes: Map<Pair<String, String>, WorkedValues>,
 ) {
+    internal fun bandMode(band: String, mode: String): WorkedValues? = bandModes[band to mode]
+
     /**
      * 查询指定呼号/网格在目标波段与模式下的 B4 状态。
      * [matchBaseCallsign] 为 true 时将 `BV2/BG5GEB/P` 归并到主呼号 `BG5GEB` 判定。
@@ -75,41 +82,22 @@ data class QsoWorkedIndex(
         matchBaseCallsign: Boolean = false,
     ): WorkedStatus {
         val normCall = QsoCallsign.normalize(callsign)
-        val normBase = QsoCallsign.baseCallsign(normCall)
+        val normBase = if (matchBaseCallsign) QsoCallsign.baseCallsign(normCall) else null
         val normBand = AdifBand.normalize(band)
-        val effMode = AdifModeNormalizer.effectiveMode(mode, submode)
+        val onBand = bands[normBand]
+        val onBandMode = bandMode(normBand, AdifModeNormalizer.effectiveMode(mode, submode))
         val g4 = MaidenheadGrid.grid4(gridsquare)
-
-        val callHit = normCall.isNotEmpty() && (
-            normCall in workedCalls || (matchBaseCallsign && normBase in workedBaseCalls)
-            )
-        val callBandHit = normCall.isNotEmpty() && normBand.isNotEmpty() && (
-            key2(normCall, normBand) in workedCallBands ||
-                (matchBaseCallsign && key2(normBase, normBand) in workedBaseCallBands)
-            )
-        val callBandModeHit = normCall.isNotEmpty() && normBand.isNotEmpty() && effMode.isNotEmpty() && (
-            key3(normCall, normBand, effMode) in workedCallBandModes ||
-                (matchBaseCallsign && key3(normBase, normBand, effMode) in workedBaseCallBandModes)
-            )
-
-        val hasCall = normCall.isNotEmpty() && (QsoCallsign.isPlausible(normCall) || callHit)
-        val hasBand = normBand.isNotEmpty()
-        val hasGrid = g4.isNotEmpty()
-        val gridHit = hasGrid && g4 in workedGrids4
-        val gridBandHit = hasGrid && hasBand && key2(g4, normBand) in workedGrid4Bands
-        val gridBandModeHit = hasGrid && hasBand && effMode.isNotEmpty() &&
-            key3(g4, normBand, effMode) in workedGrid4BandModes
-
+        val callHit = all.matches(normCall, normBase)
         return WorkedStatus(
             workedCallsign = callHit,
-            workedOnBand = callBandHit,
-            workedOnBandAndMode = callBandModeHit,
-            workedGrid4 = gridHit,
-            workedGrid4OnBand = gridBandHit,
-            workedGrid4OnBandAndMode = gridBandModeHit,
-            hasValidGrid = hasGrid,
-            hasValidCallsign = hasCall,
-            hasBand = hasBand,
+            workedOnBand = onBand?.matches(normCall, normBase) == true,
+            workedOnBandAndMode = onBandMode?.matches(normCall, normBase) == true,
+            workedGrid4 = g4 in all.grids,
+            workedGrid4OnBand = onBand?.grids?.contains(g4) == true,
+            workedGrid4OnBandAndMode = onBandMode?.grids?.contains(g4) == true,
+            hasValidGrid = g4.isNotEmpty(),
+            hasValidCallsign = callHit || QsoCallsign.isPlausible(normCall),
+            hasBand = normBand.isNotEmpty(),
         )
     }
 
@@ -128,15 +116,9 @@ data class QsoWorkedIndex(
     )
 
     internal class Builder {
-        private val calls = HashSet<String>()
-        private val baseCalls = HashSet<String>()
-        private val callBands = HashSet<String>()
-        private val baseCallBands = HashSet<String>()
-        private val callBandModes = HashSet<String>()
-        private val baseCallBandModes = HashSet<String>()
-        private val grids4 = HashSet<String>()
-        private val grid4Bands = HashSet<String>()
-        private val grid4BandModes = HashSet<String>()
+        private val all = WorkedValues()
+        private val bands = mutableMapOf<String, WorkedValues>()
+        private val bandModes = mutableMapOf<Pair<String, String>, WorkedValues>()
 
         fun add(
             callsign: String,
@@ -144,54 +126,53 @@ data class QsoWorkedIndex(
             band: String,
             effectiveMode: String,
             grid4: String,
+            dxcc: Int?,
+            cqZone: Int?,
+            ituZone: Int?,
         ) {
-            if (callsign.isNotEmpty()) {
-                calls += callsign
-                if (band.isNotEmpty()) {
-                    callBands += key2(callsign, band)
-                    if (effectiveMode.isNotEmpty()) {
-                        callBandModes += key3(callsign, band, effectiveMode)
-                    }
-                }
+            // NOTE: ADIF 中的分区可能比实体默认值更精确。缺字段时才按呼号离线推导。
+            val entity = if (dxcc == null) DxccResolver.lookup(callsign) else DxccResolver.byCode(dxcc)
+            val code = (dxcc ?: entity?.code)?.takeIf { it > 0 }
+            val cq = cqZone?.takeIf { it in 1..40 } ?: entity?.cqZone
+            val itu = ituZone?.takeIf { it in 1..90 } ?: entity?.ituZone
+            val prefix = callsignPrefix(callsign)
+
+            fun WorkedValues.record() {
+                if (callsign.isNotEmpty()) calls += callsign
+                if (baseCallsign.isNotEmpty()) baseCalls += baseCallsign
+                if (grid4.isNotEmpty()) grids += grid4
+                if (prefix != null) prefixes += prefix
+                if (code != null) entities += code
+                if (cq != null) cqZones += cq
+                if (itu != null) ituZones += itu
             }
-            if (baseCallsign.isNotEmpty()) {
-                baseCalls += baseCallsign
-                if (band.isNotEmpty()) {
-                    baseCallBands += key2(baseCallsign, band)
-                    if (effectiveMode.isNotEmpty()) {
-                        baseCallBandModes += key3(baseCallsign, band, effectiveMode)
-                    }
-                }
-            }
-            if (grid4.isNotEmpty()) {
-                grids4 += grid4
-                if (band.isNotEmpty()) {
-                    grid4Bands += key2(grid4, band)
-                    if (effectiveMode.isNotEmpty()) {
-                        grid4BandModes += key3(grid4, band, effectiveMode)
-                    }
+
+            all.record()
+            if (band.isNotEmpty()) {
+                bands.getOrPut(band, ::WorkedValues).record()
+                if (effectiveMode.isNotEmpty()) {
+                    bandModes.getOrPut(band to effectiveMode, ::WorkedValues).record()
                 }
             }
         }
 
-        fun build(): QsoWorkedIndex = QsoWorkedIndex(
-            workedCalls = calls,
-            workedBaseCalls = baseCalls,
-            workedCallBands = callBands,
-            workedBaseCallBands = baseCallBands,
-            workedCallBandModes = callBandModes,
-            workedBaseCallBandModes = baseCallBandModes,
-            workedGrids4 = grids4,
-            workedGrid4Bands = grid4Bands,
-            workedGrid4BandModes = grid4BandModes,
-        )
+        fun build(): QsoWorkedIndex = QsoWorkedIndex(all, bands, bandModes)
     }
 
     companion object {
-        val EMPTY = QsoWorkedIndex()
+        val EMPTY = Builder().build()
+        private val prefixPattern = Regex("^[2-9]?[A-Z]{1,2}[0-9]{1,4}")
 
-        private fun key2(a: String, b: String): String = "$a\u001F$b"
-        private fun key3(a: String, b: String, c: String): String = "$a\u001F$b\u001F$c"
+        /** JTDX 的呼号前缀包含分区数字，和 DXCC 实体的主前缀是两种不同的判据。 */
+        internal fun callsignPrefix(call: String): String? {
+            if ('/' !in call) return prefixPattern.find(call)?.value
+            val parts = call.split('/')
+            val location = parts.filter { prefixPattern.containsMatchIn(it) }.minByOrNull { it.length }
+                ?: return null
+            val prefix = prefixPattern.find(location)?.value ?: return null
+            val region = parts.last().toIntOrNull()
+            return if (region == null) prefix else prefix.dropLast(1) + region
+        }
     }
 }
 

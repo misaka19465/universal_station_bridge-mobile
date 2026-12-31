@@ -47,10 +47,11 @@ object IosLogbook {
 
     val maxImportBytes: Int get() = AdiImportOptions.MAX_IMPORT_BYTES
 
+    /** 在后台准备日志会话。各窗口可直接订阅其主线程快照，同步更新通联数和标色索引。 */
     @Throws(QsoLogException::class, CancellationException::class)
-    suspend fun loadRecordCount(): Int = withContext(Dispatchers.Default) {
-        val current = session.currentState
-        if (current.ready) current.stats.totalQsos else session.initialize().stats.totalQsos
+    suspend fun loadSession(): QsoLogSession = withContext(Dispatchers.Default) {
+        if (!session.currentState.ready) session.initialize()
+        session
     }
 
     @Throws(QsoLogException::class, CancellationException::class)

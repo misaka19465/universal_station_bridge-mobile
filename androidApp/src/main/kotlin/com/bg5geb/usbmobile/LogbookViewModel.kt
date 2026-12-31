@@ -28,6 +28,7 @@ import com.bg5geb.usbmobile.shared.log.AdiExport
 import com.bg5geb.usbmobile.shared.log.AdiImportOptions
 import com.bg5geb.usbmobile.shared.log.PendingAdiImport
 import com.bg5geb.usbmobile.shared.log.QsoLogSession
+import com.bg5geb.usbmobile.shared.log.QsoWorkedIndex
 import com.bg5geb.usbmobile.shared.log.defaultAndroidLogDatabasePath
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
@@ -70,13 +71,18 @@ internal class LogbookViewModel(application: Application) : AndroidViewModel(app
 
     var state by mutableStateOf<LogbookState>(LogbookState.Idle)
         private set
+    var workedIndex by mutableStateOf<QsoWorkedIndex?>(null)
+        private set
     var recordCount by mutableStateOf<Int?>(null)
         private set
 
     init {
         viewModelScope.launch {
             session.state.collect { logState ->
-                if (logState.ready) recordCount = logState.stats.totalQsos
+                if (logState.ready) {
+                    recordCount = logState.stats.totalQsos
+                    workedIndex = logState.workedIndex
+                }
             }
         }
         refreshCount()

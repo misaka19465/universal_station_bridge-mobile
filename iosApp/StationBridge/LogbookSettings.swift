@@ -38,8 +38,8 @@ final class LogbookController: ObservableObject {
   @Published private(set) var exportCount = 0
 
   func refreshCount() async {
-    if let count = try? await IosLogbook.shared.loadRecordCount() {
-      recordCount = count.intValue
+    if let session = try? await IosLogbook.shared.loadSession() {
+      recordCount = Int(session.currentState.stats.totalQsos)
     }
   }
 
@@ -82,9 +82,7 @@ final class LogbookController: ObservableObject {
   func confirm(_ preview: PendingAdiImport, onNotice: @escaping (LocalizedStringKey) -> Void) {
     transfer(.importing, onNotice: onNotice) {
       let result = try await preview.confirm()
-      if let count = try? await IosLogbook.shared.loadRecordCount() {
-        self.recordCount = count.intValue
-      }
+      await self.refreshCount()
       onNotice("Contacts imported (\(Int(result.importedCount)))")
     }
   }

@@ -464,7 +464,7 @@ class StationBridgeAppTest {
                     state = SessionState(connection = Connection.CONNECTED, transmitting = transmitting.value),
                     receptionState = ReceptionState(active = true, status = ReceptionStatus.RECEIVING),
                     preferences = prefs, reception = null, openDevice = {},
-                    rig = rig.value, onSelectFrequency = { requested = it },
+                    rig = rig.value, onSelectFrequency = { requested = it }, workedIndex = null,
                 )
             }
         }
@@ -609,6 +609,7 @@ class StationBridgeAppTest {
                     openDevice = {},
                     rig = RigFrequencyState(),
                     onSelectFrequency = {},
+                    workedIndex = null,
                 )
             }
         }

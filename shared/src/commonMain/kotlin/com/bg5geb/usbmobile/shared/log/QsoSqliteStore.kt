@@ -519,7 +519,7 @@ internal class QsoSqliteStore(
         val conn = requireConnection()
         val builder = QsoWorkedIndex.Builder()
         conn.prepare(
-            "SELECT DISTINCT callsign, base_callsign, band, effective_mode, grid4 FROM qso_records"
+            "SELECT DISTINCT callsign, base_callsign, band, effective_mode, grid4, dxcc, cq_zone, itu_zone FROM qso_records"
         ).use { stmt ->
             while (stmt.step()) {
                 builder.add(
@@ -528,6 +528,9 @@ internal class QsoSqliteStore(
                     band = stmt.getText(2),
                     effectiveMode = stmt.getText(3),
                     grid4 = stmt.getText(4),
+                    dxcc = stmt.getOptionalInt(5),
+                    cqZone = stmt.getOptionalInt(6),
+                    ituZone = stmt.getOptionalInt(7),
                 )
             }
         }

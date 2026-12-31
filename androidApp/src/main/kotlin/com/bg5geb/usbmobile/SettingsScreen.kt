@@ -60,13 +60,18 @@ import com.bg5geb.usbmobile.shared.SpectrumWidth
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 
-private enum class SettingsSubpage { LICENSES, ABOUT }
+private enum class SettingsSubpage { MESSAGE_COLORS, LICENSES, ABOUT }
 
 @Composable
 internal fun SettingsScreen(preferences: AppPreferences, logbook: LogbookViewModel) {
     var subpage by rememberSaveable { mutableStateOf<SettingsSubpage?>(null) }
     val scroll = rememberScrollState()
     when (subpage) {
+        SettingsSubpage.MESSAGE_COLORS -> {
+            BackHandler { subpage = null }
+            DecodeColorSettings(preferences) { subpage = null }
+            return
+        }
         SettingsSubpage.LICENSES -> {
             BackHandler { subpage = null }
             OpenSourceLicensesScreen { subpage = null }
@@ -110,6 +115,10 @@ internal fun SettingsScreen(preferences: AppPreferences, logbook: LogbookViewMod
                 choices = DecodeSortOrder.entries,
                 title = { stringResource(it.label()) },
             ) { preferences.decodeSortOrder = it }
+            PreferenceRow(
+                R.string.message_colors,
+                Modifier.clickable(role = Role.Button) { subpage = SettingsSubpage.MESSAGE_COLORS },
+            ) { Chevron() }
             SwitchRow(R.string.show_dxcc, preferences.showDxcc) { preferences.showDxcc = it }
             SwitchRow(R.string.show_weak_prefix, preferences.showWeakPrefix) { preferences.showWeakPrefix = it }
             SwitchRow(R.string.same_frequency, preferences.sameFrequency) { preferences.sameFrequency = it }

@@ -71,6 +71,9 @@ struct SettingsView: View {
           Text("Oldest first").tag("OLDEST_FIRST")
         }
         .pickerStyle(.navigationLink)
+        NavigationLink("Message colors") {
+          DecodeColorSettings()
+        }
         Toggle("Show DXCC", isOn: $showDxcc)
         Toggle("Mark weak signals (*)", isOn: $showWeakPrefix)
         Toggle("Reply on the same frequency", isOn: $sameFrequency)
