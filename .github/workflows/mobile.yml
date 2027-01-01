@@ -19,6 +19,12 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
+      - name: Build and test Rust DSP
+        working-directory: native/ft8
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          cargo install cargo-ndk --version 4.1.2 --locked
+          cargo test --release --locked
       - name: Check shared code and build Android APKs
         run: ./gradlew check :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
       - name: Upload debug APK
@@ -39,6 +45,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
+      - name: Install iOS Rust targets
+        working-directory: native/ft8
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
       - name: Test Kotlin on the iOS simulator
         run: ./gradlew :shared:iosSimulatorArm64Test
       - name: Build and test the SwiftUI app

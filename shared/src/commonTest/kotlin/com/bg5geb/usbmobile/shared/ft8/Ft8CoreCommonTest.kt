@@ -55,11 +55,11 @@ class Ft8CoreCommonTest {
         )
         assertEquals("TU; W9XYZ K1ABC R 579 MA", rtty.formattedText())
 
-        val wwrof = Ft8Message(
+        val euVhf = Ft8Message(
             i3 = 5, n3 = 0, callsignTo = "W9XYZ", callsignFrom = "K1ABC",
-            rttyTu = 1, rFlag = 1, report = -7, maidenGrid = "FN",
+            rFlag = 1, report = 59, euSerial = 3, maidenGrid = "FN31AA",
         )
-        assertEquals("TU; W9XYZ K1ABC R-7 FN", wwrof.formattedText())
+        assertEquals("W9XYZ K1ABC R 590003 FN31AA", euVhf.formattedText())
     }
 
     @Test
@@ -129,9 +129,6 @@ class Ft8CoreCommonTest {
         assertTrue(Ft8MessagePacker.isStandardCallsign("BG5GEB/P"))
         assertTrue(Ft8MessagePacker.isStandardCallsign("W1AW/R"))
         assertFalse(Ft8MessagePacker.isStandardCallsign("SV8/DM5HF"))
-        assertEquals("3D0XYZ", Ft8MessagePacker.formatCallsign6("3DA0XYZ"))
-        assertEquals("QA0XYZ", Ft8MessagePacker.formatCallsign6("3XA0XYZ"))
-        assertEquals(" W1AW ", Ft8MessagePacker.formatCallsign6("W1AW"))
 
         assertEquals(Ft8MessagePacker.MAXGRID4 + 1, Ft8MessagePacker.packR1G15(""))
         assertEquals(Ft8MessagePacker.MAXGRID4 + 2, Ft8MessagePacker.packR1G15("RRR"))

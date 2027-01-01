@@ -50,7 +50,6 @@ internal class Ft8DecodeScheduler(
     private val hashMap: Ft8CallsignHashMap = Ft8CallsignHashMap(),
     decoderDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
     parent: Job? = null,
-    private val maxSubtractPasses: Int = 16,
     private val deepBudgetMillis: Long = 3500L,
     private val onDecodingChanged: (slotUtcMillis: Long?) -> Unit,
     private val onPassUpdate: (sequenceId: Long, slotUtcMillis: Long, messages: List<Ft8Message>, isFinal: Boolean, hadSignal: Boolean) -> Unit,
@@ -183,7 +182,6 @@ internal class Ft8DecodeScheduler(
                 utcMillis = utcMillis,
                 depth = request.depth,
                 ownCallsign = request.ownCallsign,
-                maxSubtractPasses = maxSubtractPasses,
                 deepBudgetMillis = deepBudgetMillis,
                 onPassDecoded = { _, newMessages, _ ->
                     if (newMessages.isNotEmpty()) {

@@ -1,4 +1,5 @@
 module CFt8Core {
     header "ft8_core.h"
+    link "ft8core"
     export *
 }

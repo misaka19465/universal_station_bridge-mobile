@@ -18,7 +18,7 @@ import CFt8Core
 import Foundation
 import Shared
 
-/// iOS native FT8 DSP backend backed by the shared C99 library (`native/ft8` / `CFt8Core`).
+/// iOS native FT8 DSP backend backed by the shared Rust library (`native/ft8` / `CFt8Core`).
 final class IosFt8Dsp: NSObject, Ft8Dsp, @unchecked Sendable {
   static let shared = IosFt8Dsp()
 
@@ -27,11 +27,11 @@ final class IosFt8Dsp: NSObject, Ft8Dsp, @unchecked Sendable {
   }
 
   func hash12(callsign: String) -> Int32 {
-    Int32(bitPattern: callsign.withCString { ft8_core_hash12($0) })
+    hash22(callsign: callsign) >> 10
   }
 
   func hash10(callsign: String) -> Int32 {
-    Int32(bitPattern: callsign.withCString { ft8_core_hash10($0) })
+    hash22(callsign: callsign) >> 12
   }
 
   func looksLikeGrid(text: String) -> Bool {
@@ -262,39 +262,20 @@ private final class IosFt8Decoder: NSObject, Ft8NativeDecoder, @unchecked Sendab
     ft8_core_decoder_clear_xslot(handle)
   }
 
-  func reset(utcMillis: Int64) {
-    guard let handle else { return }
-    ft8_core_decoder_reset(handle, utcMillis)
-  }
-
-  func feedFloat(samples: KotlinFloatArray, count: Int32) -> Int32 {
+  func decode(
+    samples: KotlinFloatArray, utcMillis: Int64, depthCode: Int32, budgetMillis: Int64, commitHistory: Bool
+  ) -> Int32 {
     guard let handle else { return 0 }
-    let buf = IosFt8Dsp.fromKotlinFloatArray(samples, count: Int(count))
-    guard !buf.isEmpty else { return 0 }
-    return buf.withUnsafeBufferPointer { ft8_core_decoder_feed_float(handle, $0.baseAddress, Int32(buf.count)) }
+    let buf = IosFt8Dsp.fromKotlinFloatArray(samples, count: Int(samples.size))
+    return buf.withUnsafeBufferPointer {
+      ft8_core_decoder_decode(handle, $0.baseAddress, samples.size, utcMillis, depthCode, budgetMillis, commitHistory)
+    }
   }
 
-  func feedInt16(samples: KotlinShortArray, count: Int32) -> Int32 {
-    guard let handle else { return 0 }
-    let buf = IosFt8Dsp.fromKotlinShortArray(samples, count: Int(count))
-    guard !buf.isEmpty else { return 0 }
-    return buf.withUnsafeBufferPointer { ft8_core_decoder_feed_int16(handle, $0.baseAddress, Int32(buf.count)) }
-  }
-
-  func setDeep(deep: Bool) {
-    guard let handle else { return }
-    ft8_core_decoder_set_deep(handle, deep)
-  }
-
-  func findSync() -> Int32 {
-    guard let handle else { return 0 }
-    return ft8_core_decoder_find_sync(handle)
-  }
-
-  func analyze(candidateIndex: Int32) -> Ft8RawDecode? {
+  func result(index: Int32) -> Ft8RawDecode? {
     guard let handle else { return nil }
     var out = ft8_core_decoded_t()
-    guard ft8_core_decoder_analyze(handle, candidateIndex, &out) else { return nil }
+    guard ft8_core_decoder_result(handle, index, &out) else { return nil }
 
     let payload = IosFt8Dsp.toKotlinByteArray(
       IosFt8Dsp.tupleBytes(out.payload, count: Int(FT8_CORE_PAYLOAD_BYTES))
@@ -304,8 +285,8 @@ private final class IosFt8Decoder: NSObject, Ft8NativeDecoder, @unchecked Sendab
     )
     return Ft8RawDecode(
       snr: out.snr,
-      timeSec: out.time_sec,
       timeOffsetSec: out.time_offset_sec,
+      softCombined: out.soft_combined,
       freqHz: out.freq_hz,
       score: out.score,
       messageHash: Int32(out.message_hash),
@@ -332,14 +313,6 @@ private final class IosFt8Decoder: NSObject, Ft8NativeDecoder, @unchecked Sendab
       arrlRac: IosFt8Dsp.cString(out.arrl_rac),
       dxCallTo2: IosFt8Dsp.cString(out.dx_call_to2)
     )
-  }
-
-  func subtract(a91: KotlinByteArray, freqHz: Float, timeSec: Float) -> Bool {
-    guard let handle else { return false }
-    let bytes = IosFt8Dsp.fromKotlinByteArray(a91, minCount: Int(FT8_CORE_A91_BYTES))
-    return bytes.withUnsafeBufferPointer {
-      ft8_core_decoder_subtract(handle, $0.baseAddress, freqHz, timeSec)
-    }
   }
 
   func close() {

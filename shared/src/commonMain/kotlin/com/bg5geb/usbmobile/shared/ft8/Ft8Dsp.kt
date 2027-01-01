@@ -17,8 +17,8 @@
 package com.bg5geb.usbmobile.shared.ft8
 
 /**
- * 跨平台 FT8 原生信号处理后端接口。
- * Android 由 JNI (`libft8core.so`) 实现，iOS 由 Swift 调用同一份 C 库 (`CFt8Core`) 实现。
+ * 跨平台 FT8 原生信号处理后端接口。每个原生资源由调用方独占，操作与关闭均须串行执行。
+ * Android 由 JNI (`libft8core.so`) 实现，iOS 由 Swift 调用同一份 Rust 库 (`CFt8Core`) 实现。
  */
 interface Ft8Dsp {
     fun hash22(callsign: String): Int
@@ -26,7 +26,7 @@ interface Ft8Dsp {
     fun hash10(callsign: String): Int
     fun looksLikeGrid(text: String): Boolean
 
-    /** 使用 ft8_lib 打包 77-bit 负载；成功返回 10 字节，无法解析返回 null。 */
+    /** 使用 mfsk-core 打包 77-bit 负载；成功返回 10 字节，无法解析返回 null。 */
     fun pack77(message: String): ByteArray?
 
     /** 强制使用自由文本格式。有效长度为 1 至 13 个字符，无法编码时返回 null。 */
@@ -74,13 +74,10 @@ interface Ft8Dsp {
 interface Ft8NativeDecoder : AutoCloseable {
     fun seedCallsign(callsign: String)
     fun clearXslot()
-    fun reset(utcMillis: Long)
-    fun feedFloat(samples: FloatArray, count: Int = samples.size): Int
-    fun feedInt16(samples: ShortArray, count: Int = samples.size): Int
-    fun setDeep(deep: Boolean)
-    fun findSync(): Int
-    fun analyze(candidateIndex: Int): Ft8RawDecode?
-    fun subtract(a91: ByteArray, freqHz: Float, timeSec: Float): Boolean
+    /** 输入 12 kHz 时隙，返回可读取的报文数。仅最终轮允许更新跨时隙历史。 */
+    fun decode(samples: FloatArray, utcMillis: Long, depthCode: Int, budgetMillis: Long, commitHistory: Boolean): Int
+    /** 结果有效期至下次解码、清空历史或关闭。 */
+    fun result(index: Int): Ft8RawDecode?
 }
 
 interface Ft8NativeSpectrum : AutoCloseable {

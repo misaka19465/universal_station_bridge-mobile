@@ -52,8 +52,8 @@ typedef enum {
 
 typedef struct {
     int32_t snr;
-    float time_sec;        ///< Waterfall coordinate for ft8_core_decoder_subtract.
     float time_offset_sec; ///< DT relative to the nominal FT8 start 0.5 s into the UTC slot.
+    bool soft_combined;
     float freq_hz;
     int32_t score;
     uint16_t message_hash;
@@ -84,13 +84,10 @@ typedef struct {
 typedef struct ft8_core_decoder ft8_core_decoder_t;
 typedef struct ft8_core_spectrum ft8_core_spectrum_t;
 typedef struct ft8_core_decimator ft8_core_decimator_t;
-typedef struct ft8_core_resampler ft8_core_resampler_t;
 
 // --- Callsign hashing & grid validation ------------------------------------
 
 uint32_t ft8_core_hash22(const char* callsign);
-uint32_t ft8_core_hash12(const char* callsign);
-uint32_t ft8_core_hash10(const char* callsign);
 bool ft8_core_looks_like_grid(const char* text);
 
 // --- FT8 packing, encoding & GFSK synthesis --------------------------------
@@ -120,16 +117,10 @@ ft8_core_decoder_t* ft8_core_decoder_create(int sample_rate, int max_samples,
 void ft8_core_decoder_destroy(ft8_core_decoder_t* dec);
 void ft8_core_decoder_seed_callsign(ft8_core_decoder_t* dec, const char* callsign);
 void ft8_core_decoder_clear_xslot(ft8_core_decoder_t* dec);
-void ft8_core_decoder_reset(ft8_core_decoder_t* dec, int64_t utc_ms);
-int ft8_core_decoder_feed_float(ft8_core_decoder_t* dec, const float* samples, int count);
-int ft8_core_decoder_feed_int16(ft8_core_decoder_t* dec, const int16_t* samples, int count);
-void ft8_core_decoder_set_deep(ft8_core_decoder_t* dec, bool deep);
-int ft8_core_decoder_find_sync(ft8_core_decoder_t* dec);
-bool ft8_core_decoder_analyze(ft8_core_decoder_t* dec, int candidate_idx,
-                              ft8_core_decoded_t* out);
-bool ft8_core_decoder_subtract(ft8_core_decoder_t* dec,
-                               const uint8_t a91[FT8_CORE_A91_BYTES],
-                               float freq_hz, float time_sec);
+/// One serialized owner per handle. Results remain available until decode, clear or destroy.
+int ft8_core_decoder_decode(ft8_core_decoder_t* dec, const float* samples, int count,
+                            int64_t utc_ms, int depth, int64_t budget_ms, bool commit_history);
+bool ft8_core_decoder_result(const ft8_core_decoder_t* dec, int index, ft8_core_decoded_t* out);
 
 // --- FFT spectrum / waterfall display --------------------------------------
 
@@ -144,22 +135,12 @@ int ft8_core_spectrum_compute_int16(ft8_core_spectrum_t* spec, const int16_t* in
 
 // --- Audio resampling (48 kHz <-> 12 kHz, Blackman-sinc FIR / polyphase) ---
 
-int ft8_core_decimation_ratio(int input_rate, int target_rate);
 ft8_core_decimator_t* ft8_core_decimator_create(int ratio, int taps_per_ratio);
 void ft8_core_decimator_destroy(ft8_core_decimator_t* dec);
 void ft8_core_decimator_reset(ft8_core_decimator_t* dec);
-int ft8_core_decimator_num_taps(const ft8_core_decimator_t* dec);
 int ft8_core_decimator_process_float(ft8_core_decimator_t* dec, const float* in, int n_in,
                                      float* out, int out_cap);
 int ft8_core_decimator_process_int16(ft8_core_decimator_t* dec, const int16_t* in, int n_in,
-                                     float* out, int out_cap);
-
-ft8_core_resampler_t* ft8_core_resampler_create(int in_rate, int out_rate, int taps_per_phase);
-void ft8_core_resampler_destroy(ft8_core_resampler_t* rs);
-void ft8_core_resampler_reset(ft8_core_resampler_t* rs);
-int ft8_core_resampler_num_taps(const ft8_core_resampler_t* rs);
-int ft8_core_resampler_max_output(const ft8_core_resampler_t* rs, int n_in);
-int ft8_core_resampler_process_float(ft8_core_resampler_t* rs, const float* in, int n_in,
                                      float* out, int out_cap);
 
 int ft8_core_resample_oneshot_len(int n_in, int from_rate, int to_rate);

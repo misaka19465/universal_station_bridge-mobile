@@ -16,12 +16,7 @@
 
 package com.bg5geb.usbmobile.shared.ft8
 
-import kotlin.time.TimeSource
-
-/**
- * FT8 多轮解码编排器（Fast -> Deep + OSD + Fine-sync + Cross-slot -> 相干时域减法重解）。
- * 行为与最新 FT8AF FT8SignalListener + ft8_decode_jni.cpp 保持一致。
- */
+/** 时隙解码、报文去重与回环过滤。信号相消和跨时隙软合并由同一个原生解码器管理。 */
 class Ft8SlotDecoder(
     private val dsp: Ft8Dsp,
     val hashMap: Ft8CallsignHashMap = Ft8CallsignHashMap(),
@@ -51,7 +46,6 @@ class Ft8SlotDecoder(
         utcMillis: Long,
         depth: Ft8DecodeDepth = Ft8DecodeDepth.DEEP,
         ownCallsign: String = "",
-        maxSubtractPasses: Int = 16,
         deepBudgetMillis: Long = 3500L,
         onPassDecoded: ((passIndex: Int, newMessages: List<Ft8Message>, isDeep: Boolean) -> Unit)? = null,
     ): Ft8SlotResult = decodeSlotCancellable(
@@ -59,7 +53,6 @@ class Ft8SlotDecoder(
         utcMillis = utcMillis,
         depth = depth,
         ownCallsign = ownCallsign,
-        maxSubtractPasses = maxSubtractPasses,
         deepBudgetMillis = deepBudgetMillis,
         onPassDecoded = onPassDecoded,
         isCancelled = { false },
@@ -70,7 +63,6 @@ class Ft8SlotDecoder(
         utcMillis: Long,
         depth: Ft8DecodeDepth = Ft8DecodeDepth.DEEP,
         ownCallsign: String = "",
-        maxSubtractPasses: Int = 16,
         deepBudgetMillis: Long = 3500L,
         onPassDecoded: ((passIndex: Int, newMessages: List<Ft8Message>, isDeep: Boolean) -> Unit)? = null,
         isCancelled: () -> Boolean,
@@ -78,69 +70,35 @@ class Ft8SlotDecoder(
         check(!closed) { "Ft8SlotDecoder is closed" }
         if (ownCallsign.isNotBlank()) seedCallsign(ownCallsign)
 
-        native.reset(utcMillis)
-        native.feedFloat(samples)
-
         val seenPayloads = LinkedHashSet<PayloadKey>()
         val allDecoded = ArrayList<Ft8Message>()
-        val pendingSubtract = ArrayList<Ft8RawDecode>()
         var passCount = 0
 
-        fun runPass(isDeep: Boolean, markWeak: Boolean): List<Ft8Message> {
-            if (isCancelled()) return emptyList()
-            native.setDeep(isDeep)
-            val candidates = native.findSync()
+        fun runPass(level: Ft8DecodeDepth) {
+            if (isCancelled()) return
+            val isDeep = level != Ft8DecodeDepth.FAST
+            val count = native.decode(
+                samples, utcMillis, level.nativeCode,
+                budgetMillis = if (isDeep) deepBudgetMillis else 0L,
+                commitHistory = level == depth && samples.size >= Ft8Constants.SLOT_SECONDS * Ft8Constants.SAMPLE_RATE,
+            )
             val newlyDecoded = ArrayList<Ft8Message>()
-            for (i in 0 until candidates) {
+            for (i in 0 until count) {
                 if (isCancelled()) break
-                val raw = native.analyze(i) ?: continue
-                val key = PayloadKey(raw.payload)
-                if (!seenPayloads.add(key)) continue
-                val msg = hashMap.toMessage(raw, utcMillis, dsp, isWeakSignal = markWeak)
+                val raw = native.result(i) ?: continue
+                if (!seenPayloads.add(PayloadKey(raw.payload))) continue
+                val msg = hashMap.toMessage(raw, utcMillis, dsp, isWeakSignal = isDeep || raw.softCombined)
                 allDecoded += msg
                 newlyDecoded += msg
-                pendingSubtract += raw
             }
             passCount++
             if (!isCancelled() && (newlyDecoded.isNotEmpty() || passCount == 1)) {
                 onPassDecoded?.invoke(passCount - 1, newlyDecoded, isDeep)
             }
-            return newlyDecoded
         }
 
-        // Pass 0: Fast pass (20 LDPC iters, min_score=10, no OSD)
-        runPass(isDeep = false, markWeak = false)
-
-        if (!isCancelled() && depth.runsDeepPass) {
-            // Pass 1: Deep pass (30 LDPC iters, min_score=5, OSD-2, fine-sync, cross-slot)
-            runPass(isDeep = true, markWeak = true)
-
-            // Pass 2+: Coherent time-domain subtraction + re-decode loop
-            if (!isCancelled() && depth.runsSubtractLoop) {
-                val startMark = TimeSource.Monotonic.markNow()
-                var loop = 0
-                while (loop < maxSubtractPasses && !isCancelled()) {
-                    if (deepBudgetMillis > 0L && startMark.elapsedNow().inWholeMilliseconds >= deepBudgetMillis) {
-                        break
-                    }
-                    if (pendingSubtract.isEmpty()) break
-                    var subtractedAny = false
-                    for (raw in pendingSubtract) {
-                        if (isCancelled()) break
-                        if (raw.a91.size >= Ft8Constants.PAYLOAD_BYTES &&
-                            native.subtract(raw.a91, raw.freqHz, raw.timeSec)
-                        ) {
-                            subtractedAny = true
-                        }
-                    }
-                    pendingSubtract.clear()
-                    if (!subtractedAny || isCancelled()) break
-                    val found = runPass(isDeep = true, markWeak = true)
-                    loop++
-                    if (found.isEmpty()) break
-                }
-            }
-        }
+        runPass(Ft8DecodeDepth.FAST)
+        if (depth != Ft8DecodeDepth.FAST) runPass(depth)
 
         val filtered = Ft8EchoFilter.filter(allDecoded, ownCallsign)
         return Ft8SlotResult(

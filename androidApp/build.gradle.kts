@@ -30,6 +30,26 @@ val appCommitHash = rootProject.extra["appCommitHash"] as Provider<String>
 @Suppress("UNCHECKED_CAST")
 val appCommitDirty = rootProject.extra["appCommitDirty"] as Provider<Boolean>
 
+abstract class CargoNdk : Exec() {
+    @get:OutputDirectory abstract val output: DirectoryProperty
+}
+
+val ndk = androidComponents.sdkComponents.ndkDirectory
+val buildAndroidFt8 = tasks.register<CargoNdk>("buildAndroidFt8") {
+    val crate = rootDir.resolve("native/ft8")
+    output.set(layout.buildDirectory.dir("generated/ft8/jniLibs"))
+    val minSdk = libs.versions.android.minSdk.get()
+    inputs.files(crate.resolve("Cargo.toml"), crate.resolve("Cargo.lock"), crate.resolve("rust-toolchain.toml"))
+    inputs.dir(crate.resolve("src"))
+    inputs.property("minSdk", minSdk)
+    doFirst { environment("ANDROID_NDK_HOME", ndk.get().asFile) }
+    workingDir(crate)
+    commandLine(
+        "cargo", "ndk", "-P", minSdk, "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86", "-t", "x86_64",
+        "-o", output.get().asFile, "build", "--locked", "--release",
+    )
+}
+
 android {
     namespace = "com.bg5geb.usbmobile"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -57,12 +77,10 @@ android {
         generateLocaleConfig = true
         localeFilters += listOf("en", "b+zh+Hans")
     }
+}
 
-    externalNativeBuild {
-        cmake {
-            path = file("../native/ft8/CMakeLists.txt")
-        }
-    }
+androidComponents.onVariants { variant ->
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(buildAndroidFt8, CargoNdk::output)
 }
 
 dependencies {

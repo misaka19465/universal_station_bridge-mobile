@@ -18,7 +18,7 @@ package com.bg5geb.usbmobile.shared.ft8
 
 import kotlin.math.abs
 
-/** FT8 协议与信号处理常量，与 FT8AF / ft8_lib 保持一致。 */
+/** FT8 协议与信号处理常量。 */
 object Ft8Constants {
     const val SAMPLE_RATE = 12_000
     const val USB_SAMPLE_RATE = 48_000
@@ -38,17 +38,14 @@ object Ft8Constants {
     const val REPORT_NONE = -100
 }
 
-/** 解码深度，对应 FT8AF 的 FAST / BALANCED / DEEP 三档。 */
-enum class Ft8DecodeDepth(
-    val runsDeepPass: Boolean,
-    val runsSubtractLoop: Boolean,
-) {
-    FAST(runsDeepPass = false, runsSubtractLoop = false),
-    BALANCED(runsDeepPass = true, runsSubtractLoop = false),
-    DEEP(runsDeepPass = true, runsSubtractLoop = true),
+/** 对应 mfsk-core 的 Fast、Normal 和 Deep。 */
+enum class Ft8DecodeDepth(val nativeCode: Int) {
+    FAST(0),
+    BALANCED(1),
+    DEEP(2),
 }
 
-/** 频谱显示预加窗类型，编码值与 FT8AF fft_display.h 保持一致。 */
+/** 频谱显示预加窗类型。 */
 enum class Ft8FftWindow(val nativeCode: Int) {
     RECT(0),
     HANN(1),
@@ -57,20 +54,19 @@ enum class Ft8FftWindow(val nativeCode: Int) {
     BLACKMAN_HARRIS(4),
 }
 
-/** 频谱显示跨帧 EMA 平滑模式，编码值与 FT8AF fft_display.h 保持一致。 */
+/** 频谱显示跨帧 EMA 平滑模式。 */
 enum class Ft8FftAveraging(val nativeCode: Int) {
     OFF(0),
     EMA_05(1),
     EMA_025(2),
 }
 
-/** 原生 C 解码器返回的单条候选解包结果。 */
+/** 原生解码器返回的单条报文。 */
 class Ft8RawDecode(
     val snr: Int,
-    /** 瀑布图中的候选时间，用于原生信号减法。 */
-    val timeSec: Float,
     /** 相对 UTC 时隙中标称发射起点的时间偏差（DT）。 */
     val timeOffsetSec: Float,
+    val softCombined: Boolean,
     val freqHz: Float,
     val score: Int,
     val messageHash: Int,
@@ -189,10 +185,9 @@ data class Ft8Message(
                 "$tu$callsignTo $callsignFrom $r$report $rttyState".trim()
             }
             i3 == 5 -> {
-                val tu = if (rttyTu == 0) "" else "TU; "
-                val r = if (rFlag == 0) "" else "R"
-                val sign = if (report >= 0) "+" else ""
-                "$tu$callsignTo $callsignFrom $r$sign$report $maidenGrid".trim()
+                val ack = if (rFlag == 0) "" else "R "
+                val serial = euSerial.toString().padStart(4, '0')
+                "$callsignTo $callsignFrom $ack$report$serial $maidenGrid".trim()
             }
             isCq && modifier.isNotEmpty() && MODIFIER_REGEX.matches(modifier) ->
                 listOf(callsignTo, modifier, callsignFrom, extraInfo).filter { it.isNotEmpty() }.joinToString(" ")

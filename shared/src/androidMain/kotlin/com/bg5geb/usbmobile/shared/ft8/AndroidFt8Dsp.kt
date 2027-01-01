@@ -34,12 +34,9 @@ internal object Ft8Jni {
     }
 
     @JvmStatic external fun hash22(callsign: String): Int
-    @JvmStatic external fun hash12(callsign: String): Int
-    @JvmStatic external fun hash10(callsign: String): Int
     @JvmStatic external fun looksLikeGrid(text: String): Boolean
 
-    @JvmStatic external fun pack77(message: String, payloadOut: ByteArray): Int
-    @JvmStatic external fun packFreeText(text: String, payloadOut: ByteArray): Int
+    @JvmStatic external fun pack(message: String, free: Boolean, payloadOut: ByteArray): Boolean
     @JvmStatic external fun addCrc(payload: ByteArray, a91Out: ByteArray)
     @JvmStatic external fun encodeTones(payload: ByteArray, tonesOut: ByteArray)
     @JvmStatic external fun waveformSampleCount(sampleRate: Int): Int
@@ -56,13 +53,10 @@ internal object Ft8Jni {
     @JvmStatic external fun decoderDestroy(handle: Long)
     @JvmStatic external fun decoderSeedCallsign(handle: Long, callsign: String)
     @JvmStatic external fun decoderClearXslot(handle: Long)
-    @JvmStatic external fun decoderReset(handle: Long, utcMs: Long)
-    @JvmStatic external fun decoderFeedFloat(handle: Long, samples: FloatArray, count: Int): Int
-    @JvmStatic external fun decoderFeedInt16(handle: Long, samples: ShortArray, count: Int): Int
-    @JvmStatic external fun decoderSetDeep(handle: Long, deep: Boolean)
-    @JvmStatic external fun decoderFindSync(handle: Long): Int
-    @JvmStatic external fun decoderAnalyze(handle: Long, candidateIdx: Int): Ft8RawDecode?
-    @JvmStatic external fun decoderSubtract(handle: Long, a91: ByteArray, freqHz: Float, timeSec: Float): Boolean
+    @JvmStatic external fun decoderDecode(
+        handle: Long, samples: FloatArray, utcMillis: Long, depthCode: Int, budgetMillis: Long, commitHistory: Boolean,
+    ): Int
+    @JvmStatic external fun decoderResult(handle: Long, index: Int): Ft8RawDecode?
 
     @JvmStatic external fun spectrumCreate(windowType: Int, avgMode: Int): Long
     @JvmStatic external fun spectrumDestroy(handle: Long)
@@ -116,18 +110,18 @@ object AndroidFt8Dsp : Ft8Dsp {
     }
 
     override fun hash22(callsign: String): Int = jni().hash22(callsign)
-    override fun hash12(callsign: String): Int = jni().hash12(callsign)
-    override fun hash10(callsign: String): Int = jni().hash10(callsign)
+    override fun hash12(callsign: String): Int = hash22(callsign) ushr 10
+    override fun hash10(callsign: String): Int = hash22(callsign) ushr 12
     override fun looksLikeGrid(text: String): Boolean = jni().looksLikeGrid(text)
 
     override fun pack77(message: String): ByteArray? {
         val out = ByteArray(Ft8Constants.PAYLOAD_BYTES)
-        return if (jni().pack77(message, out) == 0) out else null
+        return if (jni().pack(message, false, out)) out else null
     }
 
     override fun packFreeText(text: String): ByteArray? {
         val out = ByteArray(Ft8Constants.PAYLOAD_BYTES)
-        return if (jni().packFreeText(text, out) == 0) out else null
+        return if (jni().pack(text, true, out)) out else null
     }
 
     override fun addCrc(payload: ByteArray): ByteArray {
@@ -211,17 +205,10 @@ object AndroidFt8Dsp : Ft8Dsp {
 
         override fun seedCallsign(callsign: String) = Ft8Jni.decoderSeedCallsign(activeHandle(), callsign)
         override fun clearXslot() = Ft8Jni.decoderClearXslot(activeHandle())
-        override fun reset(utcMillis: Long) = Ft8Jni.decoderReset(activeHandle(), utcMillis)
-        override fun feedFloat(samples: FloatArray, count: Int): Int =
-            Ft8Jni.decoderFeedFloat(activeHandle(), samples, count)
-        override fun feedInt16(samples: ShortArray, count: Int): Int =
-            Ft8Jni.decoderFeedInt16(activeHandle(), samples, count)
-        override fun setDeep(deep: Boolean) = Ft8Jni.decoderSetDeep(activeHandle(), deep)
-        override fun findSync(): Int = Ft8Jni.decoderFindSync(activeHandle())
-        override fun analyze(candidateIndex: Int): Ft8RawDecode? =
-            Ft8Jni.decoderAnalyze(activeHandle(), candidateIndex)
-        override fun subtract(a91: ByteArray, freqHz: Float, timeSec: Float): Boolean =
-            Ft8Jni.decoderSubtract(activeHandle(), a91, freqHz, timeSec)
+        override fun decode(
+            samples: FloatArray, utcMillis: Long, depthCode: Int, budgetMillis: Long, commitHistory: Boolean,
+        ): Int = Ft8Jni.decoderDecode(activeHandle(), samples, utcMillis, depthCode, budgetMillis, commitHistory)
+        override fun result(index: Int): Ft8RawDecode? = Ft8Jni.decoderResult(activeHandle(), index)
 
         override fun close() {
             if (handle != 0L) {

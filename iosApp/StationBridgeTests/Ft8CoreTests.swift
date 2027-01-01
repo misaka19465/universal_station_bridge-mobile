@@ -131,7 +131,6 @@ final class Ft8CoreTests: XCTestCase {
       utcMillis: 0,
       depth: .deep,
       ownCallsign: "",
-      maxSubtractPasses: 16,
       deepBudgetMillis: 5000,
       onPassDecoded: nil
     )
@@ -142,8 +141,8 @@ final class Ft8CoreTests: XCTestCase {
   func testOpenSourceLicensesIncludeFt8Components() {
     let names = OpenSourceLicenses.shared.iosComponents.map(\.name)
     XCTAssertTrue(names.contains("FT8AF"))
-    XCTAssertTrue(names.contains("ft8_lib"))
-    XCTAssertTrue(names.contains("KISS FFT"))
+    XCTAssertTrue(names.contains("mfsk-core"))
+    XCTAssertTrue(names.contains("RealFFT"))
     XCTAssertEqual(OpenSourceLicenses.shared.licenseDocuments.count, 4)
   }
 }

@@ -129,6 +129,7 @@ class Ft8NativeHostTest {
     fun roundTripsStandardPortableCqModifierNonstandardFieldDayAndFreeText() {
         val cases = listOf(
             Ft8Message(i3 = 1, callsignTo = "CQ", callsignFrom = "BG5GEB", extraInfo = "PM01") to "CQ BG5GEB PM01",
+            Ft8Message(i3 = 1, callsignTo = "CQ", callsignFrom = "3DA0XYZ", extraInfo = "PM01") to "CQ 3DA0XYZ PM01",
             Ft8Message(i3 = 1, callsignTo = "CQ", modifier = "POTA", callsignFrom = "BG5GEB", extraInfo = "PM01") to "CQ POTA BG5GEB PM01",
             Ft8Message(i3 = 2, callsignTo = "W1AW", callsignFrom = "BG5GEB/P", extraInfo = "R-08") to "W1AW BG5GEB/P R-08",
             Ft8Message(i3 = 4, callsignTo = "CQ", callsignFrom = "SV8/DM5HF") to "CQ SV8/DM5HF",

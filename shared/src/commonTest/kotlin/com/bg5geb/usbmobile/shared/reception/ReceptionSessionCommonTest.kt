@@ -196,24 +196,19 @@ class ReceptionSessionCommonTest {
         override fun createDecoder(sampleRate: Int, maxSamples: Int, minFreqHz: Int, maxFreqHz: Int): Ft8NativeDecoder {
             createdCount++
             return object : Ft8NativeDecoder {
-                private var utc = 0L
-                private var fed = 0
-                private var deep = false
                 private var results: List<Ft8RawDecode> = emptyList()
 
                 override fun seedCallsign(callsign: String) = Unit
                 override fun clearXslot() { clearXslotCalls++ }
-                override fun reset(utcMillis: Long) { utc = utcMillis; fed = 0 }
-                override fun feedFloat(samples: FloatArray, count: Int): Int { fed = count; return count }
-                override fun feedInt16(samples: ShortArray, count: Int): Int { fed = count; return count }
-                override fun setDeep(deep: Boolean) { this.deep = deep }
-                override fun findSync(): Int {
-                    decodeCalls.add(Triple(utc, fed, deep))
-                    results = decodeHandler(utc, fed, deep)
+                override fun decode(
+                    samples: FloatArray, utcMillis: Long, depthCode: Int, budgetMillis: Long, commitHistory: Boolean,
+                ): Int {
+                    val deep = depthCode != Ft8DecodeDepth.FAST.nativeCode
+                    decodeCalls.add(Triple(utcMillis, samples.size, deep))
+                    results = decodeHandler(utcMillis, samples.size, deep)
                     return results.size
                 }
-                override fun analyze(candidateIndex: Int): Ft8RawDecode? = results.getOrNull(candidateIndex)
-                override fun subtract(a91: ByteArray, freqHz: Float, timeSec: Float): Boolean = false
+                override fun result(index: Int): Ft8RawDecode? = results.getOrNull(index)
                 override fun close() = Unit
             }
         }
@@ -250,8 +245,8 @@ class ReceptionSessionCommonTest {
         freqHz: Float = 1500f,
     ): Ft8RawDecode = Ft8RawDecode(
         snr = snr,
-        timeSec = 0.5f,
         timeOffsetSec = 0.1f,
+        softCombined = false,
         freqHz = freqHz,
         score = 40,
         messageHash = id.toInt(),

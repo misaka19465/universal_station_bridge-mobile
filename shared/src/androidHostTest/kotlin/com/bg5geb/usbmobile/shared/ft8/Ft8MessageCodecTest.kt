@@ -40,9 +40,24 @@ class Ft8MessageCodecTest {
             Ft8Message(i3 = 0, extraInfo = "HELLO WORLD"),
             Ft8Message(i3 = 0, extraInfo = "TNX 73 DE GEB"),
         )
-        for (message in cases) {
+        val expected = listOf(
+            "004feef2d14b279b8a48",
+            "000046f2d14b279b8a48",
+            "00000062d14b279b8a48",
+            "000000211ba6119b8a48",
+            "00000025f28bc89b8a48",
+            "2b6001d8208eeaa1f060",
+            "02a57572d14b278a16c8",
+            "b23001d8208eeaa1f120",
+            "09bde352d14b27fb8a50",
+            "09bde35ad14b27ea16c8",
+            "0008b56981b9b1502400",
+            "63edce93451b4b00ac00",
+        )
+        for ((index, message) in cases.withIndex()) {
             val text = message.formattedText()
             val payload = assertNotNull(Ft8MessagePacker.packPayload(message, dsp), text)
+            assertEquals(expected[index], payload.toHexString(), text)
             assertContentEquals(payload, assertNotNull(dsp.pack77(text), text), text)
         }
         for (db in -50..50) {
@@ -50,6 +65,9 @@ class Ft8MessageCodecTest {
             for (extra in listOf(report, "R$report")) {
                 val message = standard.copy(extraInfo = extra)
                 val payload = assertNotNull(Ft8MessagePacker.packPayload(message, dsp))
+                val field = ((payload[7].toInt() and 63) shl 10) or
+                    ((payload[8].toInt() and 255) shl 2) or ((payload[9].toInt() and 255) ushr 6)
+                assertEquals(Ft8MessagePacker.packR1G15(extra), field, extra)
                 assertContentEquals(payload, dsp.pack77(message.formattedText()), extra)
             }
         }

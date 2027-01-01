@@ -153,7 +153,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 9100BF19A55AA5CD69A3D844 /* Build configuration list for PBXNativeTarget "StationBridge" */;
 			buildPhases = (
-				5DEAFCFEBAEA7D5F9713F663 /* Build Shared.framework */,
+				5DEAFCFEBAEA7D5F9713F663 /* Build Rust and Shared.framework */,
 				EBB1DA1A5D660DB4A0474216 /* Sources */,
 				6CACFDFDB788C714F2FA3788 /* Frameworks */,
 				04F1DA4A59D1FF4078CD7C45 /* Resources */,
@@ -250,7 +250,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		5DEAFCFEBAEA7D5F9713F663 /* Build Shared.framework */ = {
+		5DEAFCFEBAEA7D5F9713F663 /* Build Rust and Shared.framework */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -260,14 +260,15 @@
 			);
 			inputPaths = (
 			);
-			name = "Build Shared.framework";
+			name = "Build Rust and Shared.framework";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/libft8core.a",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nif [ \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" = \"YES\" ]; then\n    exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
+			shellScript = "set -e\n\"$SRCROOT/../native/ft8/build-ios.sh\"\nif [ \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" = \"YES\" ]; then\n    exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
 		};
 		D4E5F60718293A4B5C6D7E8F /* Stamp App Version */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -432,7 +433,9 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(BUILT_PRODUCTS_DIR)");
 				OTHER_LDFLAGS = (
+					"-lft8core",
 					"$(inherited)",
 					"-framework",
 					Shared,
@@ -547,7 +550,9 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(BUILT_PRODUCTS_DIR)");
 				OTHER_LDFLAGS = (
+					"-lft8core",
 					"$(inherited)",
 					"-framework",
 					Shared,

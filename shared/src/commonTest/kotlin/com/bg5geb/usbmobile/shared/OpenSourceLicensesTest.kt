@@ -24,11 +24,11 @@ class OpenSourceLicensesTest {
     @Test
     fun listsPlatformComponentsWithLicenses() {
         assertEquals(
-            listOf("AndroidX", "Jetpack Compose", "Kotlin", "kotlinx.coroutines", "Ktor", "AndroidX SQLite", "SQLite", "FT8AF", "ft8_lib", "KISS FFT"),
+            listOf("AndroidX", "Jetpack Compose", "jni", "Kotlin", "kotlinx.coroutines", "Ktor", "AndroidX SQLite", "SQLite", "FT8AF", "mfsk-core", "RealFFT"),
             OpenSourceLicenses.androidComponents.map { it.name },
         )
         assertEquals(
-            listOf("Kotlin", "kotlinx.coroutines", "Ktor", "AndroidX SQLite", "SQLite", "FT8AF", "ft8_lib", "KISS FFT"),
+            listOf("Kotlin", "kotlinx.coroutines", "Ktor", "AndroidX SQLite", "SQLite", "FT8AF", "mfsk-core", "RealFFT"),
             OpenSourceLicenses.iosComponents.map { it.name },
         )
         val byName = OpenSourceLicenses.sharedComponents.associate { it.name to it.license }
@@ -36,8 +36,8 @@ class OpenSourceLicensesTest {
         assertEquals(OpenSourceLicenses.apache2Name, byName["AndroidX SQLite"])
         assertEquals(OpenSourceLicenses.publicDomainName, byName["SQLite"])
         assertEquals(OpenSourceLicenses.mitName, byName["FT8AF"])
-        assertEquals(OpenSourceLicenses.mitName, byName["ft8_lib"])
-        assertEquals(OpenSourceLicenses.bsd3Name, byName["KISS FFT"])
+        assertEquals(OpenSourceLicenses.gpl3Name, byName["mfsk-core"])
+        assertEquals(OpenSourceLicenses.mitName, byName["RealFFT"])
     }
 
     @Test
@@ -46,8 +46,8 @@ class OpenSourceLicensesTest {
         assertTrue(OpenSourceLicenses.apache2Text.startsWith("Apache License\nVersion 2.0"))
         assertTrue(OpenSourceLicenses.apache2Text.contains("END OF TERMS AND CONDITIONS"))
         assertTrue(OpenSourceLicenses.ft8afLicenseText.contains("Copyright (c) 2023 BG7YOZ"))
-        assertTrue(OpenSourceLicenses.ft8LibLicenseText.contains("Copyright (c) 2018 Kārlis Goba"))
-        assertTrue(OpenSourceLicenses.kissFftLicenseText.contains("Mark Borgerding"))
+        assertTrue(gpl3Text.contains("GNU GENERAL PUBLIC LICENSE"))
+        assertTrue(OpenSourceLicenses.realFftLicenseText.contains("Henrik Enquist"))
     }
 
     @Test
