@@ -70,6 +70,7 @@
     <string name="device">设备</string>
     <string name="spectrum">频谱</string>
     <string name="decode">解码</string>
+    <string name="qso">通联</string>
     <string name="settings">设置</string>
     <string name="go_device">前往设备</string>
     <string name="reception_connect">连接 USB 后即可接收电台音频。</string>
@@ -205,6 +206,7 @@
     <string name="decrease_tx_freq">降低发射频点</string>
     <string name="waterfall_toggle_nr">降噪</string>
     <string name="waterfall_toggle_msg">标注</string>
+    <string name="input_level_percent">%1$d%%</string>
     <string name="input_level_low">偏低</string>
     <string name="input_level_good">正常</string>
     <string name="input_level_high">偏高</string>

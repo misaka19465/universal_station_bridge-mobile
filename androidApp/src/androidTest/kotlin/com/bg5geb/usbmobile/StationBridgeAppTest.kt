@@ -60,6 +60,7 @@ import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import com.bg5geb.usbmobile.shared.radio.FrequencySource
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
+import com.bg5geb.usbmobile.shared.reception.AudioInputLevel
 import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
 import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 import com.bg5geb.usbmobile.shared.reception.FT8_MODE_DESCRIPTOR
@@ -111,6 +112,49 @@ class StationBridgeAppTest {
             assertSame(session, ViewModelProvider(compose.activity)[DeviceViewModel::class.java].session)
             assertEquals(Connection.CLOSED, session.currentState.connection)
         }
+    }
+
+    @Test
+    fun qsoOpensWithOnlyTheSharedHeaderAndFollowsModeChangesAcrossTabs() {
+        val device = compose.runOnIdle { ViewModelProvider(compose.activity)[DeviceViewModel::class.java] }
+        val selector = compose.onNodeWithTag("decode_mode_selector")
+        val dial = compose.onNodeWithTag("decode_frequency")
+        val txLabel = compose.activity.getString(R.string.tx_freq_hz, device.reception.currentState.txFreqHz)
+
+        tab(R.string.qso).performClick()
+        compose.waitUntil(5_000) { device.reception.currentState.active && device.radio.currentState.active }
+        tab(R.string.qso).assertIsSelected()
+        dial.assertIsDisplayed().assertIsNotEnabled()
+        icon(R.string.search_decodes).assertDoesNotExist()
+        icon(R.string.clear_decodes).assertDoesNotExist()
+        text(R.string.go_device).assertDoesNotExist()
+        text(R.string.waterfall_toggle_nr).assertDoesNotExist()
+        compose.onNodeWithText(txLabel).assertDoesNotExist()
+
+        selector.performClick()
+        text(R.string.mode_none).performClick()
+        compose.waitUntil(5_000) { !device.radio.currentState.active }
+        dial.assertDoesNotExist()
+        text(R.string.select_mode_first).assertDoesNotExist()
+        tab(R.string.decode).performClick()
+        text(R.string.select_mode_first).assertIsDisplayed()
+
+        tab(R.string.spectrum).performClick()
+        selector.assertTextEquals(compose.activity.getString(R.string.mode_none)).performClick()
+        compose.onNodeWithText("FT8").performClick()
+        compose.waitUntil(5_000) { device.radio.currentState.active }
+        dial.assertIsDisplayed()
+        compose.onNodeWithText(txLabel).assertIsDisplayed()
+        tab(R.string.decode).performClick()
+        dial.assertIsDisplayed()
+        compose.onNodeWithText(txLabel).assertDoesNotExist()
+        tab(R.string.qso).performClick()
+        compose.activityRule.scenario.recreate()
+        tab(R.string.qso).assertIsSelected()
+        dial.assertIsDisplayed()
+        tab(R.string.settings).performClick()
+        compose.waitUntil(5_000) { !device.radio.currentState.active }
+        selector.assertDoesNotExist()
     }
 
     @Test
@@ -444,6 +488,41 @@ class StationBridgeAppTest {
         compose.onNodeWithText("USB Mobile").assertIsDisplayed()
         icon(R.string.settings).performClick()
         text(R.string.about_app).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun spectrumHeaderChangesTheRadioDialIndependentlyOfTheTxAudioOffset() {
+        val rig = mutableStateOf(
+            RigFrequencyState(
+                active = true, radioName = RadioName.IC7000, supportsFrequencyControl = true,
+                effectiveFreqHz = 14_074_000L, source = FrequencySource.RIG, canSelectFrequency = true,
+            ),
+        )
+        val receiving = ReceptionState(
+            active = true, status = ReceptionStatus.RECEIVING,
+            audioLevel = AudioInputLevel.fromPeakDbfs(-12f),
+            sync = SlotSyncState(utcMillis = 9_000L, progress = 0.6f, remainingMillis = 6_000),
+        )
+        compose.activityRule.scenario.onActivity { activity ->
+            val prefs = AppPreferences(activity.getSharedPreferences("spectrum_dial", Context.MODE_PRIVATE))
+            prefs.txFreqHz = 1500
+            activity.setContent {
+                SpectrumScreen(
+                    state = SessionState(connection = Connection.CONNECTED),
+                    receptionState = receiving, preferences = prefs, reception = null, openDevice = {},
+                    rig = rig.value, onSelectFrequency = { rig.value = rig.value.copy(effectiveFreqHz = it) },
+                )
+            }
+        }
+        val dial = compose.onNodeWithTag("decode_frequency")
+        val audio = compose.onNodeWithText(compose.activity.getString(R.string.tx_freq_hz, 1500))
+        audio.assertIsDisplayed()
+        text(R.string.cycle_even).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.rx_peak_db, -12)).assertIsDisplayed()
+        dial.assertTextEquals("14.074 MHz").performClick()
+        compose.onNodeWithTag("dial_14090000").performClick()
+        dial.assertTextEquals("14.090 MHz")
+        audio.assertIsDisplayed()
     }
 
     @Test

@@ -30,16 +30,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,18 +67,19 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -88,6 +88,7 @@ import androidx.core.graphics.createBitmap
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.SessionState
 import com.bg5geb.usbmobile.shared.ft8.Ft8SpectrumFrame
+import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 import com.bg5geb.usbmobile.shared.reception.AudioInputLevel
 import com.bg5geb.usbmobile.shared.reception.AudioLevelStatus
 import com.bg5geb.usbmobile.shared.reception.Ft8SlotRecord
@@ -106,11 +107,9 @@ import kotlin.math.roundToInt
  * FT8AF 风格调色板（遵循应用明暗主题切换，频谱与瀑布图画布始终保持深黑底色）。
  */
 private data class SpectrumPalette(
-    val bgApp: Color,
     val bgSurface: Color,
     val bgSurface3: Color,
     val border: Color,
-    val textPrimary: Color,
     val textMuted: Color,
     val textFaint: Color,
     val textDim: Color,
@@ -120,11 +119,9 @@ private data class SpectrumPalette(
 )
 
 private val DarkSpectrumPalette = SpectrumPalette(
-    bgApp = Color(0xFF07090F),
     bgSurface = Color(0xFF0E131E),
     bgSurface3 = Color(0xFF1D2538),
     border = Color(0x1494A3B8),
-    textPrimary = Color(0xFFE7ECF3),
     textMuted = Color(0xFF8A96B1),
     textFaint = Color(0xFF5A647E),
     textDim = Color(0xFF3E4862),
@@ -134,11 +131,9 @@ private val DarkSpectrumPalette = SpectrumPalette(
 )
 
 private val LightSpectrumPalette = SpectrumPalette(
-    bgApp = Color(0xFFF2F4F8),
     bgSurface = Color(0xFFFFFFFF),
     bgSurface3 = Color(0xFFE2E8F0),
     border = Color(0x1A0F172A),
-    textPrimary = Color(0xFF0F172A),
     textMuted = Color(0xFF475569),
     textFaint = Color(0xFF94A3B8),
     textDim = Color(0xFF64748B),
@@ -317,6 +312,8 @@ internal fun SpectrumScreen(
     preferences: AppPreferences,
     reception: ReceptionSession?,
     openDevice: () -> Unit,
+    rig: RigFrequencyState,
+    onSelectFrequency: (Long) -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palette = if (isDark) DarkSpectrumPalette else LightSpectrumPalette
@@ -411,22 +408,14 @@ internal fun SpectrumScreen(
     val isShortLandscape = LocalConfiguration.current.screenHeightDp < 480
     val spectrumStripHeight = if (isShortLandscape) 64.dp else 96.dp
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.bgApp),
-    ) {
-        SpectrumTopBar(
-            palette = palette,
-            txFreqHz = txFreqHz,
-            touchedFreqHz = touchedFreqHz,
-            canSelectTx = canSelectTx,
-            onAdjustTx = { delta ->
-                if (canSelectTx) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        ReceptionHeader(state, receptionState, reception, rig, onSelectFrequency) {
+            if (txFreqHz > 0) {
+                TxFrequencyReadout(palette, txFreqHz, touchedFreqHz, canSelectTx) { delta ->
                     commitTxFreq(SpectrumMath.stepTxFreqHz(txFreqHz, delta, spectrumWidth))
                 }
-            },
-        )
+            }
+        }
 
         ColumnarSpectrumStrip(
             frame = waterfallBuffer.latestFrame,
@@ -484,54 +473,43 @@ internal fun SpectrumScreen(
 }
 
 @Composable
-private fun SpectrumTopBar(
+private fun TxFrequencyReadout(
     palette: SpectrumPalette,
     txFreqHz: Int,
     touchedFreqHz: Int,
     canSelectTx: Boolean,
     onAdjustTx: (Int) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.spectrum),
-            modifier = Modifier.semantics { heading() },
-            color = palette.textPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        if (txFreqHz <= 0) return@Row
-        val increaseLabel = stringResource(R.string.increase_tx_freq)
-        val decreaseLabel = stringResource(R.string.decrease_tx_freq)
-        val txContentDesc = stringResource(R.string.tx_freq_hz, txFreqHz)
-        Text(
-            text = if (touchedFreqHz > 0) stringResource(R.string.width_hz, touchedFreqHz) else txContentDesc,
-            modifier = Modifier.semantics {
-                contentDescription = txContentDesc
-                if (canSelectTx) {
-                    customActions = listOf(
-                        CustomAccessibilityAction(increaseLabel) {
-                            onAdjustTx(SpectrumMath.txStepHz)
-                            true
-                        },
-                        CustomAccessibilityAction(decreaseLabel) {
-                            onAdjustTx(-SpectrumMath.txStepHz)
-                            true
-                        },
-                    )
-                }
-            },
-            color = if (touchedFreqHz > 0) TouchCursorColor else palette.signal,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-        )
-    }
+    val increaseLabel = stringResource(R.string.increase_tx_freq)
+    val decreaseLabel = stringResource(R.string.decrease_tx_freq)
+    val txContentDesc = stringResource(R.string.tx_freq_hz, txFreqHz)
+    // NOTE: 固定十个等宽字符的空间，触摸预览省去 TX 前缀时，左侧选频入口不能换行挪动瀑布图。
+    val readoutWidth = with(LocalDensity.current) { (13.sp.toDp() * 6.25f).coerceAtMost(100.dp) }
+    Text(
+        text = if (touchedFreqHz > 0) stringResource(R.string.width_hz, touchedFreqHz) else txContentDesc,
+        modifier = Modifier.padding(horizontal = 8.dp).width(readoutWidth).semantics {
+            contentDescription = txContentDesc
+            if (canSelectTx) {
+                customActions = listOf(
+                    CustomAccessibilityAction(increaseLabel) {
+                        onAdjustTx(SpectrumMath.txStepHz)
+                        true
+                    },
+                    CustomAccessibilityAction(decreaseLabel) {
+                        onAdjustTx(-SpectrumMath.txStepHz)
+                        true
+                    },
+                )
+            }
+        },
+        color = if (touchedFreqHz > 0 && palette == DarkSpectrumPalette) TouchCursorColor else palette.signal,
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        fontFamily = FontFamily.Monospace,
+        letterSpacing = 0.sp,
+        autoSize = TextAutoSize.StepBased(7.sp, 13.sp),
+        fontWeight = FontWeight.Medium,
+    )
 }
 
 @Composable
@@ -673,7 +651,7 @@ private fun FrequencyRulerBar(
             (palette.textMuted.green * 255).roundToInt(),
             (palette.textMuted.blue * 255).roundToInt(),
         )
-        labelPaint.textSize = 9.sp.toPx()
+        labelPaint.textSize = 9.sp.toPx().coerceAtMost(h - majorHeight - 3.dp.toPx())
         val baseline = h - 3.dp.toPx()
 
         drawIntoCanvas { canvas ->
@@ -1002,13 +980,6 @@ private fun SpectrumBottomBar(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = receptionState.sync.formattedUtc,
-                color = palette.textMuted,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-            )
-
             SpectrumToggleChip(
                 label = stringResource(R.string.waterfall_toggle_nr),
                 accessibilityLabel = stringResource(R.string.reduce_noise),
@@ -1027,7 +998,7 @@ private fun SpectrumBottomBar(
                 )
             }
 
-            SpectrumInputLevelIndicator(
+            SpectrumInputLevelSummary(
                 level = receptionState.audioLevel,
                 palette = palette,
             )
@@ -1108,7 +1079,7 @@ private fun SpectrumToggleChip(
 }
 
 @Composable
-private fun SpectrumInputLevelIndicator(
+private fun SpectrumInputLevelSummary(
     level: AudioInputLevel?,
     palette: SpectrumPalette,
 ) {
@@ -1133,39 +1104,14 @@ private fun SpectrumInputLevelIndicator(
         modifier = Modifier.semantics(mergeDescendants = true) {},
     ) {
         Text(
-            text = "RX",
+            text = stringResource(R.string.rx_meter),
             color = palette.textMuted,
             fontFamily = FontFamily.Monospace,
             fontSize = 9.5.sp,
             fontWeight = FontWeight.Bold,
         )
-        Box(
-            modifier = Modifier
-                .width(42.dp)
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(palette.bgSurface3),
-        ) {
-            if (effective.rmsFraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(effective.rmsFraction)
-                        .fillMaxHeight()
-                        .background(color),
-                )
-            }
-            if (effective.peakFraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .offset(x = (42.dp * effective.peakFraction - 1.dp).coerceAtLeast(0.dp))
-                        .width(1.5.dp)
-                        .fillMaxHeight()
-                        .background(color),
-                )
-            }
-        }
         Text(
-            text = "${effective.peakPercent}%",
+            text = stringResource(R.string.input_level_percent, effective.peakPercent),
             color = palette.textMuted,
             fontFamily = FontFamily.Monospace,
             fontSize = 9.5.sp,

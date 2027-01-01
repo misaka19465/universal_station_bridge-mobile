@@ -33,14 +33,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,8 +46,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -58,7 +53,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -76,7 +70,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -87,14 +80,12 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -112,8 +103,6 @@ import com.bg5geb.usbmobile.shared.bridge.SessionState
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import com.bg5geb.usbmobile.shared.log.QsoWorkedIndex
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
-import com.bg5geb.usbmobile.shared.reception.AudioInputLevel
-import com.bg5geb.usbmobile.shared.reception.AudioLevelStatus
 import com.bg5geb.usbmobile.shared.reception.DecodeFilterCounts
 import com.bg5geb.usbmobile.shared.reception.DecodeHighlight
 import com.bg5geb.usbmobile.shared.reception.DecodeHighlighter
@@ -126,10 +115,8 @@ import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
 import com.bg5geb.usbmobile.shared.reception.ReceptionStatus
 import com.bg5geb.usbmobile.shared.reception.SnrQuality
-import com.bg5geb.usbmobile.shared.reception.SpectrumMath
 import com.bg5geb.usbmobile.shared.reception.TextDecodeItem
 import com.bg5geb.usbmobile.shared.reception.formatUtcTime
-import kotlin.math.roundToInt
 
 private data class InspectedMessage(
     val text: String,
@@ -181,39 +168,7 @@ internal fun DecodeScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     val activeMode = receptionState.activeMode
-    val selectMode: (ReceptionModeDescriptor) -> Unit = { mode ->
-        if (mode.id != activeMode.id) reception?.selectMode(mode.id)
-    }
-    if (activeMode.resultKind == ModeResultKind.NONE) {
-        Box(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-            DecodeModeSelector(
-                receptionState,
-                selectMode,
-                modifier = Modifier.padding(start = 16.dp, top = 12.dp),
-            )
-            Column(
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_info),
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp).testTag("decode_mode_info"),
-                    tint = MaterialTheme.colorScheme.outline,
-                )
-                Text(
-                    text = stringResource(R.string.select_mode_first),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
-        return
-    }
-
-    var inspected by remember { mutableStateOf<InspectedMessage?>(null) }
+    var inspected by remember(activeMode.id) { mutableStateOf<InspectedMessage?>(null) }
 
     val isTextMode = activeMode.resultKind == ModeResultKind.TEXT_MESSAGES
     val isFt8 = receptionState.activeIsFt8
@@ -338,35 +293,54 @@ internal fun DecodeScreen(
 
     Column(
         modifier = Modifier
-            .widthIn(max = 680.dp)
+            .widthIn(max = ReceptionContentMaxWidth)
             .fillMaxSize(),
     ) {
-        DecodeTopBar(
-            state = state,
-            receptionState = receptionState,
-            rig = rig,
-            onSelectFrequency = onSelectFrequency,
-            searchOpen = searchOpen || searchQuery.isNotEmpty(),
-            showSearchAction = showSearchAction,
-            canClear = hasAnyResults && reception != null,
-            onSelectMode = selectMode,
-            onToggleSearch = {
-                if (searchOpen && searchQuery.isNotEmpty()) {
-                    searchQuery = ""
-                    searchOpen = false
-                } else {
+        ReceptionHeader(state, receptionState, reception, rig, onSelectFrequency) {
+            if (showSearchAction) {
+                IconButton(onClick = {
+                    if (searchOpen) searchQuery = ""
                     searchOpen = !searchOpen
+                }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = stringResource(R.string.search_decodes),
+                        tint = if (searchOpen || searchQuery.isNotEmpty()) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            },
-            onClear = { reception?.clearHistory() },
-        )
+            }
+            if (hasAnyResults && reception != null) {
+                IconButton(onClick = { reception.clearHistory() }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_discard),
+                        contentDescription = stringResource(R.string.clear_decodes),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
 
-        if (receptionState.active && state.connection == Connection.CONNECTED) {
-            CycleTelemetryBar(
-                state = state,
-                receptionState = receptionState,
-                activeMode = activeMode,
-            )
+        if (activeMode.resultKind == ModeResultKind.NONE) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_info),
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp).testTag("decode_mode_info"),
+                    tint = MaterialTheme.colorScheme.outline,
+                )
+                Text(
+                    text = stringResource(R.string.select_mode_first),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            return@Column
         }
 
         if (isTextMode && (hasAnyResults || activeFilter != DecodeMessageFilter.ALL || searchQuery.isNotEmpty())) {
@@ -378,10 +352,6 @@ internal fun DecodeScreen(
                 onSelectFilter = { preferences.decodeFilter = it },
                 onQueryChange = { searchQuery = it },
             )
-        }
-
-        if (isFt8 && state.connection == Connection.CONNECTED) {
-            FrequencyNotice(receptionState.dialNotice(rig))
         }
 
         when {
@@ -542,342 +512,6 @@ internal fun DecodeScreen(
         ) {
             MessageDetailSheetContent(detail) { inspected = null }
         }
-    }
-}
-
-@Composable
-private fun DecodeModeSelector(
-    receptionState: ReceptionState,
-    onSelectMode: (ReceptionModeDescriptor) -> Unit,
-    modifier: Modifier = Modifier,
-    withClock: Boolean = false,
-) {
-    val activeMode = receptionState.activeMode
-    var modeMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    val noneLabel = stringResource(R.string.mode_none)
-    fun label(mode: ReceptionModeDescriptor) = if (mode.resultKind == ModeResultKind.NONE) noneLabel else mode.name
-    val activeLabel = label(activeMode)
-    val modeContentDesc = stringResource(R.string.mode)
-    Box(modifier) {
-        Column(
-            modifier = Modifier
-                .testTag("decode_mode_selector")
-                .clip(MaterialTheme.shapes.small)
-                .clickable(role = Role.Button) { modeMenuExpanded = true }
-                .minimumInteractiveComponentSize()
-                .padding(end = 4.dp)
-                .semantics {
-                    heading()
-                    contentDescription = "$modeContentDesc $activeLabel"
-                },
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = activeLabel,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp).rotate(if (modeMenuExpanded) 270f else 90f),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (withClock) DecodeClock(receptionState)
-        }
-
-        DropdownMenu(
-            expanded = modeMenuExpanded,
-            onDismissRequest = { modeMenuExpanded = false },
-        ) {
-            receptionState.availableModes.forEach { option ->
-                val isCurrent = option.id == activeMode.id
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = label(option),
-                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    },
-                    trailingIcon = if (isCurrent) {
-                        {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    } else null,
-                    modifier = Modifier.semantics { selected = isCurrent },
-                    onClick = {
-                        modeMenuExpanded = false
-                        onSelectMode(option)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DecodeClock(receptionState: ReceptionState) {
-    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    Text(
-        text = stringResource(R.string.utc_clock, receptionState.sync.formattedUtc),
-        style = if (receptionState.activeIsFt8 && width < 358.dp) MaterialTheme.typography.labelSmall
-            else MaterialTheme.typography.labelMedium,
-        fontFamily = FontFamily.Monospace,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DecodeTopBar(
-    state: SessionState,
-    receptionState: ReceptionState,
-    rig: RigFrequencyState,
-    onSelectFrequency: (Long) -> Unit,
-    searchOpen: Boolean,
-    showSearchAction: Boolean,
-    canClear: Boolean,
-    onSelectMode: (ReceptionModeDescriptor) -> Unit,
-    onToggleSearch: () -> Unit,
-    onClear: () -> Unit,
-) {
-    val abnormalStatusLabel: Int? = when {
-        state.connection != Connection.CONNECTED -> null
-        receptionState.status == ReceptionStatus.TRANSMITTING -> R.string.tx
-        receptionState.status == ReceptionStatus.MUTED || state.reception == Reception.MUTED -> R.string.muted
-        receptionState.status == ReceptionStatus.SILENT || state.reception == Reception.SILENT -> R.string.rx_silent
-        receptionState.status == ReceptionStatus.RECONNECTING -> R.string.retrying
-        receptionState.status == ReceptionStatus.MODEL_SWITCHING -> R.string.model_applying
-        receptionState.status == ReceptionStatus.DSP_UNAVAILABLE -> R.string.status_dsp_unavailable
-        else -> null
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FlowRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (receptionState.activeIsFt8) {
-                FrequencyHeader(
-                    rig = rig,
-                    enabled = state.connection == Connection.CONNECTED && !state.transmitting && rig.canSelectFrequency,
-                    onSelect = onSelectFrequency,
-                ) {
-                    DecodeModeSelector(receptionState, onSelectMode, withClock = true)
-                }
-            } else {
-                DecodeModeSelector(receptionState, onSelectMode)
-                DecodeClock(receptionState)
-            }
-            if (abnormalStatusLabel != null) {
-                val dotColor = if (receptionState.status == ReceptionStatus.TRANSMITTING) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.tertiary
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(dotColor),
-                    )
-                    Text(
-                        text = stringResource(abnormalStatusLabel),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = dotColor,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showSearchAction) {
-                IconButton(onClick = onToggleSearch) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_search),
-                        contentDescription = stringResource(R.string.search_decodes),
-                        tint = if (searchOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (canClear) {
-                IconButton(onClick = onClear) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_discard),
-                        contentDescription = stringResource(R.string.clear_decodes),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CycleTelemetryBar(
-    state: SessionState,
-    receptionState: ReceptionState,
-    activeMode: ReceptionModeDescriptor,
-) {
-    val sync = receptionState.sync
-    val isImage = activeMode.resultKind == ModeResultKind.IMAGE
-    val imageOutput = receptionState.activeImageOutput
-    val progress = (if (isImage) imageOutput?.progress ?: 0f else sync.progress).coerceIn(0f, 1f)
-    val colors = MaterialTheme.colorScheme
-    val showCycle = !isImage && sync.hasFixedPeriod
-    val oddCycle = showCycle && !sync.isEvenSlot
-
-    val effectiveLevel = receptionState.audioLevel
-        ?: state.snapshot?.status?.meters?.rxPeakDb10?.let { SpectrumMath.levelFromPeakDbfs(it / 10f) }
-
-    Column(Modifier.fillMaxWidth()) {
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (showCycle) {
-                val parityLabel = when {
-                    receptionState.activeIsFt8 && sync.isEvenSlot -> R.string.cycle_even
-                    receptionState.activeIsFt8 -> R.string.cycle_odd
-                    sync.isEvenSlot -> R.string.cycle_even_generic
-                    else -> R.string.cycle_odd_generic
-                }
-                Surface(
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = if (oddCycle) colors.tertiaryContainer else colors.primaryContainer,
-                    contentColor = if (oddCycle) colors.onTertiaryContainer else colors.onPrimaryContainer,
-                ) {
-                    Text(
-                        text = stringResource(parityLabel),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            if (showCycle || isImage) {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    color = if (oddCycle) colors.tertiary else colors.primary,
-                    modifier = Modifier.weight(1f).width(40.dp),
-                )
-                val progressLabel = when {
-                    showCycle -> stringResource(R.string.cycle_remaining, DecodeMath.remainingSeconds(sync.remainingMillis))
-                    imageOutput?.hasImage == true -> stringResource(
-                        R.string.image_line_progress,
-                        imageOutput.completedLines,
-                        imageOutput.totalLines.coerceAtLeast(imageOutput.completedLines),
-                    )
-                    else -> null
-                }
-                if (progressLabel != null) {
-                    Text(
-                        text = progressLabel,
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                    )
-                }
-            }
-            RxLevelMeter(effectiveLevel)
-        }
-
-        HorizontalDivider()
-    }
-}
-
-@Composable
-private fun RxLevelMeter(level: AudioInputLevel?) {
-    val effective = level ?: AudioInputLevel.SILENCE
-    val colors = MaterialTheme.colorScheme
-    val barColor = when (effective.status) {
-        AudioLevelStatus.SILENT -> colors.outline
-        AudioLevelStatus.LOW -> colors.secondary
-        AudioLevelStatus.GOOD -> colors.primary
-        AudioLevelStatus.HIGH -> colors.tertiary
-        AudioLevelStatus.CLIPPING -> colors.error
-    }
-    val dbfsText = if (level == null || effective.peakDbfs <= AudioInputLevel.MIN_DBFS + 1f) {
-        "--"
-    } else {
-        stringResource(R.string.rx_peak_db, effective.peakDbfs.roundToInt())
-    }
-    val barWidth = 48.dp
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.semantics(mergeDescendants = true) {},
-    ) {
-        Text(
-            text = stringResource(R.string.rx_meter),
-            color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-        )
-        Box(
-            modifier = Modifier
-                .width(barWidth)
-                .height(8.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceContainerHighest),
-        ) {
-            if (effective.rmsFraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(effective.rmsFraction)
-                        .fillMaxHeight()
-                        .background(barColor),
-                )
-            }
-            if (effective.peakFraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .offset(x = (barWidth * effective.peakFraction - 2.dp).coerceAtLeast(0.dp))
-                        .width(2.dp)
-                        .fillMaxHeight()
-                        .background(barColor),
-                )
-            }
-        }
-        Text(
-            text = dbfsText,
-            color = if (effective.status == AudioLevelStatus.CLIPPING) colors.error else colors.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(min = 44.dp * LocalDensity.current.fontScale),
-        )
     }
 }
 

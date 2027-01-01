@@ -66,14 +66,10 @@ struct DecodeView: View {
   @State private var searchQuery = ""
   @State private var searchOpen = false
   @State private var inspected: InspectedMessage?
-  @State private var showFrequencies = false
 
   private var activeMode: ReceptionModeDescriptor { receptionState.activeMode }
   private var isTextMode: Bool { activeMode.resultKind == .textMessages }
   private var isFt8: Bool { receptionState.activeIsFt8 }
-  private var canChooseFrequency: Bool {
-    isFt8 && state.connection == .connected && !state.transmitting && rig.canSelectFrequency
-  }
   private var activeFilter: DecodeMessageFilter {
     DecodeMath.shared.parseMessageFilter(name: decodeFilterRaw)
   }
@@ -82,7 +78,14 @@ struct DecodeView: View {
   }
 
   var body: some View {
-    Group {
+    VStack(spacing: 0) {
+      ReceptionHeader(
+        state: state, receptionState: receptionState, reception: reception,
+        rig: rig, selectFrequency: selectFrequency
+      ) {
+        decodeActions
+      }
+
       if activeMode.resultKind == .none {
         VStack(spacing: 10) {
           Image(systemName: "info.circle")
@@ -96,11 +99,6 @@ struct DecodeView: View {
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .topLeading) {
-          modeSelector
-            .padding(.leading, 16)
-            .padding(.top, 10)
-        }
       } else {
         decodeContent
       }
@@ -114,6 +112,34 @@ struct DecodeView: View {
     .onDisappear {
       logObservation?.cancel()
       logObservation = nil
+    }
+  }
+
+  @ViewBuilder
+  private var decodeActions: some View {
+    if isTextMode && (receptionState.activeModeHasResults || !searchQuery.isEmpty) {
+      Button {
+        if searchOpen { searchQuery = "" }
+        searchOpen.toggle()
+      } label: {
+        Image(systemName: "magnifyingglass")
+          .foregroundStyle(searchOpen || !searchQuery.isEmpty ? Color.accentColor : .secondary)
+          .frame(minWidth: 44, minHeight: 44)
+          .contentShape(Rectangle())
+      }
+      .accessibilityLabel("Search messages")
+    }
+
+    if receptionState.activeModeHasResults {
+      Button {
+        reception.clearHistory()
+      } label: {
+        Image(systemName: "trash")
+          .foregroundStyle(.secondary)
+          .frame(minWidth: 44, minHeight: 44)
+          .contentShape(Rectangle())
+      }
+      .accessibilityLabel("Clear decoded list")
     }
   }
 
@@ -139,19 +165,8 @@ struct DecodeView: View {
     let flatItems = buildFlatItems()
     let hasAnyResults = receptionState.activeModeHasResults
     let hasFilteredResults = isTextMode ? !flatItems.isEmpty : (receptionState.activeImageOutput?.hasImage == true)
-    let showSearchAction = isTextMode && (hasAnyResults || !searchQuery.isEmpty)
 
     return VStack(spacing: 0) {
-      topBar(showSearchAction: showSearchAction, canClear: hasAnyResults)
-
-      if receptionState.active && state.connection == .connected {
-        CycleTelemetryBar(
-          state: state,
-          receptionState: receptionState,
-          activeMode: activeMode
-        )
-      }
-
       if isTextMode && (hasAnyResults || activeFilter != .all || !searchQuery.isEmpty) {
         DecodeFilterBar(
           selected: Binding(get: { activeFilter }, set: { decodeFilterRaw = filterName($0) }),
@@ -159,10 +174,6 @@ struct DecodeView: View {
           query: $searchQuery,
           searchVisible: searchOpen || !searchQuery.isEmpty
         )
-      }
-
-      if isFt8 && state.connection == .connected {
-        FrequencyNotice(notice: receptionState.dialNotice(rig: rig))
       }
 
       if !isTextMode {
@@ -281,16 +292,6 @@ struct DecodeView: View {
     .sheet(item: $inspected) { detail in
       MessageDetailSheet(detail: detail)
     }
-    .sheet(isPresented: $showFrequencies) {
-      FrequencyPicker(rig: rig) { hz in
-        showFrequencies = false
-        if canChooseFrequency && !rig.isCurrentFrequency(freqHz: hz) { selectFrequency(hz) }
-      }
-      .presentationDetents([.large])
-      .presentationDragIndicator(.visible)
-    }
-    .onChange(of: canChooseFrequency) { if !$0 { showFrequencies = false } }
-    .onChange(of: rig.modelId) { _ in showFrequencies = false }
   }
 
   private func buildFlatItems() -> [DecodeListItem] {
@@ -337,262 +338,6 @@ struct DecodeView: View {
     case .cq: return "CQ"
     case .toMe: return "TO_ME"
     default: return "ALL"
-    }
-  }
-
-  private var abnormalStatusLabel: LocalizedStringKey? {
-    guard state.connection == .connected else { return nil }
-    if receptionState.status == .transmitting { return "Transmitting" }
-    if receptionState.status == .muted || state.reception == .muted { return "RX muted" }
-    if receptionState.status == .silent || state.reception == .silent { return "Receiving · Silent" }
-    if receptionState.status == .reconnecting { return "Reconnecting…" }
-    if receptionState.status == .modelSwitching { return "Applying preset…" }
-    if receptionState.status == .dspUnavailable { return "Decoder unavailable" }
-    return nil
-  }
-
-  private func modeName(_ mode: ReceptionModeDescriptor) -> String {
-    mode.resultKind == .none ? String(localized: "None") : mode.name
-  }
-
-  private var clock: some View {
-    Text("\(receptionState.sync.formattedUtc) UTC")
-      .font(.caption.monospacedDigit())
-      .foregroundStyle(.secondary)
-      .lineLimit(1)
-  }
-
-  private var modeSelector: some View {
-    let activeName = modeName(activeMode)
-    return Menu {
-      ForEach(receptionState.availableModes, id: \.id.id) { mode in
-        let selected = mode.id.id == activeMode.id.id
-        let name = modeName(mode)
-        Button {
-          if !selected {
-            reception.selectModeById(modeId: mode.id.id)
-          }
-        } label: {
-          if selected {
-            Label(name, systemImage: "checkmark")
-          } else {
-            Text(name)
-          }
-        }
-      }
-    } label: {
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 4) {
-          Text(activeName)
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(.primary)
-          Image(systemName: "chevron.down")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-        }
-        if isFt8 { clock }
-      }
-      .frame(minHeight: 44)
-      .contentShape(Rectangle())
-    }
-    .accessibilityLabel("Mode")
-    .accessibilityValue(activeName)
-  }
-
-  @ViewBuilder
-  private var modeAccessory: some View {
-    if isFt8 {
-      FrequencyButton(rig: rig, enabled: canChooseFrequency) { showFrequencies = true }
-    } else {
-      clock
-    }
-  }
-
-  private func topBar(showSearchAction: Bool, canClear: Bool) -> some View {
-    HStack(spacing: 8) {
-      VStack(alignment: .leading, spacing: 2) {
-        ViewThatFits(in: .horizontal) {
-          HStack(alignment: isFt8 ? .top : .center, spacing: 12) {
-            modeSelector
-            modeAccessory
-          }
-          VStack(alignment: .leading, spacing: 2) {
-            modeSelector
-            modeAccessory
-          }
-        }
-
-        if let statusText = abnormalStatusLabel {
-          let dotColor: Color = receptionState.status == .transmitting ? .red : .secondary
-          HStack(spacing: 4) {
-            Circle()
-              .fill(dotColor)
-              .frame(width: 6, height: 6)
-            Text(statusText)
-              .font(.caption2.weight(.medium))
-              .foregroundStyle(dotColor)
-          }
-        }
-      }
-
-      Spacer(minLength: 4)
-
-      HStack(spacing: 0) {
-        if showSearchAction {
-          Button {
-            if searchOpen && !searchQuery.isEmpty {
-              searchQuery = ""
-              searchOpen = false
-            } else {
-              searchOpen.toggle()
-            }
-          } label: {
-            Image(systemName: "magnifyingglass")
-              .foregroundStyle(searchOpen || !searchQuery.isEmpty ? Color.accentColor : .secondary)
-              .frame(minWidth: 44, minHeight: 44)
-              .contentShape(Rectangle())
-          }
-          .accessibilityLabel("Search messages")
-        }
-
-        if canClear {
-          Button {
-            reception.clearHistory()
-          } label: {
-            Image(systemName: "trash")
-              .foregroundStyle(.secondary)
-              .frame(minWidth: 44, minHeight: 44)
-              .contentShape(Rectangle())
-          }
-          .accessibilityLabel("Clear decoded list")
-        }
-      }
-      .font(.body.weight(.medium))
-    }
-    .padding(.horizontal, 16)
-    .padding(.top, 10)
-    .padding(.bottom, 6)
-  }
-}
-
-private struct CycleTelemetryBar: View {
-  let state: SessionState
-  let receptionState: ReceptionState
-  let activeMode: ReceptionModeDescriptor
-
-  var body: some View {
-    let sync = receptionState.sync
-    let isImage = activeMode.resultKind == .image
-    let imageOutput = receptionState.activeImageOutput
-    let progress = Double(min(max(isImage ? (imageOutput?.progress ?? 0) : sync.progress, 0), 1))
-    let showCycle = !isImage && sync.hasFixedPeriod
-    let effectiveLevel: AudioInputLevel? = receptionState.audioLevel ?? state.snapshot?.status.meters.rxPeakDb10.map {
-      SpectrumMath.shared.levelFromPeakDbfs(peakDbfs: Float($0.doubleValue / 10.0))
-    }
-
-    let cycle = HStack(spacing: 8) {
-      if showCycle {
-        let parityLabel: LocalizedStringKey = if receptionState.activeIsFt8 {
-          sync.isEvenSlot ? "00/30" : "15/45"
-        } else {
-          sync.isEvenSlot ? "Even" : "Odd"
-        }
-        Text(parityLabel)
-          .font(.caption.monospaced().weight(.semibold))
-          .padding(.horizontal, 8)
-          .padding(.vertical, 2)
-          .foregroundStyle(.primary)
-          .background(Color(.secondarySystemFill), in: Capsule())
-      }
-
-      ProgressView(value: progress)
-        .progressViewStyle(.linear)
-        .tint(showCycle && !sync.isEvenSlot ? Color.secondary : .accentColor)
-        .frame(minWidth: 44, idealWidth: 44)
-      if showCycle {
-        Text("\(Int(DecodeMath.shared.remainingSeconds(remainingMillis: sync.remainingMillis))) s")
-      } else if let imageOutput, imageOutput.hasImage {
-        Text("\(Int(imageOutput.completedLines))/\(Int(max(imageOutput.totalLines, imageOutput.completedLines)))")
-      }
-    }
-    .font(.caption.monospacedDigit())
-
-    let meter = RxLevelMeter(level: effectiveLevel)
-    VStack(spacing: 0) {
-      Group {
-        if showCycle || isImage {
-          ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-              cycle
-              meter
-            }
-            VStack(alignment: .trailing, spacing: 4) {
-              cycle
-              meter
-            }
-          }
-        } else {
-          meter.frame(maxWidth: .infinity, alignment: .trailing)
-        }
-      }
-      .lineLimit(1)
-      .foregroundStyle(.secondary)
-      .padding(.horizontal, 16)
-      .padding(.vertical, 6)
-
-      Divider()
-    }
-  }
-}
-
-private struct RxLevelMeter: View {
-  let level: AudioInputLevel?
-
-  var body: some View {
-    let effective = level ?? SpectrumMath.shared.silentLevel
-    let color = levelColor(effective.status)
-    let barWidth: CGFloat = 48
-
-    HStack(spacing: 4) {
-      Text("RX")
-        .fontWeight(.semibold)
-
-      ZStack(alignment: .leading) {
-        Capsule()
-          .fill(Color(.tertiarySystemFill))
-        if effective.rmsFraction > 0 {
-          Capsule()
-            .fill(color)
-            .frame(width: barWidth * CGFloat(effective.rmsFraction))
-        }
-        if effective.peakFraction > 0 {
-          Rectangle()
-            .fill(color)
-            .frame(width: 2)
-            .offset(x: max(0, barWidth * CGFloat(effective.peakFraction) - 2))
-        }
-      }
-      .frame(width: barWidth, height: 7)
-      .clipShape(Capsule())
-
-      if level == nil || effective.peakDbfs <= SpectrumMath.shared.silentLevel.peakDbfs + 1 {
-        Text(verbatim: "--")
-      } else {
-        Text("\(Int(effective.peakDbfs.rounded())) dB")
-          .foregroundStyle(effective.status == .clipping ? Color.red : .secondary)
-      }
-    }
-    .font(.caption2.monospacedDigit())
-    .accessibilityElement(children: .combine)
-  }
-
-  private func levelColor(_ status: AudioLevelStatus) -> Color {
-    switch status {
-    case .low: return .secondary
-    case .good: return .accentColor
-    case .high: return .primary
-    case .clipping: return .red
-    default: return Color(.tertiaryLabel)
     }
   }
 }

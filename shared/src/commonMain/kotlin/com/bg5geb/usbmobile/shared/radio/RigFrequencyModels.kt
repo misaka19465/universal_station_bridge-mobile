@@ -289,7 +289,7 @@ data class RigFrequencyState(
     fun isCurrentFrequency(freqHz: Long): Boolean =
         source != FrequencySource.MANUAL_FALLBACK && effectiveFreqHz == freqHz
 
-    /** 解码页选频列表。旋钮调到非预设频点时，临时插入当前频率。 */
+    /** FT8 选频列表。旋钮调到非预设频点时，临时插入当前频率。 */
     val ft8DialOptions: List<Ft8Frequency>
         get() = Ft8Frequencies.dialOptions(radioName, effectiveFreqHz?.takeIf(::isCurrentFrequency))
 

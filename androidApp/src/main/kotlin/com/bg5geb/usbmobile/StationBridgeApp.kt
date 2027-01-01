@@ -71,7 +71,10 @@ private enum class Tab(val title: Int, val icon: Int) {
     DEVICE(R.string.device, R.drawable.ic_device),
     SPECTRUM(R.string.spectrum, R.drawable.ic_spectrum),
     DECODE(R.string.decode, R.drawable.ic_decode),
-    SETTINGS(R.string.settings, R.drawable.ic_settings),
+    QSO(R.string.qso, R.drawable.ic_qso),
+    SETTINGS(R.string.settings, R.drawable.ic_settings);
+
+    val showsReceptionHeader get() = this == SPECTRUM || this == DECODE || this == QSO
 }
 
 @Composable
@@ -91,6 +94,7 @@ internal fun StationBridgeApp(
     val pages = rememberSaveableStateHolder()
     val invalidInputs = remember { mutableStateMapOf<Any, String>() }
     val receptionState by reception?.state?.collectAsState() ?: remember { mutableStateOf(ReceptionState()) }
+    val rig by radio.state.collectAsState()
     fun select(destination: Tab) {
         source = null
         tab = destination
@@ -100,13 +104,13 @@ internal fun StationBridgeApp(
         tab = Tab.DEVICE
     }
 
-    // NOTE: 首次进入频谱或解码时才启动音频接收会话，切回设备或设置不停止正在进行的接收与解码。
-    LaunchedEffect(tab, reception) {
-        if (tab == Tab.SPECTRUM || tab == Tab.DECODE) reception?.activate()
+    LaunchedEffect(tab.showsReceptionHeader, reception) {
+        if (tab.showsReceptionHeader) reception?.activate()
     }
-    // NOTE: 只在 FT8 解码页轮询串口，离开页面不影响音频接收。
-    LaunchedEffect(tab, receptionState.activeIsFt8, radio) {
-        if (tab == Tab.DECODE && receptionState.activeIsFt8) radio.start() else radio.stop()
+    // NOTE: 带选频入口的页面之间切换时保持串口会话，避免中断正在进行的写频回读。
+    val showFrequency = tab.showsReceptionHeader && receptionState.activeIsFt8
+    LaunchedEffect(showFrequency, radio) {
+        if (showFrequency) radio.start() else radio.stop()
     }
     LaunchedEffect(preferences.callsign, preferences.noiseReduction, preferences.decodeDepth, reception) {
         reception?.updatePreferences(
@@ -142,7 +146,7 @@ internal fun StationBridgeApp(
                             Text(
                                 stringResource(item.title),
                                 maxLines = 1,
-                                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 12.sp),
+                                autoSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 12.sp),
                             )
                         },
                     )
@@ -160,14 +164,14 @@ internal fun StationBridgeApp(
                         source = null
                         disconnect()
                     }
-                    Tab.SPECTRUM -> SpectrumScreen(state, receptionState, preferences, reception, ::openDevice)
-                    Tab.DECODE -> {
-                        val rig by radio.state.collectAsState()
-                        DecodeScreen(
-                            state, receptionState, preferences, reception, ::openDevice,
-                            rig, radio::selectFrequency, logbook.workedIndex,
-                        )
-                    }
+                    Tab.SPECTRUM -> SpectrumScreen(
+                        state, receptionState, preferences, reception, ::openDevice, rig, radio::selectFrequency,
+                    )
+                    Tab.DECODE -> DecodeScreen(
+                        state, receptionState, preferences, reception, ::openDevice,
+                        rig, radio::selectFrequency, logbook.workedIndex,
+                    )
+                    Tab.QSO -> ReceptionHeader(state, receptionState, reception, rig, radio::selectFrequency)
                     Tab.SETTINGS -> SettingsScreen(preferences, logbook)
                 }
             }

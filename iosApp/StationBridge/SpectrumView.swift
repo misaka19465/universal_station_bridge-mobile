@@ -20,10 +20,8 @@ import Shared
 import SwiftUI
 
 private struct SpectrumPalette {
-  let bgApp: Color
   let bgSurface: Color
   let bgSurface3: Color
-  let textPrimary: Color
   let textMuted: Color
   let textFaint: Color
   let textDim: Color
@@ -32,10 +30,8 @@ private struct SpectrumPalette {
   let signal: Color
 
   static let dark = SpectrumPalette(
-    bgApp: Color(red: 0x07 / 255.0, green: 0x09 / 255.0, blue: 0x0F / 255.0),
     bgSurface: Color(red: 0x0E / 255.0, green: 0x13 / 255.0, blue: 0x1E / 255.0),
     bgSurface3: Color(red: 0x1D / 255.0, green: 0x25 / 255.0, blue: 0x38 / 255.0),
-    textPrimary: Color(red: 0xE7 / 255.0, green: 0xEC / 255.0, blue: 0xF3 / 255.0),
     textMuted: Color(red: 0x8A / 255.0, green: 0x96 / 255.0, blue: 0xB1 / 255.0),
     textFaint: Color(red: 0x5A / 255.0, green: 0x64 / 255.0, blue: 0x7E / 255.0),
     textDim: Color(red: 0x3E / 255.0, green: 0x48 / 255.0, blue: 0x62 / 255.0),
@@ -45,10 +41,8 @@ private struct SpectrumPalette {
   )
 
   static let light = SpectrumPalette(
-    bgApp: Color(red: 0xF2 / 255.0, green: 0xF4 / 255.0, blue: 0xF8 / 255.0),
     bgSurface: Color.white,
     bgSurface3: Color(red: 0xE2 / 255.0, green: 0xE8 / 255.0, blue: 0xF0 / 255.0),
-    textPrimary: Color(red: 0x0F / 255.0, green: 0x17 / 255.0, blue: 0x2A / 255.0),
     textMuted: Color(red: 0x47 / 255.0, green: 0x55 / 255.0, blue: 0x69 / 255.0),
     textFaint: Color(red: 0x94 / 255.0, green: 0xA3 / 255.0, blue: 0xB8 / 255.0),
     textDim: Color(red: 0x64 / 255.0, green: 0x74 / 255.0, blue: 0x8B / 255.0),
@@ -315,6 +309,8 @@ struct SpectrumView: View {
   let state: SessionState
   let receptionState: ReceptionState
   let reception: ReceptionSession
+  let rig: RigFrequencyState
+  let selectFrequency: (Int64) -> Void
   let openDevice: () -> Void
 
   @Environment(\.colorScheme) private var colorScheme
@@ -346,7 +342,12 @@ struct SpectrumView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      topBar
+      ReceptionHeader(
+        state: state, receptionState: receptionState, reception: reception,
+        rig: rig, selectFrequency: selectFrequency
+      ) {
+        if txFreqHz > 0 { txFrequencyReadout }
+      }
 
       ColumnarSpectrumCanvas(
         frame: store.snapshot.latestFrame,
@@ -385,7 +386,7 @@ struct SpectrumView: View {
 
       bottomBar
     }
-    .background(palette.bgApp.ignoresSafeArea(edges: .top))
+    .background(Color(.systemGroupedBackground).ignoresSafeArea(edges: .top))
     .toolbar(.hidden, for: .navigationBar)
     .onAppear {
       store.start(reception: reception, spectrumWidthHz: spectrumWidth)
@@ -398,45 +399,34 @@ struct SpectrumView: View {
     }
   }
 
-  private var topBar: some View {
-    HStack {
-      Text("Spectrum")
-        .font(.system(size: 18, weight: .semibold))
-        .foregroundStyle(palette.textPrimary)
-        .accessibilityAddTraits(.isHeader)
-
-      Spacer()
-
-      if txFreqHz > 0 {
-        Group {
-          if store.touchedFreqHz > 0 {
-            Text("\(store.touchedFreqHz) Hz")
-              .foregroundStyle(touchCursorColor)
-          } else {
-            Text("TX \(txFreqHz) Hz")
-              .foregroundStyle(palette.signal)
-          }
-        }
-        .font(.system(size: 13, weight: .medium, design: .monospaced))
-        .accessibilityLabel(Text("TX \(txFreqHz) Hz"))
-        .accessibilityAdjustableAction { direction in
-          guard canSelectTx else { return }
-          let step = SpectrumMath.shared.txStepHz
-          let delta: Int32 = direction == .increment ? step : -step
-          let next = Int(
-            SpectrumMath.shared.stepTxFreqHz(
-              currentFreqHz: Int32(txFreqHz),
-              deltaHz: delta,
-              spectrumWidthHz: Int32(spectrumWidth)
-            )
-          )
-          commitTxFreq(next)
-        }
+  private var txFrequencyReadout: some View {
+    Group {
+      if store.touchedFreqHz > 0 {
+        Text("\(store.touchedFreqHz) Hz")
+          .foregroundStyle(colorScheme == .dark ? touchCursorColor : palette.signal)
+      } else {
+        Text("TX \(txFreqHz) Hz")
+          .foregroundStyle(palette.signal)
       }
     }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 8)
-    .background(palette.bgApp)
+    .font(.system(size: 13, weight: .medium, design: .monospaced))
+    .lineLimit(1)
+    // NOTE: 预留 TX 前缀和四位频点的宽度，避免触摸预览改变页头高度。
+    .frame(minWidth: 80, alignment: .trailing)
+    .accessibilityLabel(Text("TX \(txFreqHz) Hz"))
+    .accessibilityAdjustableAction { direction in
+      guard canSelectTx else { return }
+      let step = SpectrumMath.shared.txStepHz
+      let delta: Int32 = direction == .increment ? step : -step
+      let next = Int(
+        SpectrumMath.shared.stepTxFreqHz(
+          currentFreqHz: Int32(txFreqHz),
+          deltaHz: delta,
+          spectrumWidthHz: Int32(spectrumWidth)
+        )
+      )
+      commitTxFreq(next)
+    }
   }
 
   private var bottomBar: some View {
@@ -444,11 +434,6 @@ struct SpectrumView: View {
     let live = resolveLiveStatus()
 
     return HStack(spacing: 8) {
-      Text(receptionState.sync.formattedUtc)
-        .font(.system(size: 11, design: .monospaced))
-        .foregroundStyle(palette.textMuted)
-        .lineLimit(1)
-
       Button {
         noiseReduction.toggle()
       } label: {
@@ -469,7 +454,7 @@ struct SpectrumView: View {
         .accessibilityValue(Text(markMessages ? "On" : "Off"))
       }
 
-      InputLevelMeter(level: receptionState.audioLevel, palette: palette)
+      InputLevelSummary(level: receptionState.audioLevel, palette: palette)
 
       Spacer(minLength: 4)
 
@@ -571,7 +556,7 @@ private struct SpectrumChip: View {
   }
 }
 
-private struct InputLevelMeter: View {
+private struct InputLevelSummary: View {
   let level: AudioInputLevel?
   let palette: SpectrumPalette
 
@@ -583,24 +568,6 @@ private struct InputLevelMeter: View {
       Text("RX")
         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
         .foregroundStyle(palette.textMuted)
-
-      ZStack(alignment: .leading) {
-        RoundedRectangle(cornerRadius: 3)
-          .fill(palette.bgSurface3)
-        if effective.rmsFraction > 0 {
-          RoundedRectangle(cornerRadius: 3)
-            .fill(color)
-            .frame(width: 40 * CGFloat(effective.rmsFraction))
-        }
-        if effective.peakFraction > 0 {
-          Rectangle()
-            .fill(color)
-            .frame(width: 1.5)
-            .offset(x: max(0, 40 * CGFloat(effective.peakFraction) - 1))
-        }
-      }
-      .frame(width: 40, height: 6)
-      .clipShape(RoundedRectangle(cornerRadius: 3))
 
       Text("\(effective.peakPercent)%")
         .font(.system(size: 9.5, design: .monospaced))

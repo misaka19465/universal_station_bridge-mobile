@@ -68,9 +68,9 @@ internal fun FrequencyHeader(
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale
-        // NOTE: 窄屏或长读数优先换行，给右侧的搜索和清空按钮保留完整点击区域。
-        val extra = ((mhz?.length ?: 6) - 6).coerceAtLeast(0)
-        val stacked = maxWidth < 18.dp + (180 + extra * 9).dp * scale
+        // NOTE: 窄屏或长读数优先换行，给各页的右侧操作保留完整点击区域。
+        val extra = (label.length - 10).coerceAtLeast(0)
+        val stacked = maxWidth < 18.dp + (180 + extra * 8).dp * scale
         val button: @Composable (Modifier) -> Unit = { modifier ->
             Row(
                 modifier.testTag("decode_frequency")
@@ -87,7 +87,7 @@ internal fun FrequencyHeader(
                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    autoSize = TextAutoSize.StepBased(14.sp, 20.sp),
+                    autoSize = TextAutoSize.StepBased(if (stacked) 10.sp else 14.sp, 20.sp),
                 )
                 if (rig.changingFrequency) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)

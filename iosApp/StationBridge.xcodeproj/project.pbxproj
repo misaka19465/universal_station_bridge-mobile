@@ -18,6 +18,7 @@
 		9B3484DF89904121955C70CA /* SpectrumView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF4A /* SpectrumView.swift */; };
 		9B3484DF89904121955C70CB /* DecodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF4B /* DecodeView.swift */; };
 		C3B5D94DAE60432DA9DA2F36 /* FrequencyPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 744CEC5B1CCD454C8477E315 /* FrequencyPicker.swift */; };
+		7B7F462457074846910CD136 /* ReceptionHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD425B4AFD24E4B80991472 /* ReceptionHeader.swift */; };
 		9B3484DF89904121955C70C3 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF43 /* SettingsView.swift */; };
 		6E61F265F5AD45C784ED8AA2 /* DecodeColorSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FF6BE93CCAA4158A39524BF /* DecodeColorSettings.swift */; };
 		9B3484DF89904121955C70CC /* LogbookSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF4C /* LogbookSettings.swift */; };
@@ -53,6 +54,7 @@
 		8304FD2C57D04121AD2FAF4A /* SpectrumView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpectrumView.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF4B /* DecodeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DecodeView.swift; sourceTree = "<group>"; };
 		744CEC5B1CCD454C8477E315 /* FrequencyPicker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FrequencyPicker.swift; sourceTree = "<group>"; };
+		7FD425B4AFD24E4B80991472 /* ReceptionHeader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReceptionHeader.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF43 /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		5FF6BE93CCAA4158A39524BF /* DecodeColorSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DecodeColorSettings.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF4C /* LogbookSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LogbookSettings.swift; sourceTree = "<group>"; };
@@ -111,6 +113,7 @@
 				8304FD2C57D04121AD2FAF4A /* SpectrumView.swift */,
 				8304FD2C57D04121AD2FAF4B /* DecodeView.swift */,
 				744CEC5B1CCD454C8477E315 /* FrequencyPicker.swift */,
+				7FD425B4AFD24E4B80991472 /* ReceptionHeader.swift */,
 				8304FD2C57D04121AD2FAF43 /* SettingsView.swift */,
 				5FF6BE93CCAA4158A39524BF /* DecodeColorSettings.swift */,
 				8304FD2C57D04121AD2FAF4C /* LogbookSettings.swift */,
@@ -312,6 +315,7 @@
 				9B3484DF89904121955C70CA /* SpectrumView.swift in Sources */,
 				9B3484DF89904121955C70CB /* DecodeView.swift in Sources */,
 				C3B5D94DAE60432DA9DA2F36 /* FrequencyPicker.swift in Sources */,
+				7B7F462457074846910CD136 /* ReceptionHeader.swift in Sources */,
 				9B3484DF89904121955C70C3 /* SettingsView.swift in Sources */,
 				6E61F265F5AD45C784ED8AA2 /* DecodeColorSettings.swift in Sources */,
 				9B3484DF89904121955C70CC /* LogbookSettings.swift in Sources */,

@@ -54,7 +54,11 @@ struct StationBridgeApp: App {
 }
 
 private enum StationTab: String {
-  case device, spectrum, decode, settings
+  case device, spectrum, decode, qso, settings
+
+  var showsReceptionHeader: Bool {
+    self == .spectrum || self == .decode || self == .qso
+  }
 }
 
 private struct StationTabs: View {
@@ -91,6 +95,10 @@ private struct StationTabs: View {
     scenePhase == .active && keepAwake && state.receivingAudio
   }
 
+  private var showFrequency: Bool {
+    tab.showsReceptionHeader && receptionState.activeIsFt8
+  }
+
   var body: some View {
     TabView(selection: Binding(get: { tab }, set: { select($0) })) {
       NavigationStack {
@@ -106,6 +114,8 @@ private struct StationTabs: View {
           state: state,
           receptionState: receptionState,
           reception: reception,
+          rig: rig,
+          selectFrequency: { radio.selectFrequency(freqHz: $0) },
           openDevice: openDevice
         )
       }
@@ -126,6 +136,18 @@ private struct StationTabs: View {
       .tag(StationTab.decode)
 
       NavigationStack {
+        ReceptionHeader(
+          state: state, receptionState: receptionState, reception: reception,
+          rig: rig, selectFrequency: { radio.selectFrequency(freqHz: $0) }
+        ) {}
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color(.systemGroupedBackground).ignoresSafeArea(edges: .top))
+        .toolbar(.hidden, for: .navigationBar)
+      }
+      .tabItem { Label("QSO", systemImage: "arrow.left.arrow.right") }
+      .tag(StationTab.qso)
+
+      NavigationStack {
         SettingsView(theme: $theme, keepAwake: $keepAwake) {
           localNotice = LocalNotice(message: $0)
         }
@@ -143,12 +165,12 @@ private struct StationTabs: View {
       radioObservation = radio.observe { rig = $0 }
       syncPreferences()
       reception.setTxFreqHz(freqHz: Int32(txFreqHz))
-      activateIfNeeded(tab)
+      if tab.showsReceptionHeader { reception.activate() }
       syncFrequencySession()
       UIApplication.shared.isIdleTimerDisabled = preventSleep
     }
-    .onChange(of: tab) { activateIfNeeded($0) }
-    .onChange(of: tab == .decode && receptionState.activeIsFt8) { _ in syncFrequencySession() }
+    .onChange(of: tab.showsReceptionHeader) { if $0 { reception.activate() } }
+    .onChange(of: showFrequency) { _ in syncFrequencySession() }
     .onChange(of: callsign) { _ in syncPreferences() }
     .onChange(of: noiseReduction) { _ in syncPreferences() }
     .onChange(of: decodeDepthRaw) { _ in syncPreferences() }
@@ -172,14 +194,8 @@ private struct StationTabs: View {
   }
 
   private func syncFrequencySession() {
-    if tab == .decode && receptionState.activeIsFt8 { radio.start() }
+    if showFrequency { radio.start() }
     else { radio.stop() }
-  }
-
-  private func activateIfNeeded(_ currentTab: StationTab) {
-    if currentTab == .spectrum || currentTab == .decode {
-      reception.activate()
-    }
   }
 
   private func syncPreferences() {
