@@ -354,4 +354,8 @@ data class RigFrequencyState(
     fun frequencyAt(utcMillis: Long): FrequencyRecord? =
         history.firstOrNull { it.recordedAtUtcMillis <= utcMillis }
             ?.takeIf { it.validUntilUtcMillis == null || utcMillis < it.validUntilUtcMillis }
+
+    /** 回溯指定 UTC 时刻生效的波段名；历史为空时沿用当前有效波段。 */
+    fun bandNameAt(utcMillis: Long): String =
+        if (history.isEmpty()) effectiveBandName else frequencyAt(utcMillis)?.bandName.orEmpty()
 }

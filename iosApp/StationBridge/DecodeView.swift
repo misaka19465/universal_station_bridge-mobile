@@ -123,7 +123,7 @@ struct DecodeView: View {
 
     let flatItems = MessageFeed.shared.decoded(
       state: receptionState, filter: activeFilter, query: searchQuery, ownCallsign: callsign,
-      sortOrder: sortOrder, showWeakPrefix: showWeakPrefix, reception: reception,
+      sortOrder: sortOrder, showWeakPrefix: showWeakPrefix, rig: rig, reception: reception,
       resolveDxccLabel: showDxcc ? { $0.localizedName } : nil
     )
     let hasAnyResults = receptionState.activeModeHasResults
@@ -163,7 +163,7 @@ struct DecodeView: View {
       } else if !flatItems.isEmpty {
         DecodedMessageList(
           entries: flatItems, reception: reception, rig: rig, mode: activeMode.id.id,
-          compact: false, openDevice: state.connection == .connected ? nil : openDevice,
+          openDevice: state.connection == .connected ? nil : openDevice,
           qso: qso, openQso: openQso
         )
       } else if hasAnyResults && !hasFilteredResults {

@@ -18,8 +18,10 @@ package com.bg5geb.usbmobile.shared.reception
 
 import com.bg5geb.usbmobile.shared.dxcc.DxccEntity
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.log.AdifDateTime
 import com.bg5geb.usbmobile.shared.log.QsoCallsign
 import com.bg5geb.usbmobile.shared.qso.Ft8Contact
+import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -28,7 +30,8 @@ class MessageEntry internal constructor(
     val key: String,
     val utcMillis: Long,
     val text: String,
-    val count: Int = 0,
+    val isDivider: Boolean = false,
+    val band: String = "",
     val message: Ft8Message? = null,
     val item: TextDecodeItem? = null,
     val sent: Boolean = false,
@@ -40,7 +43,7 @@ class MessageEntry internal constructor(
         message.plainCallsignFrom.isNotBlank() && !message.plainCallsignFrom.equals(ownCall, ignoreCase = true)
 
     fun highlight(highlighter: DecodeHighlighter, reception: ReceptionSession?): DecodeHighlight = when {
-        sent || count > 0 -> DecodeHighlight(entity = null, bold = sent)
+        sent || isDivider -> DecodeHighlight(entity = null, bold = sent)
         message != null -> highlighter.ft8(message, utcMillis, reception)
         else -> highlighter.text(checkNotNull(item))
     }
@@ -50,6 +53,22 @@ class MessageEntry internal constructor(
 object MessageFeed {
     private const val MONITOR_RADIUS_HZ = 10
 
+    /** 按 JTDX 2.2.159 周期分隔行格式生成 UTC 日期与时间（短周期带秒，整分周期省去秒）。 */
+    fun formatPeriodTime(utcMillis: Long, includeSeconds: Boolean = true): String {
+        val parts = AdifDateTime.fromEpochMillis(utcMillis)
+        val dd = parts.day.toString().padStart(2, '0')
+        val mm = parts.month.toString().padStart(2, '0')
+        val yy = parts.year.mod(100).toString().padStart(2, '0')
+        val hh = parts.hour.toString().padStart(2, '0')
+        val min = parts.minute.toString().padStart(2, '0')
+        return if (includeSeconds) {
+            val ss = parts.second.toString().padStart(2, '0')
+            "$dd.$mm.$yy $hh:$min:$ss UTC"
+        } else {
+            "$dd.$mm.$yy $hh:$min UTC"
+        }
+    }
+
     fun decoded(
         state: ReceptionState,
         filter: DecodeMessageFilter,
@@ -57,19 +76,21 @@ object MessageFeed {
         ownCallsign: String,
         sortOrder: DecodeSortOrder,
         showWeakPrefix: Boolean,
+        rig: RigFrequencyState,
         reception: ReceptionSession?,
         resolveDxccLabel: ((DxccEntity) -> String)?,
     ): List<MessageEntry> = buildList {
+        val includeSeconds = state.activeMode.periodMillis <= 0L || (state.activeMode.periodMillis % 60_000L) != 0L
         if (state.activeIsFt8) {
             for (group in DecodeMath.filterFt8Slots(
                 state.activeFt8Slots, filter, query, ownCallsign, sortOrder, showWeakPrefix, reception, resolveDxccLabel,
             )) {
-                add(MessageEntry("div_ft8_${group.sequenceId}_${group.slotUtcMillis}", group.slotUtcMillis, "", group.messages.size))
+                add(divider("div_ft8_${group.sequenceId}_${group.slotUtcMillis}", group.slotUtcMillis, includeSeconds, rig))
                 appendFt8(group.slot, group.messages, reception, showWeakPrefix)
             }
         } else {
             for (group in DecodeMath.filterTextItems(state.activeTextItems, filter, query, ownCallsign, sortOrder)) {
-                add(MessageEntry("div_txt_${group.slotUtcMillis}", group.slotUtcMillis, "", group.items.size))
+                add(divider("div_txt_${group.slotUtcMillis}", group.slotUtcMillis, includeSeconds, rig))
                 group.items.forEachIndexed { index, item ->
                     add(MessageEntry("txt_${group.slotUtcMillis}_$index", group.slotUtcMillis, item.text, item = item))
                 }
@@ -82,10 +103,19 @@ object MessageFeed {
         slots: List<Ft8SlotRecord>,
         contact: Ft8Contact,
         rxHz: Int,
+        sortOrder: DecodeSortOrder,
         showWeakPrefix: Boolean,
+        rig: RigFrequencyState,
         reception: ReceptionSession?,
     ): List<MessageEntry> {
-        val rows = mutableListOf<MessageEntry>()
+        class PeriodGroup(
+            val dividerKey: String,
+            val utcMillis: Long,
+            val sequenceId: Long,
+            val entries: MutableList<MessageEntry>,
+        )
+
+        val groups = mutableListOf<PeriodGroup>()
         val dx = QsoCallsign.baseCallsign(contact.dxCall)
         val own = QsoCallsign.baseCallsign(contact.ownCall)
         for (slot in slots) {
@@ -94,13 +124,44 @@ object MessageFeed {
                 msg.freqHz.isFinite() && abs(msg.freqHz.roundToInt() - rxHz) <= MONITOR_RADIUS_HZ ||
                     addresses(msg, own) || mentionsDx(msg, dx, reception)
             }
-            rows.appendFt8(slot, messages, reception, showWeakPrefix)
+            if (messages.isEmpty()) continue
+            val entries = mutableListOf<MessageEntry>()
+            entries.appendFt8(slot, messages, reception, showWeakPrefix)
+            groups.add(PeriodGroup("div_ft8_${slot.sequenceId}_${slot.slotUtcMillis}", slot.slotUtcMillis, slot.sequenceId, entries))
         }
+        val txOnly = LinkedHashMap<Long, PeriodGroup>()
         for ((index, msg) in contact.sent.withIndex()) {
-            rows.add(MessageEntry("tx_${msg.utcMillis}_$index", msg.utcMillis, msg.formattedText(), message = msg, sent = true))
+            val entry = MessageEntry("tx_${msg.utcMillis}_$index", msg.utcMillis, msg.formattedText(), message = msg, sent = true)
+            val existing = groups.filter { it.utcMillis == msg.utcMillis }.maxByOrNull { it.sequenceId }
+            if (existing != null) {
+                existing.entries.add(entry)
+            } else {
+                txOnly.getOrPut(msg.utcMillis) {
+                    PeriodGroup("div_tx_${msg.utcMillis}", msg.utcMillis, Long.MIN_VALUE, mutableListOf()).also(groups::add)
+                }.entries.add(entry)
+            }
         }
-        return rows.sortedByDescending { it.utcMillis }
+        val comparator = when (sortOrder) {
+            DecodeSortOrder.NEWEST_FIRST -> compareByDescending<PeriodGroup> { it.utcMillis }.thenByDescending { it.sequenceId }
+            DecodeSortOrder.OLDEST_FIRST -> compareBy<PeriodGroup> { it.utcMillis }.thenBy { it.sequenceId }
+        }
+        groups.sortWith(comparator)
+        return buildList {
+            for (group in groups) {
+                add(divider(group.dividerKey, group.utcMillis, includeSeconds = true, rig))
+                addAll(group.entries)
+            }
+        }
     }
+
+    private fun divider(key: String, utcMillis: Long, includeSeconds: Boolean, rig: RigFrequencyState) =
+        MessageEntry(
+            key = key,
+            utcMillis = utcMillis,
+            text = formatPeriodTime(utcMillis, includeSeconds),
+            isDivider = true,
+            band = rig.bandNameAt(utcMillis),
+        )
 
     private fun addresses(msg: Ft8Message, base: String): Boolean =
         base.isNotBlank() && (QsoCallsign.baseCallsign(msg.plainCallsignTo) == base ||

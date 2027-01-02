@@ -108,10 +108,14 @@ internal fun QsoScreen(
             return@Column
         }
         val hz = preferences.tuning.rxHz
+        val sortOrder = preferences.decodeSortOrder
         val entries = remember(
-            rx.activeFt8Slots, contact.ownCall, contact.dxCall, contact.sent, hz, preferences.showWeakPrefix, reception,
+            rx.activeFt8Slots, contact.ownCall, contact.dxCall, contact.sent, hz,
+            sortOrder, preferences.showWeakPrefix, rig, reception,
         ) {
-            MessageFeed.monitor(rx.activeFt8Slots, contact, hz, preferences.showWeakPrefix, reception)
+            MessageFeed.monitor(
+                rx.activeFt8Slots, contact, hz, sortOrder, preferences.showWeakPrefix, rig, reception,
+            )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -129,7 +133,7 @@ internal fun QsoScreen(
                 } else {
                     DecodedMessageList(
                         entries, preferences, reception, rig, rx.activeMode.id.id, workedIndex, listSize,
-                        compact = true, qso = qso,
+                        qso = qso,
                     )
                 }
                 HorizontalDivider()

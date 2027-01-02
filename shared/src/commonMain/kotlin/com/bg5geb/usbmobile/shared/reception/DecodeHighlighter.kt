@@ -137,7 +137,7 @@ class DecodeHighlighter(
         slotUtcMillis: Long,
     ): DecodeColorRule? {
         // TODO: 接收引擎为每个时隙保存有效波段后，直接读取该快照。缺失历史时不能用换频后的波段填补断连空档。
-        val band = if (rig.history.isEmpty()) rig.effectiveBandName else rig.frequencyAt(slotUtcMillis)?.bandName.orEmpty()
+        val band = rig.bandNameAt(slotUtcMillis)
         val all = index.all
         val here = index.bandMode(band, effectiveMode)
 

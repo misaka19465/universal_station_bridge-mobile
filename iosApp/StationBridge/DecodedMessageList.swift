@@ -38,7 +38,6 @@ struct DecodedMessageList: View {
   let reception: ReceptionSession
   let rig: RigFrequencyState
   let mode: String
-  let compact: Bool
   let openDevice: (() -> Void)?
   let qso: Ft8QsoSession
   let openQso: () -> Void
@@ -55,14 +54,13 @@ struct DecodedMessageList: View {
 
   init(
     entries: [MessageEntry], reception: ReceptionSession, rig: RigFrequencyState,
-    mode: String, compact: Bool, openDevice: (() -> Void)?, qso: Ft8QsoSession,
+    mode: String, openDevice: (() -> Void)?, qso: Ft8QsoSession,
     openQso: @escaping () -> Void
   ) {
     self.entries = entries
     self.reception = reception
     self.rig = rig
     self.mode = mode
-    self.compact = compact
     self.openDevice = openDevice
     self.qso = qso
     self.openQso = openQso
@@ -76,8 +74,8 @@ struct DecodedMessageList: View {
     ScrollView {
       LazyVStack(spacing: 0) {
         ForEach(entries, id: \.key) { entry in
-          if entry.count > 0 {
-            TimeGroupDivider(utc: entry.utc, count: Int(entry.count))
+          if entry.isDivider {
+            TimeGroupDivider(time: entry.text, band: entry.band)
           } else {
             row(entry, highlighter: highlighter)
           }
@@ -136,8 +134,8 @@ struct DecodedMessageList: View {
     }
     let label = DecodeMessageRow(
       text: entry.text, highlight: highlight, snr: snr, timeSec: time, freqHz: freq,
-      dxcc: !compact && showDxcc ? highlight.entity?.localizedName : nil,
-      utc: compact ? entry.utc : nil, sent: entry.sent
+      dxcc: showDxcc ? highlight.entity?.localizedName : nil,
+      sent: entry.sent
     )
     if entry.canReply(ownCall: callsign) {
       let activate = { (start: Bool) in
@@ -187,21 +185,32 @@ struct DecodedMessageList: View {
 
 private struct TimeGroupDivider: View {
   @Environment(\.displayScale) private var displayScale
-  let utc: String
-  let count: Int
+  let time: String
+  let band: String
 
   var body: some View {
     HStack(spacing: 8) {
-      Rectangle().fill(Color(.separator)).frame(height: 1 / displayScale)
-      Text("\(utc) · \(count)")
+      Rectangle().fill(Color(.separator)).frame(width: 16, height: 1 / displayScale)
+      Text(time)
         .font(.caption.monospacedDigit().weight(.semibold))
         .foregroundStyle(.secondary)
-        .fixedSize()
-        .accessibilityAddTraits(.isHeader)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .fixedSize(horizontal: true, vertical: false)
       Rectangle().fill(Color(.separator)).frame(height: 1 / displayScale)
+      if !band.isEmpty {
+        Text(band)
+          .font(.caption.monospacedDigit().weight(.semibold))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .fixedSize()
+        Rectangle().fill(Color(.separator)).frame(width: 16, height: 1 / displayScale)
+      }
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 4)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -212,7 +221,6 @@ private struct DecodeMessageRow: View {
   let timeSec: Float
   let freqHz: Float
   let dxcc: String?
-  let utc: String?
   let sent: Bool
 
   @ScaledMetric(relativeTo: .caption) private var metricWidth: CGFloat = 32
@@ -236,8 +244,7 @@ private struct DecodeMessageRow: View {
     let drift = DecodeMath.shared.isClockDriftWarning(timeSec: timeSec)
     let hasDxcc = dxcc?.isEmpty == false
 
-    HStack(spacing: utc == nil ? 8 : 5) {
-      if let utc { Text(utc).foregroundStyle(metricColor).fixedSize() }
+    HStack(spacing: 8) {
       // NOTE: 主报文优先级高于次要 DXCC 实体名，确保窄屏或大动态字体下先压缩/省略 DXCC 而不截断呼号与信号报告。
       HStack(spacing: 0) {
         Text(text)
@@ -246,7 +253,7 @@ private struct DecodeMessageRow: View {
           .strikethrough(highlight.strike, color: contentColor)
           .foregroundStyle(contentColor)
           .truncationMode(.tail)
-          .lineLimit(utc == nil ? 1 : 2)
+          .lineLimit(1)
           .layoutPriority(2)
 
         if let marker = highlight.markerRgb {
@@ -280,14 +287,12 @@ private struct DecodeMessageRow: View {
         .frame(minWidth: metricWidth, alignment: .trailing)
         .layoutPriority(2)
 
-      if utc == nil {
-        Text(DecodeMath.shared.formatCompactDt(timeSec: timeSec))
-          .foregroundStyle(drift && highlight.backgroundRgb == nil ? Color.red : metricColor)
-          .fontWeight(drift ? .bold : .regular)
-          .fixedSize()
-          .frame(minWidth: metricWidth, alignment: .trailing)
-          .layoutPriority(2)
-      }
+      Text(DecodeMath.shared.formatCompactDt(timeSec: timeSec))
+        .foregroundStyle(drift && highlight.backgroundRgb == nil ? Color.red : metricColor)
+        .fontWeight(drift ? .bold : .regular)
+        .fixedSize()
+        .frame(minWidth: metricWidth, alignment: .trailing)
+        .layoutPriority(2)
     }
     .font(.caption.monospaced())
     .lineLimit(1)

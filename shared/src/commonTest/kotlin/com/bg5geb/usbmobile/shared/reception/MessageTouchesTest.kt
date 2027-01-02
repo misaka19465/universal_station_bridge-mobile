@@ -101,7 +101,7 @@ class MessageTouchesTest {
         val msg = checkNotNull(cq.message)
         for (barrier in listOf(
             row("JA1XYZ", "CQ", utc = 15000), row("JA1XYZ", "CQ", seq = 2),
-            MessageEntry("divider", 0, "", count = 2), MessageEntry("sent", 0, "", message = msg, sent = true),
+            MessageEntry("divider", 0, "01.01.70 00:00:00 UTC", isDivider = true), MessageEntry("sent", 0, "", message = msg, sent = true),
             MessageEntry("echo", 0, "", message = msg.copy(isOwnEcho = true)), row(own, "CQ"),
         )) assertSame(worked, hit(.99, bottom = barrier).target)
         slots = listOf(Ft8SlotRecord(15000, listOf(msg.copy(callsignTo = "K1ABC"))))
@@ -114,7 +114,7 @@ class MessageTouchesTest {
     fun insertionsKeepThePressedIdentityAndDistinctPayloadsNeverCombine() {
         fun rows(vararg messages: Ft8Message) = MessageFeed.decoded(
             ReceptionState(ft8Slots = listOf(Ft8SlotRecord(0, messages.toList()))),
-            DecodeMessageFilter.ALL, "", own, DecodeSortOrder.NEWEST_FIRST, false, null, null,
+            DecodeMessageFilter.ALL, "", own, DecodeSortOrder.NEWEST_FIRST, false, rig, null, null,
         ).drop(1)
         val original = checkNotNull(cq.message).copy(payload = byteArrayOf(1))
         val first = hit(.5, row = rows(original).single(), bottom = null)

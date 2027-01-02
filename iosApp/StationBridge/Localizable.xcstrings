@@ -5305,23 +5305,6 @@
         }
       }
     },
-    "%@ · %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · %lld"
-          }
-        }
-      }
-    },
     "About": {
       "extractionState": "manual",
       "localizations": {

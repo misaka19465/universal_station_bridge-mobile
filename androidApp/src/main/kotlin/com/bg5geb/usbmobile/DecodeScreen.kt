@@ -129,7 +129,7 @@ internal fun DecodeScreen(
 
     val flatItems = remember(
         receptionState.activeFt8Slots, receptionState.activeTextItems, activeMode.id,
-        activeFilter, searchQuery, ownCallsign, sortOrder, showWeakPrefix, showDxcc, reception, configuration,
+        activeFilter, searchQuery, ownCallsign, sortOrder, showWeakPrefix, showDxcc, rig, reception, configuration,
     ) {
         if (!isTextMode) emptyList() else MessageFeed.decoded(
             state = receptionState,
@@ -138,6 +138,7 @@ internal fun DecodeScreen(
             ownCallsign = ownCallsign,
             sortOrder = sortOrder,
             showWeakPrefix = showWeakPrefix,
+            rig = rig,
             reception = reception,
             resolveDxccLabel = if (showDxcc) { entity -> entity.localizedName(context) } else null,
         )

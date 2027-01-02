@@ -185,7 +185,7 @@ class StationBridgeAppTest {
         val mine = first.copy(callsignTo = "BG5GEB", callsignFrom = "K1ABC", extraInfo = "-12", freqHz = 1870f)
         val rx = ReceptionState(ft8Slots = listOf(Ft8SlotRecord(0L, listOf(first, other, mine))))
         val open = mutableStateOf(false)
-        val rig = RigFrequencyState()
+        val rig = RigFrequencyState(effectiveFreqHz = 14_074_000L)
         lateinit var preferences: AppPreferences
         lateinit var device: DeviceViewModel
         compose.activityRule.scenario.onActivity { activity ->
@@ -209,6 +209,8 @@ class StationBridgeAppTest {
             }
         }
         compose.runOnIdle { device.qso.setStation(preferences.callsign, preferences.grid) }
+        compose.onNodeWithText("01.01.70 00:00:00 UTC").assertIsDisplayed()
+        compose.onNodeWithText("20m").assertIsDisplayed()
         val row = compose.onNodeWithText("CQ JA1ABC PM95")
         row.performClick()
         compose.mainClock.advanceTimeBy(500)
@@ -221,6 +223,10 @@ class StationBridgeAppTest {
         row.performTouchInput { doubleClick() }
         compose.onNodeWithTag("dx_call").assertIsDisplayed()
         compose.onNodeWithText("PM95").assertIsDisplayed()
+        val japan = checkNotNull(DxccResolver.lookup("JA1ABC")).localizedName(compose.activity)
+        compose.onNodeWithText("01.01.70 00:00:00 UTC").assertIsDisplayed()
+        compose.onNodeWithText("20m").assertIsDisplayed()
+        compose.onNodeWithText("CQ JA1ABC PM95").assertTextEquals("CQ JA1ABC PM95", japan, "-08", "1200", "0.0")
         compose.onNodeWithText("BG5GEB K1ABC -12").assertIsDisplayed()
         compose.onNodeWithText("CQ HL2XYZ PM37").assertDoesNotExist()
         text(R.string.qso_device).assertIsDisplayed()
@@ -949,6 +955,7 @@ class StationBridgeAppTest {
         text(R.string.cancel).performClick()
 
         // Turning off DXCC removes the entity label from FT8 rows immediately.
+        compose.onNodeWithText("01.01.70 00:00:15 UTC").assertIsDisplayed()
         compose.runOnIdle { testPrefs.showDxcc = false }
         compose.onNodeWithText("CQ JA1ABC PM95").assertIsDisplayed()
             .assertTextEquals("CQ JA1ABC PM95", "-05", "1200", "+0.2")

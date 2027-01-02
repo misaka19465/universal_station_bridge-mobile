@@ -26,6 +26,7 @@ struct QsoView: View {
   let qso: Ft8QsoSession
   let contact: Ft8Contact
 
+  @AppStorage("decodeSortOrder") private var decodeSortOrderRaw = "NEWEST_FIRST"
   @AppStorage("showWeakPrefix") private var showWeakPrefix = false
   @Environment(\.dynamicTypeSize) private var typeSize
   private var audio = AudioTuning()
@@ -85,9 +86,10 @@ struct QsoView: View {
 
   @ViewBuilder
   private var monitor: some View {
+    let sortOrder = DecodeMath.shared.parseSortOrder(name: decodeSortOrderRaw)
     let entries = MessageFeed.shared.monitor(
       slots: receptionState.activeFt8Slots, contact: contact, rxHz: audio.value.rxHz,
-      showWeakPrefix: showWeakPrefix, reception: reception
+      sortOrder: sortOrder, showWeakPrefix: showWeakPrefix, rig: rig, reception: reception
     )
     if entries.isEmpty {
       Text(state.connection == .connected ? "No messages yet" : state.connection.label)
@@ -96,7 +98,7 @@ struct QsoView: View {
     } else {
       DecodedMessageList(
         entries: entries, reception: reception, rig: rig, mode: receptionState.activeMode.id.id,
-        compact: true, openDevice: nil, qso: qso, openQso: {}
+        openDevice: nil, qso: qso, openQso: {}
       )
     }
   }

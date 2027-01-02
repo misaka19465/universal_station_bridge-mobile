@@ -17,13 +17,23 @@
 package com.bg5geb.usbmobile.shared.qso
 
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.log.AdifBand
+import com.bg5geb.usbmobile.shared.log.AdifDateTime
+import com.bg5geb.usbmobile.shared.radio.FrequencyRecord
+import com.bg5geb.usbmobile.shared.radio.FrequencyRecordReason
 import com.bg5geb.usbmobile.shared.radio.FrequencySource
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
+import com.bg5geb.usbmobile.shared.bridge.RadioName
 import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
 import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 import com.bg5geb.usbmobile.shared.reception.Ft8SlotRecord
 import com.bg5geb.usbmobile.shared.reception.MessageFeed
+import com.bg5geb.usbmobile.shared.reception.ModeOutput
+import com.bg5geb.usbmobile.shared.reception.ModeResultKind
+import com.bg5geb.usbmobile.shared.reception.ReceptionModeDescriptor
+import com.bg5geb.usbmobile.shared.reception.ReceptionModeId
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
+import com.bg5geb.usbmobile.shared.reception.TextDecodeItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -136,21 +146,100 @@ class Ft8ContactTest {
                 nearby, sequenceId = 3),
             Ft8SlotRecord(0, listOf(off), sequenceId = 2),
         )
+        val rig = RigFrequencyState(effectiveFreqHz = 14_074_000L)
         val sent = target.message().copy(freqHz = 1930f, utcMillis = 15_000)
-        val focus = MessageFeed.monitor(slots, target.copy(sent = listOf(sent)), 1000, false, null)
-        assertEquals(listOf(cq, mine, callingDx, secondary, portable, mention, edge, otherSide, sent), focus.map { it.message })
+        val focus = MessageFeed.monitor(
+            slots, target.copy(sent = listOf(sent)), 1000, DecodeSortOrder.NEWEST_FIRST,
+            showWeakPrefix = false, rig = rig, reception = null,
+        )
+        assertEquals(2, focus.count { it.isDivider })
+        assertTrue(focus.first().isDivider)
+        assertEquals("01.01.70 00:00:30 UTC", focus.first().text)
+        assertEquals("20m", focus.first().band)
+        assertEquals(listOf(cq, mine, callingDx, secondary, portable, mention, edge, otherSide, sent), focus.filterNot { it.isDivider }.map { it.message })
         assertTrue(focus.last().sent)
+        val oldestFocus = MessageFeed.monitor(
+            slots, target.copy(sent = listOf(sent)), 1000, DecodeSortOrder.OLDEST_FIRST,
+            showWeakPrefix = false, rig = rig, reception = null,
+        )
+        assertEquals(2, oldestFocus.count { it.isDivider })
+        assertEquals("01.01.70 00:00:15 UTC", oldestFocus.first().text)
+        assertEquals(listOf(sent, cq, mine, callingDx, secondary, portable, mention, edge, otherSide), oldestFocus.filterNot { it.isDivider }.map { it.message })
         fun decoded(filter: DecodeMessageFilter, query: String) = MessageFeed.decoded(
             ReceptionState(ft8Slots = slots), filter, query, station.ownCall, DecodeSortOrder.NEWEST_FIRST,
-            false, null, null,
+            false, rig, null, null,
         )
         val filtered = decoded(DecodeMessageFilter.CQ, "ja3")
-        assertEquals(1, filtered.first().count)
+        assertTrue(filtered.first().isDivider)
+        assertEquals("01.01.70 00:00:30 UTC", filtered.first().text)
+        assertEquals("20m", filtered.first().band)
         assertEquals(edge, filtered.last().message)
         assertEquals(filtered.last().key, focus.single { it.message == edge }.key)
-        assertEquals(2, decoded(DecodeMessageFilter.CQ, "hl2").count { it.count > 0 })
+        assertEquals(2, decoded(DecodeMessageFilter.CQ, "hl2").count { it.isDivider })
         assertEquals(mine, decoded(DecodeMessageFilter.TO_ME, "").last().message)
         assertTrue(decoded(DecodeMessageFilter.ALL, "").none { it.sent })
+    }
+
+    @Test
+    fun periodDividersMatchJtdxDateUtcBandAndFollowHistoryAndSortOrder() {
+        val t0 = assertNotNull(AdifDateTime.toEpochMillis("20270102", "123400"))
+        val t1 = t0 + 15_000L
+        val t2 = t0 + 30_000L
+        val rig = RigFrequencyState(
+            effectiveFreqHz = 7_074_000L,
+            history = listOf(
+                FrequencyRecord(2L, 7_074_000L, AdifBand.fromFreqHz(7_074_000L), FrequencySource.RIG, RadioName.IC7000, t2, FrequencyRecordReason.RIG_SET_CONFIRMED),
+                FrequencyRecord(1L, 14_074_000L, AdifBand.fromFreqHz(14_074_000L), FrequencySource.RIG, RadioName.IC7000, t0, FrequencyRecordReason.RIG_READBACK, validUntilUtcMillis = t1),
+            ),
+        )
+        val rx0 = cq.copy(utcMillis = t0)
+        val rx2 = mine.copy(callsignFrom = target.dxCall, utcMillis = t2, freqHz = 1200f)
+        val tx1 = target.message().copy(utcMillis = t1, freqHz = 1900f)
+        val tx2 = target.message().copy(utcMillis = t2, freqHz = 1900f)
+        val slots = listOf(
+            Ft8SlotRecord(t2, listOf(rx2), sequenceId = 2L),
+            Ft8SlotRecord(t0, listOf(rx0), sequenceId = 1L),
+        )
+
+        val newest = MessageFeed.monitor(
+            slots, target.copy(sent = listOf(tx1, tx2)), 1200, DecodeSortOrder.NEWEST_FIRST,
+            showWeakPrefix = false, rig = rig, reception = null,
+        )
+        assertEquals(
+            listOf(
+                "02.01.27 12:34:30 UTC" to "40m",
+                "02.01.27 12:34:15 UTC" to "",
+                "02.01.27 12:34:00 UTC" to "20m",
+            ),
+            newest.filter { it.isDivider }.map { it.text to it.band },
+        )
+        val oldest = MessageFeed.monitor(
+            slots, target.copy(sent = listOf(tx1, tx2)), 1200, DecodeSortOrder.OLDEST_FIRST,
+            showWeakPrefix = false, rig = rig, reception = null,
+        )
+        assertEquals(
+            listOf(
+                "02.01.27 12:34:00 UTC" to "20m",
+                "02.01.27 12:34:15 UTC" to "",
+                "02.01.27 12:34:30 UTC" to "40m",
+            ),
+            oldest.filter { it.isDivider }.map { it.text to it.band },
+        )
+
+        val jt65Id = ReceptionModeId("JT65")
+        val jt65Mode = ReceptionModeDescriptor(jt65Id, "JT65", 60, ModeResultKind.TEXT_MESSAGES, supportsTransmit = false)
+        val jt65State = ReceptionState(
+            activeModeId = jt65Id,
+            availableModes = listOf(jt65Mode),
+            modeOutputs = mapOf(jt65Id to ModeOutput.TextOutput(listOf(TextDecodeItem(t0, "CQ JA1ABC PM95")))),
+        )
+        val jt65Div = MessageFeed.decoded(
+            jt65State, DecodeMessageFilter.ALL, "", station.ownCall, DecodeSortOrder.NEWEST_FIRST,
+            showWeakPrefix = false, rig = rig, reception = null, resolveDxccLabel = null,
+        ).first()
+        assertTrue(jt65Div.isDivider)
+        assertEquals("02.01.27 12:34 UTC", jt65Div.text)
+        assertEquals("20m", jt65Div.band)
     }
 
     @Test

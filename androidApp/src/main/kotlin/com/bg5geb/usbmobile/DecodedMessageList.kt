@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -112,7 +113,6 @@ internal fun DecodedMessageList(
     mode: String,
     workedIndex: QsoWorkedIndex?,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
     openDevice: (() -> Unit)? = null,
     qso: Ft8QsoSession? = null,
     openQso: () -> Unit = {},
@@ -159,11 +159,11 @@ internal fun DecodedMessageList(
         modifier = modifier.messageTouchInput(
             list, qso, entries, highlighter, ownCallsign, { highlighted = it }, ::inspect, ::reply,
         ),
-        contentPadding = PaddingValues(top = 4.dp, bottom = if (compact) 4.dp else 16.dp),
+        contentPadding = PaddingValues(vertical = 4.dp),
     ) {
         items(entries, key = { it.key }) { entry ->
-            if (entry.count > 0) {
-                TimeGroupDivider(entry.utc, entry.count)
+            if (entry.isDivider) {
+                TimeGroupDivider(entry.text, entry.band)
                 return@items
             }
             val msg = entry.message
@@ -181,8 +181,7 @@ internal fun DecodedMessageList(
             }
             DecodeMessageRow(
                 text = entry.text, highlight = highlight, snr = snr, timeSec = time, freqHz = freq,
-                dxcc = if (!compact && preferences.showDxcc) highlight.entity?.localizedName(context) else null,
-                utc = if (compact) entry.utc else null,
+                dxcc = if (preferences.showDxcc) highlight.entity?.localizedName(context) else null,
                 sent = entry.sent,
                 highlighted = highlighted == entry.key,
                 armed = armed,
@@ -211,23 +210,36 @@ internal fun DecodedMessageList(
 }
 
 @Composable
-private fun TimeGroupDivider(utc: String, count: Int) {
+private fun TimeGroupDivider(time: String, band: String) {
+    val style = MaterialTheme.typography.labelMedium
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) { heading() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        HorizontalDivider(Modifier.weight(1f))
+        HorizontalDivider(Modifier.width(16.dp))
         Text(
-            text = stringResource(R.string.decode_time_group, utc, count),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium,
+            text = time,
+            color = color,
+            style = style,
             fontFamily = FontFamily.Monospace,
-            modifier = Modifier.semantics { heading() },
+            maxLines = 1,
         )
         HorizontalDivider(Modifier.weight(1f))
+        if (band.isNotEmpty()) {
+            Text(
+                text = band,
+                color = color,
+                style = style,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
+            HorizontalDivider(Modifier.width(16.dp))
+        }
     }
 }
 
@@ -239,7 +251,6 @@ private fun DecodeMessageRow(
     timeSec: Float,
     freqHz: Float,
     dxcc: String?,
-    utc: String?,
     sent: Boolean,
     highlighted: Boolean,
     armed: Boolean,
@@ -296,11 +307,8 @@ private fun DecodeMessageRow(
             .minimumInteractiveComponentSize()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (utc == null) 8.dp else 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (utc != null) {
-            Text(utc, style = metricStyle, color = metricColor, maxLines = 1)
-        }
         MessageWithTrailingLabel(
             modifier = Modifier.weight(1f),
             spacing = 8.dp,
@@ -314,8 +322,8 @@ private fun DecodeMessageRow(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = if (highlight.bold) FontWeight.Bold else FontWeight.Normal,
                         textDecoration = if (highlight.strike) TextDecoration.LineThrough else TextDecoration.None,
-                        maxLines = if (utc == null) 1 else 2,
-                        softWrap = utc != null,
+                        maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                     highlight.markerRgb?.let {
@@ -330,8 +338,8 @@ private fun DecodeMessageRow(
                         color = metricColor,
                         style = MaterialTheme.typography.labelMedium,
                         textAlign = TextAlign.End,
-                        maxLines = if (utc == null) 1 else 2,
-                        softWrap = utc != null,
+                        maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -354,7 +362,7 @@ private fun DecodeMessageRow(
             maxLines = 1,
             modifier = Modifier.widthIn(min = metricWidth),
         )
-        if (utc == null) Text(
+        Text(
             text = DecodeMath.formatCompactDt(timeSec),
             color = if (drift && highlight.backgroundRgb == null) colors.error else metricColor,
             style = metricStyle,
