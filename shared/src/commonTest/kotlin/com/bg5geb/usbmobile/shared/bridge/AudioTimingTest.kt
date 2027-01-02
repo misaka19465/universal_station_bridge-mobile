@@ -17,13 +17,24 @@
 package com.bg5geb.usbmobile.shared.bridge
 
 import com.bg5geb.usbmobile.shared.ft8.Ft8AudioPipeline
+import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.qso.Ft8Problem
+import com.bg5geb.usbmobile.shared.qso.Ft8QsoSession
+import com.bg5geb.usbmobile.shared.qso.Ft8Tuning
+import com.bg5geb.usbmobile.shared.radio.FrequencySource
+import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
+import com.bg5geb.usbmobile.shared.reception.Ft8SlotRecord
+import com.bg5geb.usbmobile.shared.reception.ReceptionState
 import io.ktor.websocket.Frame
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -94,6 +105,133 @@ class AudioTimingTest {
         } finally {
             session.close()
             session.awaitClosed()
+        }
+    }
+
+    private fun TestScope.keepReceiving(device: DeviceSession, audio: Audio) = backgroundScope.launch {
+        // NOTE: 等待下次发射期间也必须像真实设备一样持续送入 RX 数据，否则音频连接会超时。
+        while (true) {
+            delay(10)
+            val t = testScheduler.currentTime
+            if (device.currentState.direction == Direction.RX) {
+                audio.replies.send(capturePacket(ShortArray(BLOCK_SAMPLES), 1, t * 48, 3_000_000 + t * 1000))
+            }
+        }
+    }
+
+    @Test
+    fun dxRetunesQueuedWaveformOnlyWhenLinkedAndMaintainsThePlannedStart() = runTest {
+        connected { device, audio, control ->
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val rx = MutableStateFlow(ReceptionState())
+            val radio = MutableStateFlow(
+                RigFrequencyState(active = true, source = FrequencySource.RIG, effectiveFreqHz = 14_074_000L),
+            )
+            val encoded = mutableListOf<Float>()
+            val session = Ft8QsoSession(device, rx, radio, dispatcher, dispatcher,
+                sender = { it.plainCallsignFrom }, clock = { 15_000 + testScheduler.currentTime },
+                encode = { encoded += it.freqHz; ShortArray(606720) },
+            )
+            val stream = keepReceiving(device, audio)
+            var tuning = Ft8Tuning(1200, 1900, false, true, 3500)
+            val follow = session.observeDx({ tuning }) { tuning = it }
+            fun receive(sequence: Long, hz: Int) {
+                val message = Ft8Message(callsignTo = "CQ", callsignFrom = "JA1ABC", freqHz = hz.toFloat())
+                rx.value = ReceptionState(ft8Slots = listOf(Ft8SlotRecord(sequence * 15_000, listOf(message), sequenceId = sequence)))
+                runCurrent()
+            }
+            try {
+                device.state.first { it.direction == Direction.RX }
+                session.setStation("BG5GEB", "OL97")
+                session.setTarget("JA1ABC", "PM95")
+                session.start(tuning)
+                runCurrent()
+                receive(1, 1360)
+                assertEquals(1360, tuning.rxHz)
+                assertEquals(1900, tuning.txHz)
+                assertEquals(listOf(1900f), encoded)
+                session.stop()
+                runCurrent()
+                tuning = tuning.toggleLink()
+                session.start(tuning)
+                runCurrent()
+                receive(2, 1490)
+                assertEquals(1490, tuning.rxHz)
+                assertEquals(1490, tuning.txHz)
+                assertEquals(listOf(1900f, 1360f, 1490f), encoded)
+                advanceTimeBy(30_000)
+                assertFalse(control.pressed)
+                assertEquals(1490f, session.currentState.sent.single().freqHz)
+                assertEquals(30_000L, session.currentState.sent.single().utcMillis)
+            } finally {
+                follow.cancel()
+                stream.cancel()
+                session.close()
+            }
+        }
+    }
+
+    @Test
+    fun qsoCancelsOnDialChangeOrStopAndOnlyRecordsCompletedPlayback() = runTest {
+        connected { device, audio, control ->
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val rx = MutableStateFlow(ReceptionState())
+            val radio = MutableStateFlow(
+                RigFrequencyState(active = true, source = FrequencySource.RIG, effectiveFreqHz = 14_074_000L),
+            )
+            val tuning = Ft8Tuning(1200, 1900, false, true, 3500)
+            var expected = "CQ BG5GEB OL97"
+            val session = Ft8QsoSession(device, rx, radio, dispatcher, dispatcher,
+                sender = { it.plainCallsignFrom }, clock = { 15_000 + testScheduler.currentTime },
+                encode = {
+                    assertEquals(expected, it.formattedText())
+                    assertEquals(1900f, it.freqHz)
+                    ShortArray(606720)
+                },
+            )
+            val stream = keepReceiving(device, audio)
+            try {
+                device.state.first { it.direction == Direction.RX }
+                session.setStation("bg5geb", "ol97")
+                session.start(tuning)
+                runCurrent()
+                assertTrue(session.currentState.armed)
+                radio.value = radio.value.copy(effectiveFreqHz = 7_074_000L)
+                runCurrent()
+                assertFalse(session.currentState.armed)
+                assertEquals(Ft8Problem.INTERRUPTED, session.currentState.problem)
+                session.start(tuning)
+                runCurrent()
+                session.stop()
+                advanceTimeBy(16_000)
+                assertFalse(control.pressed)
+                assertTrue(audio.sentAt.isEmpty())
+                assertTrue(session.currentState.sent.isEmpty())
+                session.start(tuning)
+                advanceTimeBy(30_000)
+                assertTrue(control.pressed)
+                session.stop()
+                runCurrent()
+                assertFalse(control.pressed)
+                assertTrue(session.currentState.sent.isEmpty())
+                session.start(tuning)
+                advanceTimeBy(45_000)
+                assertFalse(session.currentState.armed)
+                assertFalse(control.pressed)
+                assertEquals(90_000L, session.currentState.sent.single().utcMillis)
+                session.selectCustom("tnx 73")
+                expected = "TNX 73"
+                assertFalse(session.currentState.armed)
+                session.start(tuning)
+                advanceTimeBy(45_000)
+                assertFalse(session.currentState.armed)
+                assertFalse(control.pressed)
+                assertEquals(listOf("CQ BG5GEB OL97", expected), session.currentState.sent.map { it.formattedText() })
+                assertEquals(0, session.currentState.sent.last().i3)
+            } finally {
+                stream.cancel()
+                session.close()
+            }
         }
     }
 

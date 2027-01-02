@@ -16,16 +16,12 @@
 
 package com.bg5geb.usbmobile
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -40,27 +36,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,36 +63,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.Reception
 import com.bg5geb.usbmobile.shared.bridge.SessionState
-import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import com.bg5geb.usbmobile.shared.log.QsoWorkedIndex
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 import com.bg5geb.usbmobile.shared.reception.DecodeFilterCounts
-import com.bg5geb.usbmobile.shared.reception.DecodeHighlight
-import com.bg5geb.usbmobile.shared.reception.DecodeHighlighter
 import com.bg5geb.usbmobile.shared.reception.DecodeMath
 import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
 import com.bg5geb.usbmobile.shared.reception.ModeOutput
@@ -114,46 +90,9 @@ import com.bg5geb.usbmobile.shared.reception.ReceptionModeDescriptor
 import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
 import com.bg5geb.usbmobile.shared.reception.ReceptionStatus
-import com.bg5geb.usbmobile.shared.reception.SnrQuality
-import com.bg5geb.usbmobile.shared.reception.TextDecodeItem
-import com.bg5geb.usbmobile.shared.reception.formatUtcTime
+import com.bg5geb.usbmobile.shared.reception.MessageFeed
+import com.bg5geb.usbmobile.shared.reception.MessageEntry
 
-private data class InspectedMessage(
-    val text: String,
-    val utc: String,
-    val from: String,
-    val to: String,
-    val dxcc: String,
-    val grid: String,
-    val snr: String,
-    val dt: String,
-    val freq: String,
-)
-
-private sealed interface DecodeListItem {
-    val key: String
-
-    data class TimeDivider(
-        override val key: String,
-        val utc: String,
-        val count: Int,
-    ) : DecodeListItem
-
-    data class Ft8Row(
-        override val key: String,
-        val slotUtcMillis: Long,
-        val message: Ft8Message,
-        val formatted: String,
-    ) : DecodeListItem
-
-    data class TextRow(
-        override val key: String,
-        val formattedUtc: String,
-        val item: TextDecodeItem,
-    ) : DecodeListItem
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DecodeScreen(
     state: SessionState,
@@ -164,11 +103,11 @@ internal fun DecodeScreen(
     rig: RigFrequencyState,
     onSelectFrequency: (Long) -> Unit,
     workedIndex: QsoWorkedIndex?,
+    onReply: ((MessageEntry, Boolean) -> Unit)? = null,
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     val activeMode = receptionState.activeMode
-    var inspected by remember(activeMode.id) { mutableStateOf<InspectedMessage?>(null) }
 
     val isTextMode = activeMode.resultKind == ModeResultKind.TEXT_MESSAGES
     val isFt8 = receptionState.activeIsFt8
@@ -179,12 +118,6 @@ internal fun DecodeScreen(
     val showWeakPrefix = preferences.showWeakPrefix
     val sortOrder = preferences.decodeSortOrder
     val activeFilter = preferences.decodeFilter
-    val palette = preferences.decodeColors
-    val dark = isDarkPalette()
-    val highlighter = remember(palette, dark, ownCallsign, workedIndex, rig.effectiveBandName, rig.history, activeMode.id) {
-        DecodeHighlighter(palette, dark, ownCallsign, workedIndex, rig, activeMode.id.id)
-    }
-
     val filterCounts = remember(receptionState.activeFt8Slots, receptionState.activeTextItems, isFt8, isTextMode, ownCallsign) {
         when {
             !isTextMode -> DecodeFilterCounts()
@@ -193,21 +126,12 @@ internal fun DecodeScreen(
         }
     }
 
-    val filteredFt8Slots = remember(
-        receptionState.activeFt8Slots,
-        isFt8,
-        activeFilter,
-        searchQuery,
-        ownCallsign,
-        sortOrder,
-        showWeakPrefix,
-        showDxcc,
-        reception,
-        configuration,
+    val flatItems = remember(
+        receptionState.activeFt8Slots, receptionState.activeTextItems, activeMode.id,
+        activeFilter, searchQuery, ownCallsign, sortOrder, showWeakPrefix, showDxcc, reception, configuration,
     ) {
-        if (!isFt8) emptyList()
-        else DecodeMath.filterFt8Slots(
-            slots = receptionState.activeFt8Slots,
+        if (!isTextMode) emptyList() else MessageFeed.decoded(
+            state = receptionState,
             filter = activeFilter,
             query = searchQuery,
             ownCallsign = ownCallsign,
@@ -216,72 +140,6 @@ internal fun DecodeScreen(
             reception = reception,
             resolveDxccLabel = if (showDxcc) { entity -> entity.localizedName(context) } else null,
         )
-    }
-
-    val filteredTextSlots = remember(
-        receptionState.activeTextItems,
-        isTextMode,
-        isFt8,
-        activeFilter,
-        searchQuery,
-        ownCallsign,
-        sortOrder,
-    ) {
-        if (!isTextMode || isFt8) emptyList()
-        else DecodeMath.filterTextItems(
-            items = receptionState.activeTextItems,
-            filter = activeFilter,
-            query = searchQuery,
-            ownCallsign = ownCallsign,
-            sortOrder = sortOrder,
-        )
-    }
-
-    val flatItems = remember(filteredFt8Slots, filteredTextSlots, isFt8, isTextMode, showWeakPrefix, reception) {
-        buildList {
-            if (isFt8) {
-                for (group in filteredFt8Slots) {
-                    add(
-                        DecodeListItem.TimeDivider(
-                            key = "div_ft8_${group.sequenceId}",
-                            utc = group.formattedSlotUtc,
-                            count = group.messages.size,
-                        )
-                    )
-                    group.messages.forEachIndexed { idx, msg ->
-                        val formatted = reception?.formatMessage(msg, showWeakPrefix)
-                            ?: msg.formattedText(showWeakPrefix = showWeakPrefix)
-                        add(
-                            DecodeListItem.Ft8Row(
-                                key = "ft8_${group.sequenceId}_$idx",
-                                slotUtcMillis = group.slotUtcMillis,
-                                message = msg,
-                                formatted = formatted,
-                            )
-                        )
-                    }
-                }
-            } else if (isTextMode) {
-                for (group in filteredTextSlots) {
-                    add(
-                        DecodeListItem.TimeDivider(
-                            key = "div_txt_${group.slotUtcMillis}",
-                            utc = group.formattedSlotUtc,
-                            count = group.items.size,
-                        )
-                    )
-                    group.items.forEachIndexed { idx, item ->
-                        add(
-                            DecodeListItem.TextRow(
-                                key = "txt_${group.slotUtcMillis}_$idx",
-                                formattedUtc = group.formattedSlotUtc,
-                                item = item,
-                            )
-                        )
-                    }
-                }
-            }
-        }
     }
 
     val hasAnyResults = receptionState.activeModeHasResults
@@ -385,99 +243,13 @@ internal fun DecodeScreen(
                 }
             }
 
-            flatItems.isNotEmpty() -> {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-                ) {
-                    items(
-                        items = flatItems,
-                        key = { it.key },
-                    ) { entry ->
-                        when (entry) {
-                            is DecodeListItem.TimeDivider -> {
-                                TimeGroupDivider(
-                                    utc = entry.utc,
-                                    count = entry.count,
-                                )
-                            }
-                            is DecodeListItem.Ft8Row -> {
-                                val highlight = remember(highlighter, entry, reception) {
-                                    highlighter.ft8(entry.message, entry.slotUtcMillis, reception)
-                                }
-                                val dxccDisplay = if (showDxcc) {
-                                    highlight.entity?.let { entity ->
-                                        entity.labelRes()?.let { stringResource(it) } ?: entity.primaryPrefix
-                                    }
-                                } else {
-                                    null
-                                }
-                                DecodeMessageRow(
-                                    text = entry.formatted,
-                                    highlight = highlight,
-                                    snr = entry.message.snr,
-                                    timeSec = entry.message.timeSec,
-                                    freqHz = entry.message.freqHz,
-                                    dxcc = dxccDisplay,
-                                    onClick = {
-                                        val msg = entry.message
-                                        inspected = InspectedMessage(
-                                            text = entry.formatted,
-                                            utc = formatUtcTime(entry.slotUtcMillis),
-                                            from = reception?.resolveSenderCallsign(msg) ?: msg.plainCallsignFrom,
-                                            to = if (msg.isCq) {
-                                                msg.callsignTo
-                                            } else {
-                                                listOf(msg.plainCallsignTo, msg.plainDxCallTo2)
-                                                    .filter { it.isNotEmpty() }
-                                                    .joinToString(" / ")
-                                            },
-                                            dxcc = highlight.entity?.detailLabel(context).orEmpty(),
-                                            grid = msg.maidenGrid,
-                                            snr = DecodeMath.formatSnr(msg.snr),
-                                            dt = DecodeMath.formatDt(msg.timeSec),
-                                            freq = DecodeMath.formatFreqHz(msg.freqHz),
-                                        )
-                                    },
-                                )
-                            }
-                            is DecodeListItem.TextRow -> {
-                                DecodeMessageRow(
-                                    text = entry.item.text,
-                                    highlight = remember(highlighter, entry) { highlighter.text(entry.item) },
-                                    snr = entry.item.snr,
-                                    timeSec = entry.item.timeSec,
-                                    freqHz = entry.item.freqHz,
-                                    onClick = {
-                                        val item = entry.item
-                                        inspected = InspectedMessage(
-                                            text = item.text,
-                                            utc = entry.formattedUtc,
-                                            from = item.callsignFrom,
-                                            to = item.callsignTo,
-                                            dxcc = "",
-                                            grid = "",
-                                            snr = DecodeMath.formatSnr(item.snr),
-                                            dt = DecodeMath.formatDt(item.timeSec),
-                                            freq = DecodeMath.formatFreqHz(item.freqHz),
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    if (state.connection != Connection.CONNECTED) {
-                        item(key = "offline_cta") {
-                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                                Button(onClick = openDevice, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.go_device))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            flatItems.isNotEmpty() -> DecodedMessageList(
+                entries = flatItems, preferences = preferences, reception = reception,
+                rig = rig, mode = activeMode.id.id, workedIndex = workedIndex,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                openDevice = openDevice.takeIf { state.connection != Connection.CONNECTED },
+                onReply = onReply,
+            )
 
             hasAnyResults && !hasFilteredResults -> {
                 FilteredEmptyState(
@@ -504,15 +276,6 @@ internal fun DecodeScreen(
         }
     }
 
-    inspected?.let { detail ->
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { inspected = null },
-            sheetState = sheetState,
-        ) {
-            MessageDetailSheetContent(detail) { inspected = null }
-        }
-    }
 }
 
 @Composable
@@ -593,196 +356,6 @@ private fun DecodeFilterBar(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun TimeGroupDivider(utc: String, count: Int) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        HorizontalDivider(Modifier.weight(1f))
-        Text(
-            text = stringResource(R.string.decode_time_group, utc, count),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.semantics { heading() },
-        )
-        HorizontalDivider(Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun DecodeMessageRow(
-    text: String,
-    highlight: DecodeHighlight,
-    snr: Int,
-    timeSec: Float,
-    freqHz: Float,
-    dxcc: String? = null,
-    onClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val ink = highlight.textRgb?.decodeColor()
-    val contentColor = ink ?: colors.onSurface
-    val metricColor = ink ?: colors.onSurfaceVariant
-    val metricStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
-    val fontScale = LocalDensity.current.fontScale
-    val metricWidth = 32.dp * fontScale
-    val quality = DecodeMath.classifySnr(snr)
-    val drift = DecodeMath.isClockDriftWarning(timeSec)
-    val description = if (!dxcc.isNullOrEmpty()) {
-        stringResource(
-            R.string.decode_message_description_with_dxcc,
-            text,
-            dxcc,
-            DecodeMath.formatSnr(snr),
-            DecodeMath.formatFreqHz(freqHz),
-            DecodeMath.formatDt(timeSec),
-        )
-    } else {
-        stringResource(
-            R.string.decode_message_description,
-            text,
-            DecodeMath.formatSnr(snr),
-            DecodeMath.formatFreqHz(freqHz),
-            DecodeMath.formatDt(timeSec),
-        )
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(highlight.backgroundRgb?.decodeColor() ?: Color.Transparent)
-            .semantics { contentDescription = description }
-            .clickable(role = Role.Button, onClick = onClick)
-            .minimumInteractiveComponentSize()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        MessageWithTrailingLabel(
-            modifier = Modifier.weight(1f),
-            spacing = 8.dp,
-            primary = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = text,
-                        modifier = Modifier.weight(1f, fill = false),
-                        color = contentColor,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = if (highlight.bold) FontWeight.Bold else FontWeight.Normal,
-                        textDecoration = if (highlight.strike) TextDecoration.LineThrough else TextDecoration.None,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    highlight.markerRgb?.let {
-                        Spacer(Modifier.size(8.dp).background(it.decodeColor(), CircleShape))
-                    }
-                }
-            },
-            trailing = if (!dxcc.isNullOrEmpty()) {
-                {
-                    Text(
-                        text = dxcc,
-                        color = metricColor,
-                        style = MaterialTheme.typography.labelMedium,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            } else {
-                null
-            },
-        )
-        Text(
-            text = DecodeMath.formatCompactSnr(snr),
-            color = if (quality == SnrQuality.STRONG || quality == SnrQuality.GOOD) contentColor else metricColor,
-            style = metricStyle,
-            fontWeight = if (quality == SnrQuality.STRONG) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-        )
-        Text(
-            text = DecodeMath.formatCompactFreq(freqHz),
-            color = metricColor,
-            style = metricStyle,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.widthIn(min = metricWidth),
-        )
-        Text(
-            text = DecodeMath.formatCompactDt(timeSec),
-            color = if (drift && highlight.backgroundRgb == null) colors.error else metricColor,
-            style = metricStyle,
-            fontWeight = if (drift) FontWeight.Bold else FontWeight.Medium,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            modifier = Modifier.widthIn(min = metricWidth),
-        )
-    }
-}
-
-@Composable
-private fun MessageWithTrailingLabel(
-    modifier: Modifier = Modifier,
-    spacing: Dp = 8.dp,
-    minTrailingWidth: Dp = 24.dp,
-    primary: @Composable () -> Unit,
-    trailing: (@Composable () -> Unit)?,
-) {
-    Layout(
-        content = {
-            primary()
-            trailing?.invoke()
-        },
-        modifier = modifier,
-    ) { measurables, constraints ->
-        val spacingPx = spacing.roundToPx()
-        val minTrailingPx = minTrailingWidth.roundToPx()
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        // NOTE: 优先保证主 FT8 报文完整显示，剩余空间足够时再右对齐展示 DXCC 实体名，避免窄屏或大字号下截断呼号与信号报告。
-        val primaryPlaceable = measurables[0].measure(loose.copy(maxWidth = constraints.maxWidth))
-        val trailingMeasurable = measurables.getOrNull(1)
-        val trailingPlaceable = if (trailingMeasurable != null) {
-            if (!constraints.hasBoundedWidth) {
-                trailingMeasurable.measure(loose)
-            } else {
-                val remaining = constraints.maxWidth - primaryPlaceable.width - spacingPx
-                if (remaining >= minTrailingPx) {
-                    trailingMeasurable.measure(loose.copy(maxWidth = remaining))
-                } else {
-                    null
-                }
-            }
-        } else {
-            null
-        }
-        val height = maxOf(primaryPlaceable.height, trailingPlaceable?.height ?: 0)
-            .coerceIn(constraints.minHeight, constraints.maxHeight)
-        val contentWidth = primaryPlaceable.width + (trailingPlaceable?.let { spacingPx + it.width } ?: 0)
-        val width = if (constraints.hasFixedWidth) {
-            constraints.maxWidth
-        } else {
-            contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
-        }
-        layout(width, height) {
-            primaryPlaceable.placeRelative(0, Alignment.CenterVertically.align(primaryPlaceable.height, height))
-            if (trailingPlaceable != null) {
-                trailingPlaceable.placeRelative(
-                    x = width - trailingPlaceable.width,
-                    y = Alignment.CenterVertically.align(trailingPlaceable.height, height),
-                )
-            }
         }
     }
 }
@@ -1017,94 +590,5 @@ private fun ReceptionEmptyState(
                 Text(stringResource(R.string.go_device))
             }
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MessageDetailSheetContent(
-    detail: InspectedMessage,
-    onClose: () -> Unit,
-) {
-    val context = LocalContext.current
-    var copied by remember(detail) { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            stringResource(R.string.message_detail),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.semantics { heading() },
-        )
-
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                detail.text,
-                modifier = Modifier.padding(16.dp),
-                style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DetailFieldRow(R.string.field_utc, detail.utc)
-            if (detail.from.isNotEmpty()) DetailFieldRow(R.string.field_from, detail.from)
-            if (detail.to.isNotEmpty()) DetailFieldRow(R.string.field_to, detail.to)
-            if (detail.dxcc.isNotEmpty()) DetailFieldRow(R.string.field_dxcc, detail.dxcc)
-            if (detail.grid.isNotEmpty()) DetailFieldRow(R.string.field_grid, detail.grid)
-            DetailFieldRow(R.string.field_snr, detail.snr)
-            if (detail.dt != "--") DetailFieldRow(R.string.field_dt, detail.dt)
-            if (detail.freq != "--") DetailFieldRow(R.string.field_freq, detail.freq)
-        }
-
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Button(
-                onClick = {
-                    val cm = context.getSystemService(ClipboardManager::class.java)
-                    cm?.setPrimaryClip(ClipData.newPlainText("decoded_message", detail.text))
-                    copied = true
-                },
-            ) {
-                Text(stringResource(if (copied) R.string.message_copied else R.string.copy_message))
-            }
-            OutlinedButton(onClick = onClose) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DetailFieldRow(label: Int, value: String) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            stringResource(label),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-            fontWeight = FontWeight.Medium,
-        )
     }
 }

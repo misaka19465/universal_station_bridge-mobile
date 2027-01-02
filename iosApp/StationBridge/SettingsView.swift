@@ -39,8 +39,7 @@ struct SettingsView: View {
   @AppStorage("decodeSortOrder") private var decodeSortOrderRaw = "NEWEST_FIRST"
   @AppStorage("showDxcc") private var showDxcc = true
   @AppStorage("showWeakPrefix") private var showWeakPrefix = false
-  @AppStorage("sameFrequency") private var sameFrequency = false
-  @AppStorage("holdTx") private var holdTx = false
+  private var audio = AudioTuning()
   @StateObject private var logbook = LogbookController()
 
   var body: some View {
@@ -76,8 +75,13 @@ struct SettingsView: View {
         }
         Toggle("Show DXCC", isOn: $showDxcc)
         Toggle("Mark weak signals (*)", isOn: $showWeakPrefix)
-        Toggle("Reply on the same frequency", isOn: $sameFrequency)
-        Toggle("Hold TX frequency", isOn: $holdTx)
+        Picker("TX mode", selection: Binding(
+          get: { audio.value.linked },
+          set: { if $0 != audio.value.linked { audio.value = audio.value.toggleLink() } }
+        )) {
+          Text("TX=RX").tag(true)
+          Text("Split").tag(false)
+        }
       } header: {
         Text("Digital modes")
       } footer: {

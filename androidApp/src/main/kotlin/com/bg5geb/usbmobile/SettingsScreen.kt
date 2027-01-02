@@ -121,8 +121,15 @@ internal fun SettingsScreen(preferences: AppPreferences, logbook: LogbookViewMod
             ) { Chevron() }
             SwitchRow(R.string.show_dxcc, preferences.showDxcc) { preferences.showDxcc = it }
             SwitchRow(R.string.show_weak_prefix, preferences.showWeakPrefix) { preferences.showWeakPrefix = it }
-            SwitchRow(R.string.same_frequency, preferences.sameFrequency) { preferences.sameFrequency = it }
-            SwitchRow(R.string.hold_tx, preferences.holdTx) { preferences.holdTx = it }
+            ChoiceRow(
+                label = R.string.tx_frequency_mode,
+                current = preferences.tuning.linked,
+                choices = listOf(true, false),
+                title = { stringResource(if (it) R.string.linked_reply else R.string.split_reply) },
+            ) { linked ->
+                val tuning = preferences.tuning
+                if (linked != tuning.linked) preferences.tuning = tuning.toggleLink()
+            }
         }
         LogbookSettings(logbook, preferences.callsign)
         Section(R.string.about) {

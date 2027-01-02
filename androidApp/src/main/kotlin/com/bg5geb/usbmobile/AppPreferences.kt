@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import com.bg5geb.usbmobile.shared.SpectrumWidth
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
+import com.bg5geb.usbmobile.shared.qso.Ft8Tuning
 import com.bg5geb.usbmobile.shared.reception.DEFAULT_TX_FREQ_HZ
 import com.bg5geb.usbmobile.shared.reception.DecodeColors
 import com.bg5geb.usbmobile.shared.reception.DecodeMath
@@ -68,6 +69,18 @@ internal class AppPreferences(private val store: SharedPreferences) {
     var txFreqHz by Preference(store.getInt("txFreqHz", DEFAULT_TX_FREQ_HZ)) {
         store.edit { putInt("txFreqHz", it) }
     }
+
+    private var rxFreqHz by Preference(store.getInt("rxFreqHz", DEFAULT_TX_FREQ_HZ)) {
+        store.edit { putInt("rxFreqHz", it) }
+    }
+    var tuning: Ft8Tuning
+        get() = Ft8Tuning(rxFreqHz, txFreqHz, sameFrequency, holdTx, spectrumWidth).normalized()
+        set(value) {
+            rxFreqHz = value.rxHz
+            txFreqHz = value.txHz
+            sameFrequency = value.sameFrequency
+            holdTx = value.holdTx
+        }
 
     private fun text(key: String) = Preference(store.getString(key, null).orEmpty()) {
         store.edit { putString(key, it) }

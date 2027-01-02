@@ -1,0 +1,45 @@
+<resources>
+    <string name="rx_freq_hz">RX %1$d Hz</string>
+    <string name="tx_marker">TX</string>
+    <string name="adjust_rx">接收频点</string>
+    <string name="adjust_tx">发射频点</string>
+    <string name="freq_less">降低 50 Hz</string>
+    <string name="freq_more">提高 50 Hz</string>
+    <string name="split_reply">异频</string>
+    <string name="linked_reply">TX=RX</string>
+    <string name="tx_frequency_mode">收发频点</string>
+    <string name="dx_grid">DX 网格</string>
+    <string name="dx_call_hint">输入呼号</string>
+    <string name="dx_grid_hint">选填</string>
+    <string name="dx_distance">%1$,d km</string>
+    <string name="tx_messages">发射报文</string>
+    <string name="tx_custom">自定义</string>
+    <string name="tx_custom_message">自定义消息</string>
+    <string name="tx_custom_hint">最多 13 个字符，支持 A–Z、0–9、空格及 + - . / ?。按键盘「完成」选用。</string>
+    <string name="tx_custom_invalid">请检查长度和字符。</string>
+    <string name="tx_reply_report">R + 信号报告</string>
+    <string name="tx_rr73">RR73</string>
+    <string name="tx_73">73</string>
+    <string name="monitor_empty">暂无报文</string>
+    <string name="dx_call">DX 呼号</string>
+    <string name="clear_dx">清空 DX</string>
+    <string name="enable_tx">启用发射</string>
+    <string name="stop_tx">停止发射</string>
+    <string name="tx_wait">等待发射</string>
+    <string name="wait_reply">等待应答</string>
+    <string name="auto_sequence">自动时序</string>
+    <string name="signal_report">信号报告</string>
+    <string name="tx_step">Tx%1$d</string>
+    <string name="tx_even">00/30</string>
+    <string name="tx_odd">15/45</string>
+    <string name="qso_station">请在设置中填写本台呼号和网格。</string>
+    <string name="qso_target">请检查 DX 呼号和网格。</string>
+    <string name="qso_frequency">请先确认电台频率。</string>
+    <string name="qso_device">请检查 USB 连接、机型和发射静音。</string>
+    <string name="qso_encoding">无法编码这条 FT8 报文。</string>
+    <string name="qso_interrupted">发射已停止，请检查 USB 和电台。</string>
+    <string name="qso_selected">准备应答</string>
+    <string name="no_tx_gain">—</string>
+    <string name="tx_report_label">%1$s dB</string>
+    <string name="hz_input">频点 (Hz)</string>
+</resources>

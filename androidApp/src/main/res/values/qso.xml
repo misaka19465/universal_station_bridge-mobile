@@ -1,0 +1,45 @@
+<resources>
+    <string name="rx_freq_hz">RX %1$d Hz</string>
+    <string name="tx_marker">TX</string>
+    <string name="adjust_rx">RX frequency</string>
+    <string name="adjust_tx">TX frequency</string>
+    <string name="freq_less">Decrease by 50 Hz</string>
+    <string name="freq_more">Increase by 50 Hz</string>
+    <string name="split_reply">Split</string>
+    <string name="linked_reply">TX=RX</string>
+    <string name="tx_frequency_mode">TX mode</string>
+    <string name="dx_grid">DX grid</string>
+    <string name="dx_call_hint">Enter call</string>
+    <string name="dx_grid_hint">Optional</string>
+    <string name="dx_distance">%1$,d km</string>
+    <string name="tx_messages">TX messages</string>
+    <string name="tx_custom">Custom</string>
+    <string name="tx_custom_message">Custom message</string>
+    <string name="tx_custom_hint">Up to 13 characters (A–Z, 0–9, space, + - . / ?). Press Done to select.</string>
+    <string name="tx_custom_invalid">Check the length and characters.</string>
+    <string name="tx_reply_report">R + report</string>
+    <string name="tx_rr73">RR73</string>
+    <string name="tx_73">73</string>
+    <string name="monitor_empty">No messages yet</string>
+    <string name="dx_call">DX call</string>
+    <string name="clear_dx">Clear DX</string>
+    <string name="enable_tx">Enable TX</string>
+    <string name="stop_tx">Halt TX</string>
+    <string name="tx_wait">Waiting to transmit</string>
+    <string name="wait_reply">Waiting for reply</string>
+    <string name="auto_sequence">Auto Seq</string>
+    <string name="signal_report">Report</string>
+    <string name="tx_step">Tx%1$d</string>
+    <string name="tx_even">00/30</string>
+    <string name="tx_odd">15/45</string>
+    <string name="qso_station">Set your call sign and grid in Settings.</string>
+    <string name="qso_target">Check the DX call sign and grid.</string>
+    <string name="qso_frequency">Confirm the radio frequency first.</string>
+    <string name="qso_device">Check the USB connection, preset and TX mute.</string>
+    <string name="qso_encoding">Cannot encode this FT8 message.</string>
+    <string name="qso_interrupted">Transmission stopped. Check USB and the radio.</string>
+    <string name="qso_selected">Prepare reply</string>
+    <string name="no_tx_gain">—</string>
+    <string name="tx_report_label">%1$s dB</string>
+    <string name="hz_input">Frequency (Hz)</string>
+</resources>

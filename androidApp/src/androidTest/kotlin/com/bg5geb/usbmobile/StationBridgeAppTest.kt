@@ -19,7 +19,9 @@ package com.bg5geb.usbmobile
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -29,6 +31,8 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -41,6 +45,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import com.bg5geb.usbmobile.shared.AppVersion
 import com.bg5geb.usbmobile.shared.bridge.ConfigNumber
@@ -58,6 +63,7 @@ import com.bg5geb.usbmobile.shared.bridge.TargetKind
 import com.bg5geb.usbmobile.shared.dxcc.DxccResolver
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.qso.Ft8Tuning
 import com.bg5geb.usbmobile.shared.radio.FrequencySource
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 import com.bg5geb.usbmobile.shared.reception.AudioInputLevel
@@ -65,6 +71,7 @@ import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
 import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 import com.bg5geb.usbmobile.shared.reception.FT8_MODE_DESCRIPTOR
 import com.bg5geb.usbmobile.shared.reception.Ft8SlotRecord
+import com.bg5geb.usbmobile.shared.reception.MessageEntry
 import com.bg5geb.usbmobile.shared.reception.ModeOutput
 import com.bg5geb.usbmobile.shared.reception.ModeResultKind
 import com.bg5geb.usbmobile.shared.reception.NONE_MODE_DESCRIPTOR
@@ -115,7 +122,7 @@ class StationBridgeAppTest {
     }
 
     @Test
-    fun qsoOpensWithOnlyTheSharedHeaderAndFollowsModeChangesAcrossTabs() {
+    fun qsoSharesTuningAndFollowsModeChangesAcrossTabs() {
         val device = compose.runOnIdle { ViewModelProvider(compose.activity)[DeviceViewModel::class.java] }
         val selector = compose.onNodeWithTag("decode_mode_selector")
         val dial = compose.onNodeWithTag("decode_frequency")
@@ -129,13 +136,17 @@ class StationBridgeAppTest {
         icon(R.string.clear_decodes).assertDoesNotExist()
         text(R.string.go_device).assertDoesNotExist()
         text(R.string.waterfall_toggle_nr).assertDoesNotExist()
-        compose.onNodeWithText(txLabel).assertDoesNotExist()
+        compose.onNodeWithText(txLabel).assertIsDisplayed()
+        icon(R.string.logbook).assertIsNotEnabled()
+        text(R.string.enable_tx).assertIsNotEnabled()
+        compose.onNodeWithTag("dx_call").assertIsDisplayed()
 
         selector.performClick()
         text(R.string.mode_none).performClick()
         compose.waitUntil(5_000) { !device.radio.currentState.active }
         dial.assertDoesNotExist()
-        text(R.string.select_mode_first).assertDoesNotExist()
+        text(R.string.select_mode_first).assertIsDisplayed()
+        compose.onNodeWithTag("dx_call").assertDoesNotExist()
         tab(R.string.decode).performClick()
         text(R.string.select_mode_first).assertIsDisplayed()
 
@@ -155,6 +166,88 @@ class StationBridgeAppTest {
         tab(R.string.settings).performClick()
         compose.waitUntil(5_000) { !device.radio.currentState.active }
         selector.assertDoesNotExist()
+    }
+
+    @Test
+    fun selectionOnlyPreparesAndDoubleTapOpensFilteredMonitorWithoutChangingDecodeFilter() {
+        val first = Ft8Message(callsignFrom = "JA1ABC", callsignTo = "CQ", extraInfo = "PM95", freqHz = 1200f, snr = -8)
+        val other = first.copy(callsignFrom = "HL2XYZ", extraInfo = "PM37", freqHz = 2300f)
+        val mine = first.copy(callsignTo = "BG5GEB", callsignFrom = "K1ABC", extraInfo = "-12", freqHz = 1870f)
+        val rx = ReceptionState(ft8Slots = listOf(Ft8SlotRecord(0L, listOf(first, other, mine))))
+        val open = mutableStateOf(false)
+        val rig = RigFrequencyState()
+        lateinit var preferences: AppPreferences
+        lateinit var device: DeviceViewModel
+        compose.activityRule.scenario.onActivity { activity ->
+            device = ViewModelProvider(activity)[DeviceViewModel::class.java]
+            preferences = AppPreferences(activity.getSharedPreferences("qso_monitor_test", Context.MODE_PRIVATE)).apply {
+                callsign = "BG5GEB"
+                grid = "OL97"
+                decodeFilter = DecodeMessageFilter.CQ
+                txFreqHz = 1900
+                sameFrequency = false
+                holdTx = true
+            }
+            val qso = device.qso
+            val select: (MessageEntry, Boolean) -> Unit = { entry, start ->
+                preferences.tuning = checkNotNull(qso.prepare(checkNotNull(entry.message), entry.utcMillis, preferences.tuning))
+                if (start) {
+                    open.value = true
+                    qso.start(preferences.tuning)
+                }
+            }
+            activity.setContent {
+                if (open.value) {
+                    QsoScreen(SessionState(), rx, preferences, device.reception, rig, {}, null,
+                        qso, qso.state.collectAsState().value, select)
+                } else {
+                    DecodeScreen(SessionState(), rx, preferences, device.reception, {}, rig, {}, null, select)
+                }
+            }
+        }
+        compose.runOnIdle { device.qso.setStation(preferences.callsign, preferences.grid) }
+        val row = compose.onNodeWithText("CQ JA1ABC PM95")
+        row.performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnIdle {
+            assertEquals(false, open.value)
+            assertEquals("JA1ABC BG5GEB OL97", device.qso.currentState.preview)
+            assertEquals(1200, preferences.tuning.rxHz)
+            assertEquals(1900, preferences.tuning.txHz)
+        }
+        row.performTouchInput { doubleClick() }
+        compose.onNodeWithTag("dx_call").assertIsDisplayed()
+        compose.onNodeWithText("PM95").assertIsDisplayed()
+        compose.onNodeWithText("BG5GEB K1ABC -12").assertIsDisplayed()
+        compose.onNodeWithText("CQ HL2XYZ PM37").assertDoesNotExist()
+        text(R.string.qso_device).assertIsDisplayed()
+        text(R.string.filter_all).assertDoesNotExist()
+        text(R.string.split_reply).performClick()
+        compose.runOnIdle { assertEquals(1200, preferences.tuning.txHz) }
+        text(R.string.linked_reply).performClick()
+        compose.runOnIdle { assertEquals(false, preferences.tuning.linked) }
+        compose.onNodeWithTag("tx_option_3").assertDoesNotExist()
+        compose.onNodeWithTag("tx_selector").performClick()
+        compose.onNodeWithText("JA1ABC BG5GEB R-08").assertIsDisplayed()
+        compose.onNodeWithTag("tx_option_3").performClick()
+        val preview = compose.onNodeWithTag("tx_preview", useUnmergedTree = true)
+        preview.assertTextEquals("JA1ABC BG5GEB R-08")
+        compose.onNodeWithTag("tx_selector").performClick()
+        val input = compose.onNodeWithTag("tx_custom_input")
+        input.performScrollTo().performTextReplacement("12345678901234")
+        input.performImeAction()
+        text(R.string.tx_custom_invalid).assertIsDisplayed()
+        input.performTextReplacement("TNX 73")
+        input.performImeAction()
+        preview.assertTextEquals("TNX 73")
+        compose.runOnIdle { assertEquals(false, device.qso.currentState.armed) }
+        compose.runOnIdle { assertEquals(DecodeMessageFilter.CQ, preferences.decodeFilter) }
+        text(R.string.clear_dx).performClick()
+        preview.assertTextEquals("CQ BG5GEB OL97")
+        compose.runOnIdle {
+            assertEquals(6, device.qso.currentState.txNumber)
+            assertEquals(false, device.qso.currentState.armed)
+        }
     }
 
     @Test
@@ -226,7 +319,7 @@ class StationBridgeAppTest {
                 StationBridgeApp(state.value, preferences, false, connect = {
                     state.value = SessionState(connection = Connection.CONNECTED)
                 }, disconnect = { state.value = SessionState() }, session = device.session, logbook = logbook,
-                    radio = device.radio)
+                    radio = device.radio, reception = device.reception, qso = device.qso)
             }
         }
         tab(R.string.decode).performClick()
@@ -431,7 +524,7 @@ class StationBridgeAppTest {
         compose.waitUntil(5_000) { model.recordCount != null }
         val countText = compose.activity.getString(R.string.log_count, checkNotNull(model.recordCount))
         val positions = listOf(
-            text(R.string.hold_tx),
+            text(R.string.tx_frequency_mode),
             text(R.string.logbook),
             text(R.string.import_log),
             text(R.string.export_log),
@@ -467,7 +560,7 @@ class StationBridgeAppTest {
         text(R.string.open_source).performScrollTo().performClick()
         text(R.string.open_source_components).assertIsDisplayed()
         compose.onNodeWithText("Jetpack Compose", substring = true).assertExists()
-        compose.onNodeWithText("TERMS AND CONDITIONS", substring = true).assertExists()
+        compose.onNodeWithText("TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION", substring = true).assertExists()
         compose.activityRule.scenario.recreate()
         text(R.string.open_source_components).assertIsDisplayed()
         icon(R.string.settings).performClick()
@@ -488,6 +581,39 @@ class StationBridgeAppTest {
         compose.onNodeWithText("USB Mobile").assertIsDisplayed()
         icon(R.string.settings).performClick()
         text(R.string.about_app).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun spectrumAndWaterfallMarkBothEdgesOfRxAndTxEvenWhenTheyOverlap() {
+        lateinit var prefs: AppPreferences
+        val widthHz = 3000
+        compose.activityRule.scenario.onActivity { activity ->
+            prefs = AppPreferences(activity.getSharedPreferences("spectrum_bands", Context.MODE_PRIVATE))
+            prefs.spectrumWidth = widthHz
+            prefs.tuning = Ft8Tuning(1200, 2100, sameFrequency = false, holdTx = true, widthHz = widthHz)
+            activity.setContent {
+                SpectrumScreen(SessionState(), ReceptionState(), prefs, null, {}, RigFrequencyState(), {})
+            }
+        }
+
+        fun checkBands(rx: Int, tx: Int) {
+            val rxEdges = setOf(rx - 25, rx + 25)
+            val txEdges = setOf(tx - 25, tx + 25)
+            for (tag in listOf("spectrum_strip", "spectrum_waterfall")) {
+                val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+                for (hz in rxEdges + txEdges + rx + tx) {
+                    val x = (pixels.width * hz / widthHz)
+                    val column = (0 until pixels.height).map { y -> pixels[x, y] }
+                    assertEquals("$tag RX at $hz Hz", hz in rxEdges, column.any { it.green - it.red > 0.3f })
+                    assertEquals("$tag TX at $hz Hz", hz in txEdges, column.any { it.red - it.green > 0.3f })
+                }
+            }
+        }
+        checkBands(1200, 2100)
+        compose.runOnIdle { prefs.tuning = prefs.tuning.tune(tx = true, hz = 1250) }
+        checkBands(1200, 1250)
+        text(R.string.split_reply).performClick()
+        checkBands(1200, 1200)
     }
 
     @Test

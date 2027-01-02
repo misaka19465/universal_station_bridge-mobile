@@ -68,20 +68,10 @@ class SpectrumModelsTest {
 
     @Test
     fun txFrequencyPolicyFollowsFt8afPrecedence() {
-        // Split mode: always allow touch selection, never follow target
         assertFalse(SpectrumMath.shouldFollowTargetFreq(sameFrequency = false, holdTx = false))
-        assertTrue(SpectrumMath.canSelectTxOnSpectrum(sameFrequency = false, holdTx = false))
-
         assertFalse(SpectrumMath.shouldFollowTargetFreq(sameFrequency = false, holdTx = true))
-        assertTrue(SpectrumMath.canSelectTxOnSpectrum(sameFrequency = false, holdTx = true))
-
-        // Same-frequency mode without Hold TX: follows target, spectrum touch is preview-only
         assertTrue(SpectrumMath.shouldFollowTargetFreq(sameFrequency = true, holdTx = false))
-        assertFalse(SpectrumMath.canSelectTxOnSpectrum(sameFrequency = true, holdTx = false))
-
-        // Hold TX overrides same-frequency mode
         assertFalse(SpectrumMath.shouldFollowTargetFreq(sameFrequency = true, holdTx = true))
-        assertTrue(SpectrumMath.canSelectTxOnSpectrum(sameFrequency = true, holdTx = true))
     }
 
     @Test

@@ -318,22 +318,20 @@ struct SpectrumView: View {
   @AppStorage("spectrumWidth") private var spectrumWidth = Int(SpectrumWidth.shared.defaultHz)
   @AppStorage("noiseReduction") private var noiseReduction = false
   @AppStorage("markMessages") private var markMessages = true
-  @AppStorage("sameFrequency") private var sameFrequency = false
-  @AppStorage("holdTx") private var holdTx = false
+  let locked: Bool
+  @State private var tuneTx = false
+  private var audio = AudioTuning()
   @AppStorage("callsign") private var callsign = ""
-  @AppStorage("txFreqHz") private var storedTxFreqHz = 1500
   @StateObject private var store = WaterfallStore()
 
   private var palette: SpectrumPalette {
     colorScheme == .dark ? .dark : .light
   }
 
-  private var txFreqHz: Int {
-    receptionState.activeMode.supportsTransmit ? Int(receptionState.txFreqHz) : 0
-  }
+  private var showTuner: Bool { receptionState.activeMode.supportsTransmit }
 
   private var canSelectTx: Bool {
-    txFreqHz > 0 && SpectrumMath.shared.canSelectTxOnSpectrum(sameFrequency: sameFrequency, holdTx: holdTx)
+    showTuner && !locked && !state.transmitting
   }
 
   private var stripHeight: CGFloat {
@@ -341,12 +339,18 @@ struct SpectrumView: View {
   }
 
   var body: some View {
+    // NOTE: 预览时两块画布和读数使用同一组收发频点，松手后才写入设置。
+    let cursorHz = canSelectTx ? store.touchedFreqHz : -1
+    let tuning = audio.value
+    let displayed = cursorHz > 0 ? tuning.tune(tx: tuneTx, hz: Int32(cursorHz)) : tuning
+    let txFreqHz = showTuner ? Int(displayed.txHz) : 0
+    let rxFreqHz = showTuner ? Int(displayed.rxHz) : 0
     VStack(spacing: 0) {
       ReceptionHeader(
         state: state, receptionState: receptionState, reception: reception,
         rig: rig, selectFrequency: selectFrequency
       ) {
-        if txFreqHz > 0 { txFrequencyReadout }
+        if showTuner { LinkButton().disabled(!canSelectTx) }
       }
 
       ColumnarSpectrumCanvas(
@@ -354,13 +358,14 @@ struct SpectrumView: View {
         peakTopNorm: store.snapshot.peakTopNorm,
         spectrumWidthHz: spectrumWidth,
         txFreqHz: txFreqHz,
-        touchedFreqHz: txFreqHz > 0 ? store.touchedFreqHz : -1,
+        rxFreqHz: rxFreqHz,
+        touchedFreqHz: cursorHz,
         canSelectTx: canSelectTx,
         onTouchMove: handleTouchMove,
         onTouchRelease: handleTouchRelease
       )
       .frame(height: stripHeight)
-      .allowsHitTesting(txFreqHz > 0)
+      .allowsHitTesting(canSelectTx)
 
       FrequencyRulerCanvas(palette: palette, spectrumWidthHz: spectrumWidth)
         .frame(height: 20)
@@ -371,7 +376,8 @@ struct SpectrumView: View {
         maxRows: store.maxRows,
         spectrumWidthHz: spectrumWidth,
         txFreqHz: txFreqHz,
-        touchedFreqHz: txFreqHz > 0 ? store.touchedFreqHz : -1,
+        rxFreqHz: rxFreqHz,
+        touchedFreqHz: cursorHz,
         canSelectTx: canSelectTx,
         periodMillis: receptionState.activeMode.periodMillis,
         slots: receptionState.activeFt8Slots,
@@ -382,9 +388,13 @@ struct SpectrumView: View {
         onTouchRelease: handleTouchRelease
       )
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .allowsHitTesting(txFreqHz > 0)
+      .allowsHitTesting(canSelectTx)
 
       bottomBar
+      if showTuner {
+        SpectrumTuner(tuneTx: $tuneTx, tuning: displayed, commit: handleTouchRelease)
+          .disabled(!canSelectTx)
+      }
     }
     .background(Color(.systemGroupedBackground).ignoresSafeArea(edges: .top))
     .toolbar(.hidden, for: .navigationBar)
@@ -396,36 +406,6 @@ struct SpectrumView: View {
     }
     .onDisappear {
       store.stop()
-    }
-  }
-
-  private var txFrequencyReadout: some View {
-    Group {
-      if store.touchedFreqHz > 0 {
-        Text("\(store.touchedFreqHz) Hz")
-          .foregroundStyle(colorScheme == .dark ? touchCursorColor : palette.signal)
-      } else {
-        Text("TX \(txFreqHz) Hz")
-          .foregroundStyle(palette.signal)
-      }
-    }
-    .font(.system(size: 13, weight: .medium, design: .monospaced))
-    .lineLimit(1)
-    // NOTE: 预留 TX 前缀和四位频点的宽度，避免触摸预览改变页头高度。
-    .frame(minWidth: 80, alignment: .trailing)
-    .accessibilityLabel(Text("TX \(txFreqHz) Hz"))
-    .accessibilityAdjustableAction { direction in
-      guard canSelectTx else { return }
-      let step = SpectrumMath.shared.txStepHz
-      let delta: Int32 = direction == .increment ? step : -step
-      let next = Int(
-        SpectrumMath.shared.stepTxFreqHz(
-          currentFreqHz: Int32(txFreqHz),
-          deltaHz: delta,
-          spectrumWidthHz: Int32(spectrumWidth)
-        )
-      )
-      commitTxFreq(next)
     }
   }
 
@@ -497,18 +477,8 @@ struct SpectrumView: View {
 
   private func handleTouchRelease(_ freqHz: Int) {
     guard freqHz > 0, canSelectTx else { return }
-    commitTxFreq(freqHz)
-  }
-
-  private func commitTxFreq(_ rawFreq: Int) {
-    let clamped = Int(
-      SpectrumMath.shared.clampTxFreqHz(
-        freqHz: Int32(rawFreq),
-        spectrumWidthHz: Int32(spectrumWidth)
-      )
-    )
-    storedTxFreqHz = clamped
-    reception.setTxFreqHz(freqHz: Int32(clamped))
+    audio.value = audio.value.tune(tx: tuneTx, hz: Int32(freqHz))
+    store.touchedFreqHz = -1
   }
 
   private func resolveLiveStatus() -> (LocalizedStringKey, Color) {
@@ -604,11 +574,46 @@ private struct InputLevelSummary: View {
   }
 }
 
+private func drawSignalBands(
+  _ context: GraphicsContext, size: CGSize, spectrumWidthHz: Int, rxHz: Int, txHz: Int
+) {
+  guard spectrumWidthHz > 0 else { return }
+  let scale = size.width / CGFloat(spectrumWidthHz)
+  let half = CGFloat(SpectrumMath.shared.ft8SignalBandwidthHz) / 2
+  let stroke: CGFloat = 1.5
+  let txLeft = (CGFloat(txHz) - half) * scale
+  let txRight = (CGFloat(txHz) + half) * scale
+
+  func edge(_ x: CGFloat, color: Color, dashed: Bool = false) {
+    guard x >= 0 && x <= size.width else { return }
+    var line = Path()
+    line.move(to: CGPoint(x: x, y: 0))
+    line.addLine(to: CGPoint(x: x, y: size.height))
+    let style = StrokeStyle(lineWidth: stroke, dash: dashed ? [6, 6] : [])
+    context.stroke(line, with: .color(color), style: style)
+  }
+
+  if txHz > 0 {
+    edge(txLeft, color: txMarkerColor)
+    edge(txRight, color: txMarkerColor)
+  }
+  if rxHz > 0 {
+    // NOTE: 同频或仅一侧边界重合时，让红绿两色交替可见，不偏移实际带宽。
+    func rxEdge(_ x: CGFloat) {
+      let overlap = txHz > 0 && (abs(x - txLeft) < stroke || abs(x - txRight) < stroke)
+      edge(x, color: .mint, dashed: overlap)
+    }
+    rxEdge((CGFloat(rxHz) - half) * scale)
+    rxEdge((CGFloat(rxHz) + half) * scale)
+  }
+}
+
 private struct ColumnarSpectrumCanvas: View {
   let frame: Ft8SpectrumFrame?
   let peakTopNorm: [Float]
   let spectrumWidthHz: Int
   let txFreqHz: Int
+  let rxFreqHz: Int
   let touchedFreqHz: Int
   let canSelectTx: Bool
   let onTouchMove: (Int) -> Void
@@ -663,27 +668,7 @@ private struct ColumnarSpectrumCanvas: View {
           }
         }
 
-        // TX frequency red dual lines (±25 Hz, hide lines outside visible width)
-        if txFreqHz > 0 && spectrumWidthHz > 0 {
-          let freqWidth = w / CGFloat(spectrumWidthHz)
-          let halfBw = CGFloat(SpectrumMath.shared.ft8SignalBandwidthHz) / 2.0
-          let x1 = (CGFloat(txFreqHz) - halfBw) * freqWidth
-          let x2 = (CGFloat(txFreqHz) + halfBw) * freqWidth
-          var txPath = Path()
-          if x1 >= 0 && x1 <= w {
-            txPath.move(to: CGPoint(x: x1, y: 0))
-            txPath.addLine(to: CGPoint(x: x1, y: h))
-          }
-          if x2 >= 0 && x2 <= w {
-            txPath.move(to: CGPoint(x: x2, y: 0))
-            txPath.addLine(to: CGPoint(x: x2, y: h))
-          }
-          if !txPath.isEmpty {
-            context.stroke(txPath, with: .color(txMarkerColor), lineWidth: 1.5)
-          }
-        }
-
-        // Touch indicator line
+        drawSignalBands(context, size: size, spectrumWidthHz: spectrumWidthHz, rxHz: rxFreqHz, txHz: txFreqHz)
         if touchedFreqHz > 0 && spectrumWidthHz > 0 {
           let tx = CGFloat(touchedFreqHz) / CGFloat(spectrumWidthHz) * w
           var touchPath = Path()
@@ -781,6 +766,7 @@ private struct WaterfallCanvasView: View {
   let maxRows: Int
   let spectrumWidthHz: Int
   let txFreqHz: Int
+  let rxFreqHz: Int
   let touchedFreqHz: Int
   let canSelectTx: Bool
   let periodMillis: Int64
@@ -891,27 +877,7 @@ private struct WaterfallCanvasView: View {
           }
         }
 
-        // 4. TX frequency red dual lines (±25 Hz, hide lines outside visible width)
-        if txFreqHz > 0 && spectrumWidthHz > 0 {
-          let freqWidth = w / CGFloat(spectrumWidthHz)
-          let halfBw = CGFloat(SpectrumMath.shared.ft8SignalBandwidthHz) / 2.0
-          let x1 = (CGFloat(txFreqHz) - halfBw) * freqWidth
-          let x2 = (CGFloat(txFreqHz) + halfBw) * freqWidth
-          var txPath = Path()
-          if x1 >= 0 && x1 <= w {
-            txPath.move(to: CGPoint(x: x1, y: 0))
-            txPath.addLine(to: CGPoint(x: x1, y: h))
-          }
-          if x2 >= 0 && x2 <= w {
-            txPath.move(to: CGPoint(x: x2, y: 0))
-            txPath.addLine(to: CGPoint(x: x2, y: h))
-          }
-          if !txPath.isEmpty {
-            context.stroke(txPath, with: .color(txMarkerColor), lineWidth: 1.5)
-          }
-        }
-
-        // 5. Touch cursor line & frequency readout
+        drawSignalBands(context, size: size, spectrumWidthHz: spectrumWidthHz, rxHz: rxFreqHz, txHz: txFreqHz)
         if touchedFreqHz > 0 && spectrumWidthHz > 0 {
           let tx = CGFloat(touchedFreqHz) / CGFloat(spectrumWidthHz) * w
           var touchPath = Path()

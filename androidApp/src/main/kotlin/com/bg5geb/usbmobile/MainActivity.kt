@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
 import com.bg5geb.usbmobile.shared.bridge.DeviceSession
+import com.bg5geb.usbmobile.shared.qso.Ft8QsoSession
 import com.bg5geb.usbmobile.shared.radio.RadioFrequencySession
 import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 
@@ -46,9 +47,11 @@ class DeviceViewModel : ViewModel() {
     val session = DeviceSession()
     val reception = ReceptionSession(session)
     val radio = RadioFrequencySession(session)
+    val qso = Ft8QsoSession(session, reception, radio)
     var permissionDenied by mutableStateOf(false)
 
     override fun onCleared() {
+        qso.close()
         radio.close()
         reception.close()
         session.close()
@@ -100,7 +103,7 @@ class MainActivity : ComponentActivity() {
                 val state by device.session.state.collectAsState()
                 StationBridgeApp(
                     state, preferences, device.permissionDenied,
-                    ::connect, device.session::disconnect, device.session, logbook, device.radio, device.reception,
+                    ::connect, device.session::disconnect, device.session, logbook, device.radio, device.reception, device.qso,
                 )
             }
         }
@@ -117,6 +120,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         if (!isChangingConfigurations) {
+            device.qso.stop()
             device.radio.setForeground(false)
             device.reception.setForeground(false)
             device.session.setForeground(false)

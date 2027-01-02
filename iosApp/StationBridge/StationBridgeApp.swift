@@ -23,18 +23,22 @@ struct StationBridgeApp: App {
   private let session: DeviceSession
   private let reception: ReceptionSession
   private let radio: RadioFrequencySession
+  private let qso: Ft8QsoSession
 
   init() {
     PlatformFt8Dsp.shared.register(dsp: IosFt8Dsp.shared)
     let session = DeviceSession()
     self.session = session
-    self.reception = ReceptionSession(deviceSession: session)
-    self.radio = RadioFrequencySession(deviceSession: session)
+    let reception = ReceptionSession(deviceSession: session)
+    let radio = RadioFrequencySession(deviceSession: session)
+    self.reception = reception
+    self.radio = radio
+    self.qso = Ft8QsoSession(device: session, reception: reception, radio: radio)
   }
 
   var body: some Scene {
     WindowGroup {
-      StationTabs(session: session, reception: reception, radio: radio)
+      StationTabs(session: session, reception: reception, radio: radio, qso: qso)
     }
     .onChange(of: scenePhase) { phase in
       if phase != .inactive {
@@ -44,6 +48,7 @@ struct StationBridgeApp: App {
           reception.setForeground(foreground: true)
           radio.setForeground(foreground: true)
         } else {
+          qso.stop()
           radio.setForeground(foreground: false)
           reception.setForeground(foreground: false)
           session.setForeground(foreground: false)
@@ -65,6 +70,10 @@ private struct StationTabs: View {
   let session: DeviceSession
   let reception: ReceptionSession
   let radio: RadioFrequencySession
+  let qso: Ft8QsoSession
+  @State private var contact: Ft8Contact
+  @State private var qsoObservation: Shared.Subscription?
+  @State private var dxObservation: Shared.Subscription?
   @State private var state: SessionState
   @State private var receptionState: ReceptionState
   @State private var rig: RigFrequencyState
@@ -78,14 +87,17 @@ private struct StationTabs: View {
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("noiseReduction") private var noiseReduction = false
   @AppStorage("decodeDepth") private var decodeDepthRaw = "DEEP"
-  @AppStorage("txFreqHz") private var txFreqHz = 1500
+  @AppStorage("grid") private var grid = ""
+  private var audio = AudioTuning()
   @State private var localNotice: LocalNotice?
   @Environment(\.scenePhase) private var scenePhase
 
-  init(session: DeviceSession, reception: ReceptionSession, radio: RadioFrequencySession) {
+  init(session: DeviceSession, reception: ReceptionSession, radio: RadioFrequencySession, qso: Ft8QsoSession) {
     self.session = session
     self.reception = reception
     self.radio = radio
+    self.qso = qso
+    _contact = State(initialValue: qso.currentState)
     _state = State(initialValue: session.currentState)
     _receptionState = State(initialValue: reception.currentState)
     _rig = State(initialValue: radio.currentState)
@@ -99,7 +111,12 @@ private struct StationTabs: View {
     tab.showsReceptionHeader && receptionState.activeIsFt8
   }
 
-  var body: some View {
+  private var decodeReply: ((MessageEntry, Bool) -> Void)? {
+    guard !contact.armed else { return nil }
+    return reply
+  }
+
+  private var tabs: some View {
     TabView(selection: Binding(get: { tab }, set: { select($0) })) {
       NavigationStack {
         ConnectionView(state: state, session: session, onLocalNotice: { localNotice = LocalNotice(message: $0) }) {
@@ -116,8 +133,12 @@ private struct StationTabs: View {
           reception: reception,
           rig: rig,
           selectFrequency: { radio.selectFrequency(freqHz: $0) },
-          openDevice: openDevice
+          openDevice: openDevice,
+          locked: contact.armed
         )
+        .safeAreaInset(edge: .bottom) {
+          if contact.armed { ContactActions(state: state, qso: qso, contact: contact) }
+        }
       }
       .tabItem { Label("Spectrum", systemImage: "waveform") }
       .tag(StationTab.spectrum)
@@ -129,20 +150,23 @@ private struct StationTabs: View {
           reception: reception,
           rig: rig,
           selectFrequency: { radio.selectFrequency(freqHz: $0) },
-          openDevice: openDevice
+          openDevice: openDevice,
+          reply: decodeReply
         )
+        .safeAreaInset(edge: .bottom) {
+          if receptionState.activeIsFt8 && (contact.armed || !contact.dxCall.isEmpty) {
+            ContactActions(state: state, qso: qso, contact: contact)
+          }
+        }
       }
       .tabItem { Label("Decode", systemImage: "text.bubble") }
       .tag(StationTab.decode)
 
       NavigationStack {
-        ReceptionHeader(
-          state: state, receptionState: receptionState, reception: reception,
-          rig: rig, selectFrequency: { radio.selectFrequency(freqHz: $0) }
-        ) {}
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(.systemGroupedBackground).ignoresSafeArea(edges: .top))
-        .toolbar(.hidden, for: .navigationBar)
+        QsoView(
+          state: state, receptionState: receptionState, reception: reception, rig: rig,
+          selectFrequency: { radio.selectFrequency(freqHz: $0) }, qso: qso, contact: contact, reply: reply
+        )
       }
       .tabItem { Label("QSO", systemImage: "arrow.left.arrow.right") }
       .tag(StationTab.qso)
@@ -155,42 +179,58 @@ private struct StationTabs: View {
       .tabItem { Label("Settings", systemImage: "gearshape") }
       .tag(StationTab.settings)
     }
-    .overlay(alignment: .top) {
-      SaveFeedback(state: state, session: session, localNotice: $localNotice)
-    }
-    .preferredColorScheme(theme.colorScheme)
-    .onAppear {
-      observation = session.observe { state = $0 }
-      receptionObservation = reception.observe { receptionState = $0 }
-      radioObservation = radio.observe { rig = $0 }
-      syncPreferences()
-      reception.setTxFreqHz(freqHz: Int32(txFreqHz))
-      if tab.showsReceptionHeader { reception.activate() }
-      syncFrequencySession()
-      UIApplication.shared.isIdleTimerDisabled = preventSleep
-    }
-    .onChange(of: tab.showsReceptionHeader) { if $0 { reception.activate() } }
-    .onChange(of: showFrequency) { _ in syncFrequencySession() }
-    .onChange(of: callsign) { _ in syncPreferences() }
-    .onChange(of: noiseReduction) { _ in syncPreferences() }
-    .onChange(of: decodeDepthRaw) { _ in syncPreferences() }
-    .onChange(of: txFreqHz) { reception.setTxFreqHz(freqHz: Int32($0)) }
-    .onChange(of: preventSleep) { UIApplication.shared.isIdleTimerDisabled = $0 }
-    .onChange(of: state.connection) { connection in
-      if connection == .connected, let source {
-        select(source)
+  }
+
+  var body: some View {
+    tabs
+      .overlay(alignment: .top) {
+        SaveFeedback(state: state, session: session, localNotice: $localNotice)
       }
-    }
-    .onDisappear {
-      observation?.cancel()
-      observation = nil
-      receptionObservation?.cancel()
-      receptionObservation = nil
-      radioObservation?.cancel()
-      radioObservation = nil
-      radio.stop()
-      UIApplication.shared.isIdleTimerDisabled = false
-    }
+      .preferredColorScheme(theme.colorScheme)
+      .onAppear {
+        observation = session.observe { state = $0 }
+        receptionObservation = reception.observe { receptionState = $0 }
+        radioObservation = radio.observe { rig = $0 }
+        qsoObservation = qso.observe { contact = $0 }
+        dxObservation = qso.observeDx(tuning: { audio.value }, apply: { audio.value = $0 })
+        syncPreferences()
+        qso.setStation(callsign: callsign, grid: grid)
+        reception.setTxFreqHz(freqHz: audio.value.txHz)
+        if tab.showsReceptionHeader { reception.activate() }
+        syncFrequencySession()
+        UIApplication.shared.isIdleTimerDisabled = preventSleep
+      }
+      .onChange(of: tab.showsReceptionHeader) { if $0 { reception.activate() } }
+      .onChange(of: showFrequency) { _ in syncFrequencySession() }
+      .onChange(of: callsign) { _ in
+        syncPreferences()
+        qso.setStation(callsign: callsign, grid: grid)
+      }
+      .onChange(of: grid) { _ in qso.setStation(callsign: callsign, grid: grid) }
+      .onChange(of: noiseReduction) { _ in syncPreferences() }
+      .onChange(of: decodeDepthRaw) { _ in syncPreferences() }
+      .onChange(of: audio.value.txHz) { reception.setTxFreqHz(freqHz: $0) }
+      .onChange(of: preventSleep) { UIApplication.shared.isIdleTimerDisabled = $0 }
+      .onChange(of: state.connection) { connection in
+        if connection == .connected, let source {
+          select(source)
+        }
+      }
+      .onDisappear {
+        qso.stop()
+        dxObservation?.cancel()
+        dxObservation = nil
+        qsoObservation?.cancel()
+        qsoObservation = nil
+        observation?.cancel()
+        observation = nil
+        receptionObservation?.cancel()
+        receptionObservation = nil
+        radioObservation?.cancel()
+        radioObservation = nil
+        radio.stop()
+        UIApplication.shared.isIdleTimerDisabled = false
+      }
   }
 
   private func syncFrequencySession() {
@@ -206,12 +246,27 @@ private struct StationTabs: View {
     )
   }
 
+  private func reply(_ row: MessageEntry, _ start: Bool) {
+    guard !contact.armed, let message = row.message else { return }
+    guard let next = qso.prepare(message: message, utc: row.utcMillis, tuning: audio.value) else {
+      select(.qso)
+      return
+    }
+    audio.value = next
+    if start {
+      select(.qso)
+      qso.start(tuning: next)
+    }
+  }
+
   private func select(_ destination: StationTab) {
+    if !destination.showsReceptionHeader { qso.stop() }
     source = nil
     tab = destination
   }
 
   private func openDevice() {
+    qso.stop()
     source = tab
     tab = .device
   }

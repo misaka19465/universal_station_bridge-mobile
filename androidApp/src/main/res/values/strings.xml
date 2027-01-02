@@ -218,8 +218,6 @@
     <string name="waterfall_status_sync">SYNC</string>
     <string name="waterfall_status_off">OFF</string>
     <string name="digital_modes">Digital modes</string>
-    <string name="same_frequency">Reply on the same frequency</string>
-    <string name="hold_tx">Hold TX frequency</string>
     <string name="logbook">Logbook</string>
     <string name="import_log">Import log</string>
     <string name="export_log">Export log</string>

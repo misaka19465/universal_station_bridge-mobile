@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +49,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +60,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
@@ -68,18 +70,16 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -99,6 +99,7 @@ import com.bg5geb.usbmobile.shared.reception.SpectrumMath
 import com.bg5geb.usbmobile.shared.reception.WaterfallMessageKind
 import com.bg5geb.usbmobile.shared.reception.formatUtcTime
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -144,6 +145,7 @@ private val LightSpectrumPalette = SpectrumPalette(
 
 private val SpectrumCanvasBg = Color(0xFF07090F)
 private val WaterfallCanvasBg = Color(0xFF000000)
+private val RxMarkerColor = Color(0xFF45F2CB)
 private val TxMarkerColor = Color(0xFFEF4444)
 private val TouchCursorColor = Color(0xFF00FFFF)
 private val StatusGoodColor = Color(0xFF4ADE80)
@@ -314,17 +316,15 @@ internal fun SpectrumScreen(
     openDevice: () -> Unit,
     rig: RigFrequencyState,
     onSelectFrequency: (Long) -> Unit,
+    locked: Boolean = false,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val palette = if (isDark) DarkSpectrumPalette else LightSpectrumPalette
     val spectrumWidth = preferences.spectrumWidth
-    // NOTE: 只隐藏不支持发射的模式下的标线，不改动已保存的发射频点。
-    val txFreqHz = when {
-        !receptionState.activeMode.supportsTransmit -> 0
-        reception != null -> receptionState.txFreqHz
-        else -> preferences.txFreqHz
-    }
-    val canSelectTx = txFreqHz > 0 && SpectrumMath.canSelectTxOnSpectrum(preferences.sameFrequency, preferences.holdTx)
+    val tuning = preferences.tuning
+    val showTuner = receptionState.activeMode.supportsTransmit
+    var tuneTx by rememberSaveable { mutableStateOf(false) }
+    val canTune = showTuner && !locked && !state.transmitting
 
     val waterfallBuffer = remember { WaterfallBuffer() }
     val peakState = remember { ColumnarPeakState() }
@@ -339,7 +339,6 @@ internal fun SpectrumScreen(
     var touchInteractionId by remember { mutableLongStateOf(0L) }
 
     val currentSpectrumWidth by rememberUpdatedState(spectrumWidth)
-    val currentCanSelectTx by rememberUpdatedState(canSelectTx)
 
     // 切宽时立刻重算现有历史行对应的像素位图
     LaunchedEffect(spectrumWidth) {
@@ -385,36 +384,30 @@ internal fun SpectrumScreen(
         touchTimeoutFrames = 0
     }
 
-    val commitTxFreq: (Int) -> Unit = { rawFreq ->
-        val clamped = SpectrumMath.clampTxFreqHz(rawFreq, currentSpectrumWidth)
-        preferences.txFreqHz = clamped
-        reception?.setTxFreqHz(clamped)
+    val commit: (Int) -> Unit = { hz ->
+        if (canTune && hz > 0) preferences.tuning = tuning.tune(tuneTx, hz)
+        touchedFreqHz = -1
     }
 
     val onTouchMove: (Int) -> Unit = { freqHz ->
-        if (txFreqHz > 0 && freqHz > 0) {
+        if (canTune && freqHz > 0) {
             touchedFreqHz = freqHz
             touchTimeoutFrames = SpectrumMath.touchLineTimeoutFrames
             touchInteractionId++
         }
     }
 
-    val onTouchRelease: (Int) -> Unit = { freqHz ->
-        if (freqHz > 0 && currentCanSelectTx) {
-            commitTxFreq(freqHz)
-        }
-    }
-
+    // NOTE: 拖动时读数和两块画布共用预览频点。松手后才写入实际收发频点。
+    val cursorHz = if (canTune) touchedFreqHz else -1
+    val displayed = if (cursorHz > 0) tuning.tune(tuneTx, cursorHz) else tuning
+    val txFreqHz = if (showTuner) displayed.txHz else 0
+    val rxFreqHz = if (showTuner) displayed.rxHz else 0
     val isShortLandscape = LocalConfiguration.current.screenHeightDp < 480
     val spectrumStripHeight = if (isShortLandscape) 64.dp else 96.dp
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ReceptionHeader(state, receptionState, reception, rig, onSelectFrequency) {
-            if (txFreqHz > 0) {
-                TxFrequencyReadout(palette, txFreqHz, touchedFreqHz, canSelectTx) { delta ->
-                    commitTxFreq(SpectrumMath.stepTxFreqHz(txFreqHz, delta, spectrumWidth))
-                }
-            }
+            if (showTuner) LinkButton(preferences, canTune)
         }
 
         ColumnarSpectrumStrip(
@@ -423,13 +416,15 @@ internal fun SpectrumScreen(
             renderTick = renderTick,
             spectrumWidthHz = spectrumWidth,
             txFreqHz = txFreqHz,
-            touchedFreqHz = touchedFreqHz,
-            canSelectTx = canSelectTx,
+            rxFreqHz = rxFreqHz,
+            touchedFreqHz = cursorHz,
+            canSelectTx = canTune,
             onTouchMove = onTouchMove,
-            onTouchRelease = onTouchRelease,
+            onTouchRelease = commit,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(spectrumStripHeight),
+                .height(spectrumStripHeight)
+                .testTag("spectrum_strip"),
         )
 
         FrequencyRulerBar(
@@ -445,18 +440,20 @@ internal fun SpectrumScreen(
             renderTick = renderTick,
             spectrumWidthHz = spectrumWidth,
             txFreqHz = txFreqHz,
-            touchedFreqHz = touchedFreqHz,
-            canSelectTx = canSelectTx,
+            rxFreqHz = rxFreqHz,
+            touchedFreqHz = cursorHz,
+            canSelectTx = canTune,
             periodMillis = receptionState.activeMode.periodMillis,
             slots = receptionState.activeFt8Slots,
             markMessages = preferences.markMessages,
             ownCallsign = preferences.callsign,
             formatMessage = { msg -> reception?.formatMessage(msg) ?: msg.formattedText() },
             onTouchMove = onTouchMove,
-            onTouchRelease = onTouchRelease,
+            onTouchRelease = commit,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .testTag("spectrum_waterfall"),
         )
 
         SpectrumBottomBar(
@@ -469,47 +466,39 @@ internal fun SpectrumScreen(
             onToggleMarkMessages = { preferences.markMessages = !preferences.markMessages },
             openDevice = openDevice,
         )
+        if (showTuner) {
+            SpectrumTuner(displayed, tuneTx, canTune, { tuneTx = it }, commit)
+        }
     }
 }
 
-@Composable
-private fun TxFrequencyReadout(
-    palette: SpectrumPalette,
-    txFreqHz: Int,
-    touchedFreqHz: Int,
-    canSelectTx: Boolean,
-    onAdjustTx: (Int) -> Unit,
-) {
-    val increaseLabel = stringResource(R.string.increase_tx_freq)
-    val decreaseLabel = stringResource(R.string.decrease_tx_freq)
-    val txContentDesc = stringResource(R.string.tx_freq_hz, txFreqHz)
-    // NOTE: 固定十个等宽字符的空间，触摸预览省去 TX 前缀时，左侧选频入口不能换行挪动瀑布图。
-    val readoutWidth = with(LocalDensity.current) { (13.sp.toDp() * 6.25f).coerceAtMost(100.dp) }
-    Text(
-        text = if (touchedFreqHz > 0) stringResource(R.string.width_hz, touchedFreqHz) else txContentDesc,
-        modifier = Modifier.padding(horizontal = 8.dp).width(readoutWidth).semantics {
-            contentDescription = txContentDesc
-            if (canSelectTx) {
-                customActions = listOf(
-                    CustomAccessibilityAction(increaseLabel) {
-                        onAdjustTx(SpectrumMath.txStepHz)
-                        true
-                    },
-                    CustomAccessibilityAction(decreaseLabel) {
-                        onAdjustTx(-SpectrumMath.txStepHz)
-                        true
-                    },
-                )
-            }
-        },
-        color = if (touchedFreqHz > 0 && palette == DarkSpectrumPalette) TouchCursorColor else palette.signal,
-        textAlign = TextAlign.End,
-        maxLines = 1,
-        fontFamily = FontFamily.Monospace,
-        letterSpacing = 0.sp,
-        autoSize = TextAutoSize.StepBased(7.sp, 13.sp),
-        fontWeight = FontWeight.Medium,
-    )
+private fun DrawScope.drawSignalBands(spectrumWidthHz: Int, rxHz: Int, txHz: Int) {
+    if (spectrumWidthHz <= 0) return
+    val scale = size.width / spectrumWidthHz
+    val half = SpectrumMath.ft8SignalBandwidthHz / 2f
+    val stroke = 1.5.dp.toPx()
+    val txLeft = (txHz - half) * scale
+    val txRight = (txHz + half) * scale
+
+    fun edge(x: Float, color: Color, dashed: Boolean = false) {
+        if (x !in 0f..size.width) return
+        val dash = if (dashed) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx())) else null
+        drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth = stroke, pathEffect = dash)
+    }
+
+    if (txHz > 0) {
+        edge(txLeft, TxMarkerColor)
+        edge(txRight, TxMarkerColor)
+    }
+    if (rxHz > 0) {
+        // NOTE: 同频或仅一侧边界重合时，让红绿两色交替可见，不偏移实际带宽。
+        fun rxEdge(x: Float) {
+            val overlap = txHz > 0 && (abs(x - txLeft) < stroke || abs(x - txRight) < stroke)
+            edge(x, RxMarkerColor, overlap)
+        }
+        rxEdge((rxHz - half) * scale)
+        rxEdge((rxHz + half) * scale)
+    }
 }
 
 @Composable
@@ -519,6 +508,7 @@ private fun ColumnarSpectrumStrip(
     renderTick: Long,
     spectrumWidthHz: Int,
     txFreqHz: Int,
+    rxFreqHz: Int,
     touchedFreqHz: Int,
     canSelectTx: Boolean,
     onTouchMove: (Int) -> Unit,
@@ -586,18 +576,7 @@ private fun ColumnarSpectrumStrip(
             }
         }
 
-        // 红色双线标示本台发射 50 Hz 信号带宽位置（超出当前显示宽度时隐藏对应标线）
-        if (txFreqHz > 0 && spectrumWidthHz > 0) {
-            val freqWidth = w / spectrumWidthHz.toFloat()
-            val halfBw = SpectrumMath.ft8SignalBandwidthHz / 2f
-            val x1 = (txFreqHz - halfBw) * freqWidth
-            val x2 = (txFreqHz + halfBw) * freqWidth
-            val stroke = 1.5.dp.toPx()
-            if (x1 in 0f..w) drawLine(TxMarkerColor, Offset(x1, 0f), Offset(x1, h), strokeWidth = stroke)
-            if (x2 in 0f..w) drawLine(TxMarkerColor, Offset(x2, 0f), Offset(x2, h), strokeWidth = stroke)
-        }
-
-        // 触摸参考线
+        drawSignalBands(spectrumWidthHz, rxFreqHz, txFreqHz)
         if (txFreqHz > 0 && touchedFreqHz > 0 && spectrumWidthHz > 0) {
             val tx = touchedFreqHz.toFloat() / spectrumWidthHz.toFloat() * w
             drawLine(TouchCursorColor, Offset(tx, 0f), Offset(tx, h), strokeWidth = 1.dp.toPx())
@@ -686,6 +665,7 @@ private fun WaterfallDisplayCanvas(
     renderTick: Long,
     spectrumWidthHz: Int,
     txFreqHz: Int,
+    rxFreqHz: Int,
     touchedFreqHz: Int,
     canSelectTx: Boolean,
     periodMillis: Long,
@@ -872,18 +852,7 @@ private fun WaterfallDisplayCanvas(
             }
         }
 
-        // 4. 红色双线标示发射音频频点（±25 Hz，超出当前显示宽度时隐藏对应标线）
-        if (txFreqHz > 0 && spectrumWidthHz > 0) {
-            val freqWidth = w / spectrumWidthHz.toFloat()
-            val halfBw = SpectrumMath.ft8SignalBandwidthHz / 2f
-            val x1 = (txFreqHz - halfBw) * freqWidth
-            val x2 = (txFreqHz + halfBw) * freqWidth
-            val stroke = 1.5.dp.toPx()
-            if (x1 in 0f..w) drawLine(TxMarkerColor, Offset(x1, 0f), Offset(x1, h), strokeWidth = stroke)
-            if (x2 in 0f..w) drawLine(TxMarkerColor, Offset(x2, 0f), Offset(x2, h), strokeWidth = stroke)
-        }
-
-        // 5. 触摸青色参考线与频率读数
+        drawSignalBands(spectrumWidthHz, rxFreqHz, txFreqHz)
         if (txFreqHz > 0 && touchedFreqHz > 0 && spectrumWidthHz > 0) {
             val tx = touchedFreqHz.toFloat() / spectrumWidthHz.toFloat() * w
             drawLine(TouchCursorColor, Offset(tx, 0f), Offset(tx, h), strokeWidth = 1.dp.toPx())

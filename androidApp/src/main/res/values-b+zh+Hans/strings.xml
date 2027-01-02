@@ -218,8 +218,6 @@
     <string name="waterfall_status_sync">同步中</string>
     <string name="waterfall_status_off">离线</string>
     <string name="digital_modes">数字模式</string>
-    <string name="same_frequency">同频应答</string>
-    <string name="hold_tx">保持发射频率</string>
     <string name="logbook">通联日志</string>
     <string name="import_log">导入日志</string>
     <string name="export_log">导出日志</string>

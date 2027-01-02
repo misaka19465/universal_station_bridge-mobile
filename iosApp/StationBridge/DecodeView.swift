@@ -20,32 +20,6 @@ import Foundation
 import SwiftUI
 import UIKit
 
-private struct InspectedMessage: Identifiable {
-  let id = UUID()
-  let text: String
-  let utc: String
-  let from: String
-  let to: String
-  let dxcc: String
-  let grid: String
-  let snr: String
-  let dt: String
-  let freq: String
-}
-
-private enum DecodeListItem: Identifiable {
-  case divider(id: String, utc: String, count: Int)
-  case ft8(id: String, utc: String, slot: Int64, message: Ft8Message, formatted: String)
-  case text(id: String, utc: String, item: TextDecodeItem)
-
-  var id: String {
-    switch self {
-    case .divider(let id, _, _), .ft8(let id, _, _, _, _), .text(let id, _, _):
-      return id
-    }
-  }
-}
-
 struct DecodeView: View {
   let state: SessionState
   let receptionState: ReceptionState
@@ -53,11 +27,8 @@ struct DecodeView: View {
   let rig: RigFrequencyState
   let selectFrequency: (Int64) -> Void
   let openDevice: () -> Void
+  let reply: ((MessageEntry, Bool) -> Void)?
 
-  @Environment(\.colorScheme) private var scheme
-  @AppStorage("decodeColors") private var decodeColors = ""
-  @State private var workedIndex: QsoWorkedIndex?
-  @State private var logObservation: Shared.Subscription?
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("decodeFilter") private var decodeFilterRaw = "ALL"
   @AppStorage("decodeSortOrder") private var decodeSortOrderRaw = "NEWEST_FIRST"
@@ -65,7 +36,6 @@ struct DecodeView: View {
   @AppStorage("showWeakPrefix") private var showWeakPrefix = false
   @State private var searchQuery = ""
   @State private var searchOpen = false
-  @State private var inspected: InspectedMessage?
 
   private var activeMode: ReceptionModeDescriptor { receptionState.activeMode }
   private var isTextMode: Bool { activeMode.resultKind == .textMessages }
@@ -105,14 +75,6 @@ struct DecodeView: View {
     }
     .background(Color(.systemGroupedBackground).ignoresSafeArea(edges: .top))
     .toolbar(.hidden, for: .navigationBar)
-    .task {
-      guard let session = try? await IosLogbook.shared.loadSession(), !Task.isCancelled else { return }
-      logObservation = session.observe { workedIndex = $0.workedIndex }
-    }
-    .onDisappear {
-      logObservation?.cancel()
-      logObservation = nil
-    }
   }
 
   @ViewBuilder
@@ -158,11 +120,11 @@ struct DecodeView: View {
       )
     }()
 
-    let highlighter = DecodeHighlighter(
-      colors: DecodeColors(encoded: decodeColors), dark: scheme == .dark, ownCallsign: callsign,
-      worked: workedIndex, rig: rig, mode: activeMode.id.id
+    let flatItems = MessageFeed.shared.decoded(
+      state: receptionState, filter: activeFilter, query: searchQuery, ownCallsign: callsign,
+      sortOrder: sortOrder, showWeakPrefix: showWeakPrefix, reception: reception,
+      resolveDxccLabel: showDxcc ? { $0.localizedName } : nil
     )
-    let flatItems = buildFlatItems()
     let hasAnyResults = receptionState.activeModeHasResults
     let hasFilteredResults = isTextMode ? !flatItems.isEmpty : (receptionState.activeImageOutput?.hasImage == true)
 
@@ -198,79 +160,10 @@ struct DecodeView: View {
           )
         }
       } else if !flatItems.isEmpty {
-        ScrollView {
-          LazyVStack(spacing: 0) {
-            ForEach(flatItems) { entry in
-              switch entry {
-              case .divider(_, let utc, let count):
-                TimeGroupDivider(utc: utc, count: count)
-              case .ft8(_, let utc, let slot, let message, let formatted):
-                let highlight = highlighter.ft8(message: message, slotUtcMillis: slot, reception: reception)
-                let dxccDisplay = showDxcc ? highlight.entity?.localizedName : nil
-                Button {
-                  inspected = InspectedMessage(
-                    text: formatted,
-                    utc: utc,
-                    from: reception.resolveSenderCallsign(message: message),
-                    to: message.isCq
-                      ? message.callsignTo
-                      : [message.plainCallsignTo, message.plainDxCallTo2]
-                        .filter { !$0.isEmpty }
-                        .joined(separator: " / "),
-                    dxcc: highlight.entity?.detailLabel ?? "",
-                    grid: message.maidenGrid,
-                    snr: DecodeMath.shared.formatSnr(snr: message.snr),
-                    dt: DecodeMath.shared.formatDt(timeSec: message.timeSec),
-                    freq: DecodeMath.shared.formatFreqHz(freqHz: message.freqHz)
-                  )
-                } label: {
-                  DecodeMessageRow(
-                    text: formatted,
-                    highlight: highlight,
-                    snr: message.snr,
-                    timeSec: message.timeSec,
-                    freqHz: message.freqHz,
-                    dxcc: dxccDisplay
-                  )
-                }
-                .buttonStyle(.plain)
-              case .text(_, let utc, let item):
-                Button {
-                  inspected = InspectedMessage(
-                    text: item.text,
-                    utc: utc,
-                    from: item.callsignFrom,
-                    to: item.callsignTo,
-                    dxcc: "",
-                    grid: "",
-                    snr: DecodeMath.shared.formatSnr(snr: item.snr),
-                    dt: DecodeMath.shared.formatDt(timeSec: item.timeSec),
-                    freq: DecodeMath.shared.formatFreqHz(freqHz: item.freqHz)
-                  )
-                } label: {
-                  DecodeMessageRow(
-                    text: item.text,
-                    highlight: highlighter.text(item: item),
-                    snr: item.snr,
-                    timeSec: item.timeSec,
-                    freqHz: item.freqHz,
-                    dxcc: nil
-                  )
-                }
-                .buttonStyle(.plain)
-              }
-            }
-
-            if state.connection != .connected {
-              Button("Go to Device", action: openDevice)
-                .buttonStyle(.borderedProminent)
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-            }
-          }
-          .padding(.vertical, 4)
-        }
-        .scrollDismissesKeyboard(.interactively)
+        DecodedMessageList(
+          entries: flatItems, reception: reception, rig: rig, mode: activeMode.id.id,
+          compact: false, openDevice: state.connection == .connected ? nil : openDevice, reply: reply
+        )
       } else if hasAnyResults && !hasFilteredResults {
         FilteredEmptyState(
           filter: activeFilter,
@@ -289,48 +182,6 @@ struct DecodeView: View {
         )
       }
     }
-    .sheet(item: $inspected) { detail in
-      MessageDetailSheet(detail: detail)
-    }
-  }
-
-  private func buildFlatItems() -> [DecodeListItem] {
-    var result: [DecodeListItem] = []
-    if isFt8 {
-      let slots = DecodeMath.shared.filterFt8Slots(
-        slots: receptionState.activeFt8Slots,
-        filter: activeFilter,
-        query: searchQuery,
-        ownCallsign: callsign,
-        sortOrder: sortOrder,
-        showWeakPrefix: showWeakPrefix,
-        reception: reception,
-        resolveDxccLabel: showDxcc ? { $0.localizedName } : nil
-      )
-      for group in slots {
-        result.append(.divider(id: "div_ft8_\(group.sequenceId)", utc: group.formattedSlotUtc, count: group.messages.count))
-        for (idx, msg) in group.messages.enumerated() {
-          let formatted = reception.formatMessage(message: msg, showWeakPrefix: showWeakPrefix)
-          result.append(.ft8(id: "ft8_\(group.sequenceId)_\(idx)", utc: group.formattedSlotUtc,
-                             slot: group.slotUtcMillis, message: msg, formatted: formatted))
-        }
-      }
-    } else if isTextMode {
-      let groups = DecodeMath.shared.filterTextItems(
-        items: receptionState.activeTextItems,
-        filter: activeFilter,
-        query: searchQuery,
-        ownCallsign: callsign,
-        sortOrder: sortOrder
-      )
-      for group in groups {
-        result.append(.divider(id: "div_txt_\(group.slotUtcMillis)", utc: group.formattedSlotUtc, count: group.items.count))
-        for (idx, item) in group.items.enumerated() {
-          result.append(.text(id: "txt_\(group.slotUtcMillis)_\(idx)", utc: group.formattedSlotUtc, item: item))
-        }
-      }
-    }
-    return result
   }
 
   private func filterName(_ filter: DecodeMessageFilter) -> String {
@@ -391,116 +242,6 @@ private struct DecodeFilterBar: View {
 
   private func filterLabel(_ label: String, count: Int32) -> Text {
     count > 0 ? Text("\(label) \(Int(count))") : Text(label)
-  }
-}
-
-private struct TimeGroupDivider: View {
-  @Environment(\.displayScale) private var displayScale
-  let utc: String
-  let count: Int
-
-  var body: some View {
-    HStack(spacing: 8) {
-      Rectangle().fill(Color(.separator)).frame(height: 1 / displayScale)
-      Text("\(utc) · \(count)")
-        .font(.caption.monospacedDigit().weight(.semibold))
-        .foregroundStyle(.secondary)
-        .fixedSize()
-        .accessibilityAddTraits(.isHeader)
-      Rectangle().fill(Color(.separator)).frame(height: 1 / displayScale)
-    }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 4)
-  }
-}
-
-private struct DecodeMessageRow: View {
-  let text: String
-  let highlight: DecodeHighlight
-  let snr: Int32
-  let timeSec: Float
-  let freqHz: Float
-  let dxcc: String?
-
-  @ScaledMetric(relativeTo: .caption) private var metricWidth: CGFloat = 32
-
-  private var spokenMessage: Text {
-    let signal = DecodeMath.shared.formatSnr(snr: snr)
-    let frequency = DecodeMath.shared.formatFreqHz(freqHz: freqHz)
-    let offset = DecodeMath.shared.formatDt(timeSec: timeSec)
-    if let dxcc, !dxcc.isEmpty {
-      return Text("\(text), \(dxcc), SNR \(signal), audio frequency \(frequency), time offset \(offset)")
-    }
-    return Text("\(text), SNR \(signal), audio frequency \(frequency), time offset \(offset)")
-  }
-
-  var body: some View {
-    let ink = highlight.textRgb.map { Color(decodeRgb: $0.int32Value) }
-    let contentColor = ink ?? .primary
-    let metricColor = ink ?? .secondary
-    let fill = highlight.backgroundRgb.map { Color(decodeRgb: $0.int32Value) } ?? .clear
-    let quality = DecodeMath.shared.classifySnr(snr: snr)
-    let drift = DecodeMath.shared.isClockDriftWarning(timeSec: timeSec)
-    let hasDxcc = dxcc?.isEmpty == false
-
-    HStack(spacing: 8) {
-      // NOTE: 主报文优先级高于次要 DXCC 实体名，确保窄屏或大动态字体下先压缩/省略 DXCC 而不截断呼号与信号报告。
-      HStack(spacing: 0) {
-        Text(text)
-          .font(.footnote.monospaced())
-          .fontWeight(highlight.bold ? .bold : .regular)
-          .strikethrough(highlight.strike, color: contentColor)
-          .foregroundStyle(contentColor)
-          .truncationMode(.tail)
-          .layoutPriority(2)
-
-        if let marker = highlight.markerRgb {
-          Circle()
-            .fill(Color(decodeRgb: marker.int32Value))
-            .frame(width: 8, height: 8)
-            .padding(.leading, 4)
-        }
-
-        Spacer(minLength: hasDxcc ? 8 : 0)
-
-        if let dxcc, !dxcc.isEmpty {
-          Text(dxcc)
-            .font(.caption)
-            .foregroundStyle(metricColor)
-            .truncationMode(.tail)
-            .layoutPriority(1)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-
-      Text(DecodeMath.shared.formatCompactSnr(snr: snr))
-        .foregroundStyle(quality == .strong || quality == .good ? contentColor : metricColor)
-        .fontWeight(quality == .strong ? .bold : .medium)
-        .fixedSize()
-        .layoutPriority(2)
-
-      Text(DecodeMath.shared.formatCompactFreq(freqHz: freqHz))
-        .foregroundStyle(metricColor)
-        .fixedSize()
-        .frame(minWidth: metricWidth, alignment: .trailing)
-        .layoutPriority(2)
-
-      Text(DecodeMath.shared.formatCompactDt(timeSec: timeSec))
-        .foregroundStyle(drift && highlight.backgroundRgb == nil ? Color.red : metricColor)
-        .fontWeight(drift ? .bold : .regular)
-        .fixedSize()
-        .frame(minWidth: metricWidth, alignment: .trailing)
-        .layoutPriority(2)
-    }
-    .font(.caption.monospaced())
-    .lineLimit(1)
-    .padding(.horizontal, 16)
-    .padding(.vertical, 8)
-    .frame(maxWidth: .infinity, minHeight: 44)
-    .background(fill)
-    .contentShape(Rectangle())
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(spokenMessage)
   }
 }
 
@@ -688,48 +429,5 @@ private struct ReceptionEmptyState: View {
     .multilineTextAlignment(.center)
     .padding(32)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-  }
-}
-
-private struct MessageDetailSheet: View {
-  let detail: InspectedMessage
-  @Environment(\.dismiss) private var dismiss
-  @State private var copied = false
-
-  var body: some View {
-    NavigationStack {
-      Form {
-        Section {
-          Text(detail.text)
-            .font(.headline.monospaced())
-            .textSelection(.enabled)
-        }
-        Section {
-          LabeledContent("UTC", value: detail.utc)
-          if !detail.from.isEmpty { LabeledContent("From", value: detail.from) }
-          if !detail.to.isEmpty { LabeledContent("To", value: detail.to) }
-          if !detail.dxcc.isEmpty { LabeledContent("DXCC", value: detail.dxcc) }
-          if !detail.grid.isEmpty { LabeledContent("Grid", value: detail.grid) }
-          LabeledContent("SNR", value: detail.snr)
-          if detail.dt != "--" { LabeledContent("Time offset", value: detail.dt) }
-          if detail.freq != "--" { LabeledContent("Audio frequency", value: detail.freq) }
-        }
-        Section {
-          Button {
-            UIPasteboard.general.string = detail.text
-            copied = true
-          } label: {
-            Label(copied ? "Copied to clipboard" : "Copy message", systemImage: copied ? "checkmark" : "doc.on.doc")
-          }
-        }
-      }
-      .navigationTitle("Message details")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Done") { dismiss() }
-        }
-      }
-    }
   }
 }

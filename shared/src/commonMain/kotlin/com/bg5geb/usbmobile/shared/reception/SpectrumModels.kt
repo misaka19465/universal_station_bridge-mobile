@@ -187,13 +187,6 @@ object SpectrumMath {
     fun shouldFollowTargetFreq(sameFrequency: Boolean, holdTx: Boolean): Boolean =
         sameFrequency && !holdTx
 
-    /**
-     * 触摸频谱/瀑布图松手时是否应更新本台发射音频频点。
-     * 异频或开启「保持发射频率」时允许选频；纯同频应答时仅预览频率。
-     */
-    fun canSelectTxOnSpectrum(sameFrequency: Boolean, holdTx: Boolean): Boolean =
-        !shouldFollowTargetFreq(sameFrequency, holdTx)
-
     /** 计算在给定频谱宽度下需要显示的 FFT bin 数量。 */
     fun visibleBinCount(totalBins: Int, sampleRateHz: Int, spectrumWidthHz: Int): Int {
         if (totalBins <= 0) return 0
@@ -247,7 +240,7 @@ object SpectrumMath {
     /**
      * 将触点横坐标换算为频率（Hz）。
      * 允许选频时与发射频率上限（3500 Hz 及频谱宽度内边距）保持一致，避免预览与松手提交不一致；
-     * 同频仅预览模式允许查看至 spectrumWidth - 100。
+     * 仅预览时允许查看至 spectrumWidth - 100。
      */
     fun touchXToFreqHz(
         touchX: Float,
