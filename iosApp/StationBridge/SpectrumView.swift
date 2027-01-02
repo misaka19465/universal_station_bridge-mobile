@@ -324,6 +324,20 @@ struct SpectrumView: View {
   @AppStorage("callsign") private var callsign = ""
   @StateObject private var store = WaterfallStore()
 
+  init(
+    state: SessionState, receptionState: ReceptionState, reception: ReceptionSession,
+    rig: RigFrequencyState, selectFrequency: @escaping (Int64) -> Void,
+    openDevice: @escaping () -> Void, locked: Bool
+  ) {
+    self.state = state
+    self.receptionState = receptionState
+    self.reception = reception
+    self.rig = rig
+    self.selectFrequency = selectFrequency
+    self.openDevice = openDevice
+    self.locked = locked
+  }
+
   private var palette: SpectrumPalette {
     colorScheme == .dark ? .dark : .light
   }

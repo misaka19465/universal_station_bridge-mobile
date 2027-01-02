@@ -53,6 +53,21 @@ struct DecodedMessageList: View {
   @AppStorage("showDxcc") private var showDxcc = true
   @State private var inspected: InspectedMessage?
 
+  init(
+    entries: [MessageEntry], reception: ReceptionSession, rig: RigFrequencyState,
+    mode: String, compact: Bool, openDevice: (() -> Void)?, qso: Ft8QsoSession,
+    openQso: @escaping () -> Void
+  ) {
+    self.entries = entries
+    self.reception = reception
+    self.rig = rig
+    self.mode = mode
+    self.compact = compact
+    self.openDevice = openDevice
+    self.qso = qso
+    self.openQso = openQso
+  }
+
   var body: some View {
     let highlighter = DecodeHighlighter(
       colors: DecodeColors(encoded: decodeColors), dark: scheme == .dark, ownCallsign: callsign,

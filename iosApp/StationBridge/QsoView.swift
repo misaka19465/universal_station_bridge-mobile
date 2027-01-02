@@ -260,8 +260,15 @@ struct ContactActions: View {
   let state: SessionState
   let qso: Ft8QsoSession
   let contact: Ft8Contact
-  var onQsoPage = false
+  var onQsoPage: Bool
   private var audio = AudioTuning()
+
+  init(state: SessionState, qso: Ft8QsoSession, contact: Ft8Contact, onQsoPage: Bool = false) {
+    self.state = state
+    self.qso = qso
+    self.contact = contact
+    self.onQsoPage = onQsoPage
+  }
 
   private var status: LocalizedStringKey? {
     let needsPrompt = !onQsoPage || !contact.preview.isEmpty
