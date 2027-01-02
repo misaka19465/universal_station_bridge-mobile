@@ -39,20 +39,33 @@ val buildAndroidFt8 = tasks.register<CargoNdk>("buildAndroidFt8") {
     val crate = rootDir.resolve("native/ft8")
     output.set(layout.buildDirectory.dir("generated/ft8/jniLibs"))
     val minSdk = libs.versions.android.minSdk.get()
+    val ndkVersion = libs.versions.android.ndk.get()
+    // NOTE: Cargo 不跟踪 NDK 链接器的环境变化，按工具链和 API 隔离缓存，避免复用旧动态库。
+    val cargoTargetDir = layout.buildDirectory.dir("native/ft8/ndk-$ndkVersion/api-$minSdk")
     inputs.files(crate.resolve("Cargo.toml"), crate.resolve("Cargo.lock"), crate.resolve("rust-toolchain.toml"))
     inputs.dir(crate.resolve("src"))
     inputs.property("minSdk", minSdk)
-    doFirst { environment("ANDROID_NDK_HOME", ndk.get().asFile) }
+    inputs.property("ndkVersion", ndkVersion)
+    doFirst {
+        val ndkHome = ndk.get().asFile
+        environment("ANDROID_NDK_HOME", ndkHome)
+        environment("ANDROID_NDK_ROOT", ndkHome)
+    }
     workingDir(crate)
     commandLine(
         "cargo", "ndk", "-P", minSdk, "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86", "-t", "x86_64",
-        "-o", output.get().asFile, "build", "--locked", "--release",
+        "-o", output.get().asFile, "build", "--locked", "--release", "--target-dir", cargoTargetDir.get().asFile,
     )
 }
 
 android {
     namespace = "com.bg5geb.usbmobile"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    ndkVersion = libs.versions.android.ndk.get()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "com.bg5geb.usbmobile"

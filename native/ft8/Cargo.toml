@@ -10,7 +10,7 @@ crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
 mfsk-core = { git = "https://github.com/misaka19465/mfsk-core.git", rev = "a7dfeadf06260104df30cd31a9083c0061038995", default-features = false, features = ["ft8", "fft-rustfft", "osd"] }
-realfft = "3.5"
+realfft = "3.5.1"
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
-jni = "0.21"
+jni = "0.22.5"

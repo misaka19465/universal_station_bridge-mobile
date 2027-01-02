@@ -27,6 +27,7 @@ import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -34,6 +35,18 @@ import kotlin.test.assertTrue
 
 class Ft8NativeHostTest {
     private val dsp: Ft8Dsp = requireNotNull(PlatformFt8Dsp.current())
+
+    @Test
+    fun jniPreservesArrayBoundsExceptionsAndRemainsUsable() {
+        assertFailsWith<ArrayIndexOutOfBoundsException> {
+            Ft8Jni.addCrc(ByteArray(0), ByteArray(12))
+        }
+        assertFailsWith<ArrayIndexOutOfBoundsException> {
+            Ft8Jni.pack("CQ BG5GEB PM01", false, ByteArray(0))
+        }
+        assertTrue(Ft8Jni.pack("CQ BG5GEB PM01", false, ByteArray(10)))
+        assertTrue(Ft8Jni.pack("TNX 73", true, ByteArray(10)))
+    }
 
     @Test
     fun usbPacketEndAndDecimatorPhaseLocateImpulseOnTheSampleGrid() {
