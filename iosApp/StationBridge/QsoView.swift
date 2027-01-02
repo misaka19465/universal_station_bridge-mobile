@@ -30,6 +30,20 @@ struct QsoView: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   private var audio = AudioTuning()
 
+  init(
+    state: SessionState, receptionState: ReceptionState, reception: ReceptionSession,
+    rig: RigFrequencyState, selectFrequency: @escaping (Int64) -> Void,
+    qso: Ft8QsoSession, contact: Ft8Contact
+  ) {
+    self.state = state
+    self.receptionState = receptionState
+    self.reception = reception
+    self.rig = rig
+    self.selectFrequency = selectFrequency
+    self.qso = qso
+    self.contact = contact
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       ReceptionHeader(

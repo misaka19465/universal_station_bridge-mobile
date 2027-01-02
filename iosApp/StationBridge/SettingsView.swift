@@ -42,6 +42,15 @@ struct SettingsView: View {
   private var audio = AudioTuning()
   @StateObject private var logbook = LogbookController()
 
+  init(
+    theme: Binding<ThemeChoice>, keepAwake: Binding<Bool>,
+    onNotice: @escaping (LocalizedStringKey) -> Void
+  ) {
+    _theme = theme
+    _keepAwake = keepAwake
+    self.onNotice = onNotice
+  }
+
   var body: some View {
     Form {
       Section("My station") {
