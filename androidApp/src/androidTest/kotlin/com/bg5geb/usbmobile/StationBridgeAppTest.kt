@@ -19,8 +19,15 @@ package com.bg5geb.usbmobile
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -32,7 +39,10 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -63,6 +73,7 @@ import com.bg5geb.usbmobile.shared.bridge.TargetKind
 import com.bg5geb.usbmobile.shared.dxcc.DxccResolver
 import com.bg5geb.usbmobile.shared.ft8.Ft8DecodeDepth
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
+import com.bg5geb.usbmobile.shared.log.QsoWorkedIndex
 import com.bg5geb.usbmobile.shared.qso.Ft8Tuning
 import com.bg5geb.usbmobile.shared.radio.FrequencySource
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
@@ -71,7 +82,6 @@ import com.bg5geb.usbmobile.shared.reception.DecodeMessageFilter
 import com.bg5geb.usbmobile.shared.reception.DecodeSortOrder
 import com.bg5geb.usbmobile.shared.reception.FT8_MODE_DESCRIPTOR
 import com.bg5geb.usbmobile.shared.reception.Ft8SlotRecord
-import com.bg5geb.usbmobile.shared.reception.MessageEntry
 import com.bg5geb.usbmobile.shared.reception.ModeOutput
 import com.bg5geb.usbmobile.shared.reception.ModeResultKind
 import com.bg5geb.usbmobile.shared.reception.NONE_MODE_DESCRIPTOR
@@ -189,19 +199,12 @@ class StationBridgeAppTest {
                 holdTx = true
             }
             val qso = device.qso
-            val select: (MessageEntry, Boolean) -> Unit = { entry, start ->
-                preferences.tuning = checkNotNull(qso.prepare(checkNotNull(entry.message), entry.utcMillis, preferences.tuning))
-                if (start) {
-                    open.value = true
-                    qso.start(preferences.tuning)
-                }
-            }
             activity.setContent {
                 if (open.value) {
                     QsoScreen(SessionState(), rx, preferences, device.reception, rig, {}, null,
-                        qso, qso.state.collectAsState().value, select)
+                        qso, qso.state.collectAsState().value)
                 } else {
-                    DecodeScreen(SessionState(), rx, preferences, device.reception, {}, rig, {}, null, select)
+                    DecodeScreen(SessionState(), rx, preferences, device.reception, {}, rig, {}, null, qso) { open.value = true }
                 }
             }
         }
@@ -247,6 +250,95 @@ class StationBridgeAppTest {
         compose.runOnIdle {
             assertEquals(6, device.qso.currentState.txNumber)
             assertEquals(false, device.qso.currentState.armed)
+        }
+    }
+
+    @Test
+    fun predictiveTouchesSpanRowsAndAllowCorrectionInTheOtherList() {
+        val a = Ft8Message(callsignFrom = "JA1ABC", callsignTo = "K1ABC", extraInfo = "-09", freqHz = 1200f)
+        val b = a.copy(callsignFrom = "HL2XYZ", callsignTo = "CQ", extraInfo = "PM37", freqHz = 1205f)
+        val rx = mutableStateOf(ReceptionState(ft8Slots = listOf(Ft8SlotRecord(0L, listOf(a, b)))))
+        val open = mutableStateOf(false)
+        val rig = RigFrequencyState()
+        lateinit var device: DeviceViewModel
+        lateinit var prefs: AppPreferences
+        compose.activityRule.scenario.onActivity { activity ->
+            device = ViewModelProvider(activity)[DeviceViewModel::class.java]
+            prefs = AppPreferences(activity.getSharedPreferences("touch_test", Context.MODE_PRIVATE)).apply {
+                callsign = "BG5GEB"
+                grid = "OL97"
+                decodeFilter = DecodeMessageFilter.ALL
+            }
+            val qso = device.qso
+            activity.setContent {
+                MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+                    Surface(Modifier.systemBarsPadding()) {
+                        if (open.value) {
+                            QsoScreen(SessionState(), rx.value, prefs, device.reception, rig, {}, QsoWorkedIndex.EMPTY,
+                                qso, qso.state.collectAsState().value)
+                        } else {
+                            DecodeScreen(SessionState(), rx.value, prefs, device.reception, {}, rig, {},
+                                QsoWorkedIndex.EMPTY, qso) { open.value = true }
+                        }
+                    }
+                }
+            }
+        }
+        val qso = device.qso
+        compose.runOnIdle { qso.setStation(prefs.callsign, prefs.grid) }
+        val original = compose.onNodeWithText("K1ABC JA1ABC -09")
+        original.performTouchInput { swipeUp() }
+        compose.mainClock.advanceTimeBy(600)
+        compose.runOnIdle { assertEquals("", qso.currentState.dxCall) }
+        original.performTouchInput { longClick(center.copy(y = height * .85f)) }
+        text(R.string.message_detail).assertIsDisplayed()
+        compose.onNodeWithText("1200 Hz").assertIsDisplayed()
+        text(R.string.cancel).performClick()
+        compose.runOnIdle { assertEquals("", qso.currentState.dxCall) }
+        original.performTouchInput { down(center.copy(y = height * .86f)) }
+        compose.runOnIdle {
+            val other = b.copy(callsignFrom = "VK2ABC")
+            rx.value = ReceptionState(ft8Slots = listOf(Ft8SlotRecord(0L, listOf(a, other, b))))
+        }
+        original.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnIdle {
+            assertEquals("HL2XYZ", qso.currentState.dxCall)
+            assertEquals(false, open.value)
+            rx.value = ReceptionState(ft8Slots = listOf(Ft8SlotRecord(0L, listOf(a, b))))
+            qso.setStation("BG5GEB", "OL99")
+        }
+        original.performTouchInput { doubleClick(center.copy(y = height * .86f)) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnIdle {
+            assertEquals(false, open.value)
+            assertEquals("HL2XYZ", qso.currentState.dxCall)
+            assertEquals(1205, prefs.tuning.rxHz)
+            open.value = true
+        }
+        original.performTouchInput { click(center.copy(y = height * .86f)) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnIdle {
+            assertEquals("JA1ABC", qso.currentState.dxCall)
+            assertEquals(1200, prefs.tuning.rxHz)
+            qso.clearDx()
+            open.value = false
+        }
+        original.performTouchInput { click(center.copy(y = height * .86f)) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnIdle {
+            assertEquals("JA1ABC", qso.currentState.dxCall)
+            qso.setStation("BG5GEB", "OL98")
+        }
+        original.performTouchInput {
+            click(center.copy(y = height * .9f))
+            advanceEventTime(100)
+            click(center.copy(y = height * 1.1f))
+        }
+        compose.onNodeWithTag("dx_call").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(true, open.value)
+            assertEquals("HL2XYZ", qso.currentState.dxCall)
         }
     }
 

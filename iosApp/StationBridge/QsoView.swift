@@ -25,7 +25,6 @@ struct QsoView: View {
   let selectFrequency: (Int64) -> Void
   let qso: Ft8QsoSession
   let contact: Ft8Contact
-  let reply: (MessageEntry, Bool) -> Void
 
   @AppStorage("showWeakPrefix") private var showWeakPrefix = false
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -83,7 +82,7 @@ struct QsoView: View {
     } else {
       DecodedMessageList(
         entries: entries, reception: reception, rig: rig, mode: receptionState.activeMode.id.id,
-        compact: true, openDevice: nil, reply: contact.armed ? nil : reply
+        compact: true, openDevice: nil, qso: qso, openQso: {}
       )
     }
   }

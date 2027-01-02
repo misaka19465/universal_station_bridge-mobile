@@ -32,8 +32,12 @@ class MessageEntry internal constructor(
     val message: Ft8Message? = null,
     val item: TextDecodeItem? = null,
     val sent: Boolean = false,
+    internal val sequenceId: Long = 0,
 ) {
     val utc get() = formatUtcTime(utcMillis)
+
+    fun canReply(ownCall: String): Boolean = message != null && !sent && !message.isOwnEcho &&
+        message.plainCallsignFrom.isNotBlank() && !message.plainCallsignFrom.equals(ownCall, ignoreCase = true)
 
     fun highlight(highlighter: DecodeHighlighter, reception: ReceptionSession?): DecodeHighlight = when {
         sent || count > 0 -> DecodeHighlight(entity = null, bold = sent)
@@ -117,14 +121,15 @@ object MessageFeed {
         reception: ReceptionSession?,
         showWeakPrefix: Boolean,
     ) {
-        // NOTE: 相同文本可能来自不同负载。使用原列表位置区分重复行，筛选不能改变双击目标。
-        var sourceIndex = 0
+        // NOTE: 插入新报文不能让按下时的高亮框换行。不同负载可能显示成同一段文字，仅对完全重复的行编号。
+        val occurrences = mutableMapOf<String, Int>()
         for (msg in messages) {
-            while (slot.messages[sourceIndex] !== msg) sourceIndex++
             val formatted = reception?.formatMessage(msg, showWeakPrefix) ?: msg.formattedText(showWeakPrefix = showWeakPrefix)
-            val key = "ft8_${slot.sequenceId}_${slot.slotUtcMillis}_${sourceIndex}_${msg.freqHz}_$formatted"
-            add(MessageEntry(key, slot.slotUtcMillis, formatted, message = msg))
-            sourceIndex++
+            val identity = "${msg.freqHz}_${msg.payload.toHexString()}_$formatted"
+            val occurrence = occurrences[identity] ?: 0
+            occurrences[identity] = occurrence + 1
+            val key = "ft8_${slot.sequenceId}_${slot.slotUtcMillis}_${occurrence}_$identity"
+            add(MessageEntry(key, slot.slotUtcMillis, formatted, message = msg, sequenceId = slot.sequenceId))
         }
     }
 }

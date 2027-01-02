@@ -21,6 +21,7 @@
 		DD4AC3F60470404BAD07BEB2 /* QsoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBCE1771D03246D599B5F7EB /* QsoView.swift */; };
 		51AE516AB4659099DE964149 /* TxSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C55CA7B832AF99D0215625F /* TxSelector.swift */; };
 		69A3AD6A394F4A689CA889A2 /* DecodedMessageList.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2B59FA998D49A188BE782C /* DecodedMessageList.swift */; };
+		52A14EBFA07343F5A3B4896D /* MessageTouchInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70BF2306687421AA40FEC84 /* MessageTouchInput.swift */; };
 		C3B5D94DAE60432DA9DA2F36 /* FrequencyPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 744CEC5B1CCD454C8477E315 /* FrequencyPicker.swift */; };
 		7B7F462457074846910CD136 /* ReceptionHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FD425B4AFD24E4B80991472 /* ReceptionHeader.swift */; };
 		9B3484DF89904121955C70C3 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8304FD2C57D04121AD2FAF43 /* SettingsView.swift */; };
@@ -61,6 +62,7 @@
 		FBCE1771D03246D599B5F7EB /* QsoView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QsoView.swift; sourceTree = "<group>"; };
 		5C55CA7B832AF99D0215625F /* TxSelector.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TxSelector.swift; sourceTree = "<group>"; };
 		FA2B59FA998D49A188BE782C /* DecodedMessageList.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DecodedMessageList.swift; sourceTree = "<group>"; };
+		E70BF2306687421AA40FEC84 /* MessageTouchInput.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MessageTouchInput.swift; sourceTree = "<group>"; };
 		744CEC5B1CCD454C8477E315 /* FrequencyPicker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FrequencyPicker.swift; sourceTree = "<group>"; };
 		7FD425B4AFD24E4B80991472 /* ReceptionHeader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ReceptionHeader.swift; sourceTree = "<group>"; };
 		8304FD2C57D04121AD2FAF43 /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -124,6 +126,7 @@
 				FBCE1771D03246D599B5F7EB /* QsoView.swift */,
 				5C55CA7B832AF99D0215625F /* TxSelector.swift */,
 				FA2B59FA998D49A188BE782C /* DecodedMessageList.swift */,
+				E70BF2306687421AA40FEC84 /* MessageTouchInput.swift */,
 				744CEC5B1CCD454C8477E315 /* FrequencyPicker.swift */,
 				7FD425B4AFD24E4B80991472 /* ReceptionHeader.swift */,
 				8304FD2C57D04121AD2FAF43 /* SettingsView.swift */,
@@ -331,6 +334,7 @@
 				DD4AC3F60470404BAD07BEB2 /* QsoView.swift in Sources */,
 				51AE516AB4659099DE964149 /* TxSelector.swift in Sources */,
 				69A3AD6A394F4A689CA889A2 /* DecodedMessageList.swift in Sources */,
+				52A14EBFA07343F5A3B4896D /* MessageTouchInput.swift in Sources */,
 				C3B5D94DAE60432DA9DA2F36 /* FrequencyPicker.swift in Sources */,
 				7B7F462457074846910CD136 /* ReceptionHeader.swift in Sources */,
 				9B3484DF89904121955C70C3 /* SettingsView.swift in Sources */,

@@ -91,7 +91,7 @@ import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
 import com.bg5geb.usbmobile.shared.reception.ReceptionStatus
 import com.bg5geb.usbmobile.shared.reception.MessageFeed
-import com.bg5geb.usbmobile.shared.reception.MessageEntry
+import com.bg5geb.usbmobile.shared.qso.Ft8QsoSession
 
 @Composable
 internal fun DecodeScreen(
@@ -103,7 +103,8 @@ internal fun DecodeScreen(
     rig: RigFrequencyState,
     onSelectFrequency: (Long) -> Unit,
     workedIndex: QsoWorkedIndex?,
-    onReply: ((MessageEntry, Boolean) -> Unit)? = null,
+    qso: Ft8QsoSession? = null,
+    openQso: () -> Unit = {},
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -248,7 +249,8 @@ internal fun DecodeScreen(
                 rig = rig, mode = activeMode.id.id, workedIndex = workedIndex,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 openDevice = openDevice.takeIf { state.connection != Connection.CONNECTED },
-                onReply = onReply,
+                qso = qso.takeIf { isFt8 },
+                openQso = openQso,
             )
 
             hasAnyResults && !hasFilteredResults -> {

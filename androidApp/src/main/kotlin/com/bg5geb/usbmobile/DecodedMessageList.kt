@@ -19,6 +19,7 @@ package com.bg5geb.usbmobile
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -49,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,9 +63,14 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick as semanticsClick
+import androidx.compose.ui.semantics.onLongClick as semanticsLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -72,16 +80,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.bg5geb.usbmobile.shared.log.QsoWorkedIndex
+import com.bg5geb.usbmobile.shared.qso.Ft8QsoSession
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 import com.bg5geb.usbmobile.shared.reception.DecodeHighlight
 import com.bg5geb.usbmobile.shared.reception.DecodeHighlighter
 import com.bg5geb.usbmobile.shared.reception.DecodeMath
+import com.bg5geb.usbmobile.shared.reception.MessageEntry
+import com.bg5geb.usbmobile.shared.reception.MessagePress
 import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 import com.bg5geb.usbmobile.shared.reception.SnrQuality
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import com.bg5geb.usbmobile.shared.reception.MessageEntry
 
 private data class InspectedMessage(
     val text: String,
@@ -107,7 +114,8 @@ internal fun DecodedMessageList(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     openDevice: (() -> Unit)? = null,
-    onReply: ((MessageEntry, Boolean) -> Unit)? = null,
+    qso: Ft8QsoSession? = null,
+    openQso: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val palette = preferences.decodeColors
@@ -117,8 +125,40 @@ internal fun DecodedMessageList(
         DecodeHighlighter(palette, dark, ownCallsign, workedIndex, rig, mode)
     }
     var inspected by remember(mode) { mutableStateOf<InspectedMessage?>(null) }
+    var highlighted by remember(mode) { mutableStateOf<String?>(null) }
+    val list = rememberLazyListState()
+    val armed = qso?.state?.collectAsState()?.value?.armed == true
+    fun inspect(entry: MessageEntry) {
+        val msg = entry.message
+        val item = entry.item
+        val highlight = entry.highlight(highlighter, reception)
+        inspected = InspectedMessage(
+            text = entry.text,
+            utc = entry.utc,
+            from = if (msg == null) item?.callsignFrom.orEmpty()
+                else reception?.resolveSenderCallsign(msg) ?: msg.plainCallsignFrom,
+            to = when {
+                msg == null -> item?.callsignTo.orEmpty()
+                msg.isCq -> msg.callsignTo
+                else -> listOf(msg.plainCallsignTo, msg.plainDxCallTo2).filter { it.isNotEmpty() }.joinToString(" / ")
+            },
+            dxcc = highlight.entity?.detailLabel(context).orEmpty(),
+            grid = msg?.maidenGrid.orEmpty(),
+            snr = DecodeMath.formatSnr(msg?.snr ?: checkNotNull(item).snr),
+            dt = DecodeMath.formatDt(if (entry.sent) Float.NaN else msg?.timeSec ?: checkNotNull(item).timeSec),
+            freq = DecodeMath.formatFreqHz(msg?.freqHz ?: checkNotNull(item).freqHz),
+        )
+    }
+    fun reply(first: MessagePress, second: MessagePress?) {
+        val result = qso?.reply(first, second, preferences.tuning) ?: return
+        result.tuning?.let { preferences.tuning = it }
+        if (result.openQso) openQso()
+    }
     LazyColumn(
-        modifier = modifier,
+        state = list,
+        modifier = modifier.messageTouchInput(
+            list, qso, entries, highlighter, ownCallsign, { highlighted = it }, ::inspect, ::reply,
+        ),
         contentPadding = PaddingValues(top = 4.dp, bottom = if (compact) 4.dp else 16.dp),
     ) {
         items(entries, key = { it.key }) { entry ->
@@ -134,36 +174,21 @@ internal fun DecodedMessageList(
             val snr = msg?.snr ?: checkNotNull(item).snr
             val time = if (entry.sent) Float.NaN else msg?.timeSec ?: checkNotNull(item).timeSec
             val freq = msg?.freqHz ?: checkNotNull(item).freqHz
-            val reply = onReply?.takeIf {
-                msg != null && !entry.sent && !msg.isOwnEcho && msg.plainCallsignFrom.isNotBlank() &&
-                    msg.plainCallsignFrom != ownCallsign
-            }
-            val inspect = {
-                inspected = InspectedMessage(
-                    text = entry.text,
-                    utc = entry.utc,
-                    from = if (msg == null) item?.callsignFrom.orEmpty()
-                        else reception?.resolveSenderCallsign(msg) ?: msg.plainCallsignFrom,
-                    to = when {
-                        msg == null -> item?.callsignTo.orEmpty()
-                        msg.isCq -> msg.callsignTo
-                        else -> listOf(msg.plainCallsignTo, msg.plainDxCallTo2).filter { it.isNotEmpty() }.joinToString(" / ")
-                    },
-                    dxcc = highlight.entity?.detailLabel(context).orEmpty(),
-                    grid = msg?.maidenGrid.orEmpty(),
-                    snr = DecodeMath.formatSnr(snr),
-                    dt = DecodeMath.formatDt(time),
-                    freq = DecodeMath.formatFreqHz(freq),
-                )
+            val interactive = qso != null && entry.canReply(ownCallsign)
+            fun activate(start: Boolean) {
+                val press = qso?.press(entry, null, null, .5, highlighter)
+                if (press == null) inspect(entry) else reply(press, press.takeIf { start })
             }
             DecodeMessageRow(
                 text = entry.text, highlight = highlight, snr = snr, timeSec = time, freqHz = freq,
                 dxcc = if (!compact && preferences.showDxcc) highlight.entity?.localizedName(context) else null,
                 utc = if (compact) entry.utc else null,
                 sent = entry.sent,
-                onClick = { if (reply == null) inspect() else reply(entry, false) },
-                onDoubleClick = reply?.let { { it(entry, true) } },
-                inspect = inspect,
+                highlighted = highlighted == entry.key,
+                armed = armed,
+                onClick = { if (interactive) activate(false) else inspect(entry) },
+                onDoubleClick = if (interactive) ({ activate(true) }) else null,
+                inspect = { inspect(entry) },
             )
         }
         if (openDevice != null) {
@@ -216,6 +241,8 @@ private fun DecodeMessageRow(
     dxcc: String?,
     utc: String?,
     sent: Boolean,
+    highlighted: Boolean,
+    armed: Boolean,
     onClick: () -> Unit,
     onDoubleClick: (() -> Unit)?,
     inspect: () -> Unit,
@@ -224,6 +251,7 @@ private fun DecodeMessageRow(
     val ink = highlight.textRgb?.decodeColor()
     val contentColor = ink ?: colors.onSurface
     val metricColor = ink ?: colors.onSurfaceVariant
+    val outline = if (highlight.backgroundRgb == null) colors.primary else contentColor
     val metricStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
     val fontScale = LocalDensity.current.fontScale
     val metricWidth = 32.dp * fontScale
@@ -252,17 +280,18 @@ private fun DecodeMessageRow(
     val prepareLabel = stringResource(R.string.qso_selected)
     val detailLabel = stringResource(R.string.message_detail)
     val actions = if (onDoubleClick == null) Modifier.clickable(role = Role.Button, onClick = onClick)
-        else Modifier.combinedClickable(
-            role = Role.Button, onClick = onClick, onClickLabel = prepareLabel, onDoubleClick = onDoubleClick,
-            onLongClickLabel = detailLabel, onLongClick = inspect,
-        ).semantics {
-            customActions = listOf(CustomAccessibilityAction(replyLabel) { onDoubleClick(); true })
+        else Modifier.semantics(mergeDescendants = true) {
+            role = Role.Button
+            semanticsClick(prepareLabel) { onClick(); true }
+            semanticsLongClick(detailLabel) { inspect(); true }
+            if (!armed) customActions = listOf(CustomAccessibilityAction(replyLabel) { onDoubleClick(); true })
         }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (sent) colors.tertiaryContainer else highlight.backgroundRgb?.decodeColor() ?: Color.Transparent)
             .semantics { contentDescription = description }
+            .then(if (highlighted) Modifier.border(2.dp, outline) else Modifier)
             .then(actions)
             .minimumInteractiveComponentSize()
             .padding(horizontal = 16.dp, vertical = 8.dp),

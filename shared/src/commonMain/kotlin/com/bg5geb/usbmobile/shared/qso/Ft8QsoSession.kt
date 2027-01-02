@@ -27,12 +27,20 @@ import com.bg5geb.usbmobile.shared.ft8.Ft8Constants
 import com.bg5geb.usbmobile.shared.ft8.Ft8Message
 import com.bg5geb.usbmobile.shared.ft8.Ft8MessagePacker
 import com.bg5geb.usbmobile.shared.ft8.PlatformFt8Dsp
+import com.bg5geb.usbmobile.shared.log.QsoCallsign
 import com.bg5geb.usbmobile.shared.radio.FrequencySource
 import com.bg5geb.usbmobile.shared.radio.RadioFrequencySession
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
+import com.bg5geb.usbmobile.shared.reception.DecodeHighlighter
+import com.bg5geb.usbmobile.shared.reception.MessageEntry
+import com.bg5geb.usbmobile.shared.reception.MessagePress
+import com.bg5geb.usbmobile.shared.reception.MessageRedirect
+import com.bg5geb.usbmobile.shared.reception.MessageTouches
 import com.bg5geb.usbmobile.shared.reception.ReceptionModeId
 import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
+import kotlin.math.roundToInt
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,8 +61,6 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.roundToInt
-import kotlin.time.Clock
 
 internal val RigFrequencyState.confirmedDial: Long?
     get() = effectiveFreqHz?.takeIf {
@@ -65,6 +71,9 @@ internal val RigFrequencyState.confirmedDial: Long?
 private val SessionState.readyForContact: Boolean
     get() = connection == Connection.CONNECTED && audio.connection == Connection.CONNECTED &&
         control.connection == Connection.CONNECTED && canEdit && draft == null && snapshot?.config?.gain?.txMuted == false
+
+/** 选中报文后，界面同步选频并在双击或需要提示失败原因时进入通联页。 */
+class MessageReply internal constructor(val tuning: Ft8Tuning?, val openQso: Boolean)
 
 /** 两端均在主线程编辑和观察。同一通联可跨接收页面，离开接收页面或进入后台必须调用 stop。 */
 class Ft8QsoSession internal constructor(
@@ -89,6 +98,8 @@ class Ft8QsoSession internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val contact = MutableStateFlow(Ft8Contact())
     private var operation: Job? = null
+    private val touches = MessageTouches(sender, { reception.value.activeFt8Slots })
+    private var pendingRedirect: MessageRedirect? = null
     private val pendingTxHz = MutableStateFlow(0)
     val state = contact.asStateFlow()
     val currentState get() = state.value
@@ -116,6 +127,7 @@ class Ft8QsoSession internal constructor(
         val locator = grid.trim().uppercase()
         if (call == currentState.ownCall && locator == currentState.ownGrid) return
         stop()
+        touches.reset()
         contact.value = Ft8Contact(ownCall = call, ownGrid = locator)
     }
 
@@ -133,9 +145,42 @@ class Ft8QsoSession internal constructor(
         if (number == 6 || (number in 1..5 && dxCall.isNotBlank())) copy(txNumber = number) else this
     }
 
-    /** 选中报文只准备应答。仅当返回了新的频点时，双击调用方才能继续调用 start。 */
-    fun prepare(message: Ft8Message, utc: Long, tuning: Ft8Tuning): Ft8Tuning? {
-        if (currentState.armed) return null
+    /** fraction 为手指在原行从上往下的比例。仅传可见的紧邻报文，精确选择时两侧均传 null。 */
+    fun press(
+        row: MessageEntry,
+        above: MessageEntry?,
+        below: MessageEntry?,
+        fraction: Double,
+        highlighter: DecodeHighlighter,
+    ): MessagePress? {
+        val c = currentState
+        val press = touches.press(row, above, below, fraction, highlighter, c.ownCall, c.dxCall, c.armed)
+        return press?.takeIf { !c.armed || canCorrect(it) }
+    }
+
+    private fun canCorrect(press: MessagePress): Boolean =
+        press.correction != null && pendingRedirect === press.correction && operation?.isActive == true &&
+            !currentState.listening && device.currentState.let { it.direction == Direction.RX && !it.transmitting }
+
+    /** 点击和双击合并提交一次。纠正待发目标只能撤销本次预判产生的任务，不能切走正在发送的电台。 */
+    fun reply(first: MessagePress, second: MessagePress?, tuning: Ft8Tuning): MessageReply? {
+        val last = second ?: first
+        val message = last.target.message ?: return null
+        if (QsoCallsign.normalize(sender(message)) != last.call) return null
+        val correcting = currentState.armed
+        if (correcting) {
+            if (!canCorrect(last)) return null
+            stop()
+            contact.value = currentState.copy(armed = false)
+        }
+        val next = prepare(message, last.target.utcMillis, tuning) ?: return MessageReply(null, true)
+        val redirect = touches.commit(first, second)
+        val send = !correcting && !last.immediate && touches.starts(first, second)
+        if (send) start(next, redirect)
+        return MessageReply(next, send)
+    }
+
+    private fun prepare(message: Ft8Message, utc: Long, tuning: Ft8Tuning): Ft8Tuning? {
         if (!message.freqHz.isFinite() || message.freqHz.roundToInt() !in Ft8Constants.MIN_FREQ_HZ..Ft8Constants.MAX_FREQ_HZ) {
             contact.value = currentState.copy(problem = Ft8Problem.FREQUENCY)
             return null
@@ -165,7 +210,9 @@ class Ft8QsoSession internal constructor(
         device.submitConfig(draft)
     }
 
-    fun start(tuning: Ft8Tuning) {
+    fun start(tuning: Ft8Tuning) = start(tuning, null)
+
+    private fun start(tuning: Ft8Tuning, redirect: MessageRedirect?) {
         if (operation?.isCompleted == false || currentState.armed) return
         val s = device.currentState
         val base = s.snapshot
@@ -185,6 +232,7 @@ class Ft8QsoSession internal constructor(
         }
 
         val first = nextFt8Start(clock(), current.even)
+        pendingRedirect = redirect
         pendingTxHz.value = tuning.txHz
         contact.value = current.copy(armed = true, problem = null)
         operation = scope.launch {
@@ -209,6 +257,7 @@ class Ft8QsoSession internal constructor(
             } catch (_: BridgeException) {
                 contact.value = currentState.copy(problem = Ft8Problem.INTERRUPTED)
             } finally {
+                pendingRedirect = null
                 contact.value = currentState.copy(armed = false, listening = false)
             }
         }
@@ -248,6 +297,7 @@ class Ft8QsoSession internal constructor(
     }
 
     fun stop() {
+        pendingRedirect = null
         operation?.cancel()
     }
 

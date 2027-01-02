@@ -40,7 +40,10 @@ struct DecodedMessageList: View {
   let mode: String
   let compact: Bool
   let openDevice: (() -> Void)?
-  let reply: ((MessageEntry, Bool) -> Void)?
+  let qso: Ft8QsoSession
+  let openQso: () -> Void
+  @StateObject private var input = MessageTouchInput()
+  private var audio = AudioTuning()
 
   @Environment(\.colorScheme) private var scheme
   @AppStorage("decodeColors") private var decodeColors = ""
@@ -61,7 +64,7 @@ struct DecodedMessageList: View {
           if entry.count > 0 {
             TimeGroupDivider(utc: entry.utc, count: Int(entry.count))
           } else {
-            row(entry, highlight: entry.highlight(highlighter: highlighter, reception: reception))
+            row(entry, highlighter: highlighter)
           }
         }
         if let openDevice {
@@ -82,13 +85,21 @@ struct DecodedMessageList: View {
       logObservation = session.observe { workedIndex = $0.workedIndex }
     }
     .onDisappear {
+      input.cancel()
       logObservation?.cancel()
       logObservation = nil
     }
   }
 
+  private func reply(_ first: MessagePress, _ second: MessagePress?) {
+    guard let result = qso.reply(first: first, second: second, tuning: audio.value) else { return }
+    if let tuning = result.tuning { audio.value = tuning }
+    if result.openQso { openQso() }
+  }
+
   @ViewBuilder
-  private func row(_ entry: MessageEntry, highlight: DecodeHighlight) -> some View {
+  private func row(_ entry: MessageEntry, highlighter: DecodeHighlighter) -> some View {
+    let highlight = entry.highlight(highlighter: highlighter, reception: reception)
     let message = entry.message
     let item = entry.item
     let snr = message?.snr ?? item?.snr ?? Int32.min
@@ -113,21 +124,46 @@ struct DecodedMessageList: View {
       dxcc: !compact && showDxcc ? highlight.entity?.localizedName : nil,
       utc: compact ? entry.utc : nil, sent: entry.sent
     )
-    if let reply, let message, !entry.sent, !message.isOwnEcho, !message.plainCallsignFrom.isEmpty,
-       message.plainCallsignFrom != callsign {
+    if entry.canReply(ownCall: callsign) {
+      let activate = { (start: Bool) in
+        if let hit = qso.press(row: entry, above: nil, below: nil, fraction: 0.5, highlighter: highlighter) {
+          reply(hit, start ? hit : nil)
+        } else {
+          inspect()
+        }
+      }
       label
-        .gesture(TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { gesture in
-          switch gesture {
-          case .first: reply(entry, true)
-          case .second: reply(entry, false)
+        .overlay {
+          if input.highlighted == entry.key {
+            let ink = highlight.textRgb.map { Color(decodeRgb: $0.int32Value) } ?? .primary
+            Rectangle()
+              .strokeBorder(highlight.backgroundRgb == nil ? Color.accentColor : ink, lineWidth: 2)
+              .allowsHitTesting(false)
           }
-        })
-        .onLongPressGesture(perform: inspect)
+          MessageTouchSurface(
+            input: input, key: entry.key,
+            press: { fraction, hasAbove, hasBelow in
+              guard let index = entries.firstIndex(where: { $0.key == entry.key }) else { return nil }
+              return qso.press(
+                row: entry,
+                above: hasAbove && index > 0 ? entries[index - 1] : nil,
+                below: hasBelow && index + 1 < entries.count ? entries[index + 1] : nil,
+                fraction: fraction, highlighter: highlighter
+              )
+            },
+            reply: reply, inspect: inspect
+          )
+          .accessibilityHidden(true)
+        }
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Prepare reply")
-        .accessibilityAction { reply(entry, false) }
-        .accessibilityAction(named: Text("Enable TX")) { reply(entry, true) }
-        .accessibilityAction(named: Text("Message details"), inspect)
+        .accessibilityAction { activate(false) }
+        .accessibilityActions {
+          if !qso.currentState.armed {
+            Button("Enable TX") { activate(true) }
+          }
+          Button("Message details", action: inspect)
+        }
     } else {
       Button(action: inspect) { label }.buttonStyle(.plain)
     }

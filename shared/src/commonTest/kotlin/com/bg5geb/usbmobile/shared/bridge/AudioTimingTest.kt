@@ -23,6 +23,9 @@ import com.bg5geb.usbmobile.shared.qso.Ft8QsoSession
 import com.bg5geb.usbmobile.shared.qso.Ft8Tuning
 import com.bg5geb.usbmobile.shared.radio.FrequencySource
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
+import com.bg5geb.usbmobile.shared.reception.DecodeColors
+import com.bg5geb.usbmobile.shared.reception.DecodeHighlighter
+import com.bg5geb.usbmobile.shared.reception.MessageEntry
 import com.bg5geb.usbmobile.shared.reception.Ft8SlotRecord
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
 import io.ktor.websocket.Frame
@@ -167,6 +170,69 @@ class AudioTimingTest {
                 follow.cancel()
                 stream.cancel()
                 session.close()
+            }
+        }
+    }
+
+    @Test
+    fun correctingPredictedDoubleTapCancelsOnlyItsPendingTransmission() = runTest {
+        connected { device, audio, control ->
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val rig = RigFrequencyState(active = true, source = FrequencySource.RIG, effectiveFreqHz = 14_074_000L)
+            val session = Ft8QsoSession(device, MutableStateFlow(ReceptionState()), MutableStateFlow(rig),
+                dispatcher, dispatcher, sender = { it.plainCallsignFrom },
+                clock = { 15_000 + testScheduler.currentTime }, encode = { ShortArray(606720) })
+            val stream = keepReceiving(device, audio)
+            val tuning = Ft8Tuning(1200, 1900, false, true, 3500)
+            val colors = DecodeHighlighter(DecodeColors(""), false, "BG5GEB", null, rig, "FT8")
+            val other = Ft8Message(callsignFrom = "JA1ABC", callsignTo = "K1ABC", freqHz = 1200f)
+            val a = MessageEntry("a", 15000, "", message = other)
+            val b = MessageEntry("b", 15000, "", message = other.copy(callsignFrom = "HL2XYZ", callsignTo = "CQ", freqHz = 1250f))
+            fun tap() = session.press(a, null, b, .95, colors)
+            fun startPrediction() {
+                val first = checkNotNull(tap())
+                val second = checkNotNull(session.press(b, a, null, .1, colors))
+                assertTrue(checkNotNull(session.reply(first, second, tuning)).openQso)
+                runCurrent()
+                assertTrue(session.currentState.armed)
+                assertEquals("HL2XYZ", session.currentState.dxCall)
+            }
+            try {
+                device.state.first { it.direction == Direction.RX }
+                session.setStation("BG5GEB", "OL97")
+                startPrediction()
+                val correction = checkNotNull(tap())
+                assertTrue(correction.immediate)
+                assertFalse(checkNotNull(session.reply(correction, null, tuning)).openQso)
+                runCurrent()
+                assertEquals("JA1ABC", session.currentState.dxCall)
+                assertFalse(session.currentState.armed)
+                advanceTimeBy(16000)
+                assertTrue(audio.sentAt.isEmpty())
+                assertFalse(control.pressed)
+
+                session.setStation("BG5GEB", "OL98")
+                startPrediction()
+                session.stop()
+                runCurrent()
+                session.start(tuning)
+                runCurrent()
+                assertEquals(null, tap())
+                session.stop()
+                runCurrent()
+
+                session.setStation("BG5GEB", "OL97")
+                startPrediction()
+                val queued = checkNotNull(tap())
+                device.state.first { it.transmitting }
+                assertTrue(control.pressed)
+                assertEquals(null, tap())
+                assertEquals(null, session.reply(queued, null, tuning))
+                assertEquals("HL2XYZ", session.currentState.dxCall)
+                assertTrue(control.pressed)
+            } finally {
+                session.close()
+                stream.cancel()
             }
         }
     }

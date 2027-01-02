@@ -111,11 +111,6 @@ private struct StationTabs: View {
     tab.showsReceptionHeader && receptionState.activeIsFt8
   }
 
-  private var decodeReply: ((MessageEntry, Bool) -> Void)? {
-    guard !contact.armed else { return nil }
-    return reply
-  }
-
   private var tabs: some View {
     TabView(selection: Binding(get: { tab }, set: { select($0) })) {
       NavigationStack {
@@ -151,7 +146,8 @@ private struct StationTabs: View {
           rig: rig,
           selectFrequency: { radio.selectFrequency(freqHz: $0) },
           openDevice: openDevice,
-          reply: decodeReply
+          qso: qso,
+          openQso: { select(.qso) }
         )
         .safeAreaInset(edge: .bottom) {
           if receptionState.activeIsFt8 && (contact.armed || !contact.dxCall.isEmpty) {
@@ -165,7 +161,7 @@ private struct StationTabs: View {
       NavigationStack {
         QsoView(
           state: state, receptionState: receptionState, reception: reception, rig: rig,
-          selectFrequency: { radio.selectFrequency(freqHz: $0) }, qso: qso, contact: contact, reply: reply
+          selectFrequency: { radio.selectFrequency(freqHz: $0) }, qso: qso, contact: contact
         )
       }
       .tabItem { Label("QSO", systemImage: "arrow.left.arrow.right") }
@@ -244,19 +240,6 @@ private struct StationTabs: View {
       noiseReduction: noiseReduction,
       decodeDepth: DecodeMath.shared.parseDecodeDepth(name: decodeDepthRaw)
     )
-  }
-
-  private func reply(_ row: MessageEntry, _ start: Bool) {
-    guard !contact.armed, let message = row.message else { return }
-    guard let next = qso.prepare(message: message, utc: row.utcMillis, tuning: audio.value) else {
-      select(.qso)
-      return
-    }
-    audio.value = next
-    if start {
-      select(.qso)
-      qso.start(tuning: next)
-    }
   }
 
   private func select(_ destination: StationTab) {

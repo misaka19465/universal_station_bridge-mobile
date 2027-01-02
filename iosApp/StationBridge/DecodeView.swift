@@ -27,7 +27,8 @@ struct DecodeView: View {
   let rig: RigFrequencyState
   let selectFrequency: (Int64) -> Void
   let openDevice: () -> Void
-  let reply: ((MessageEntry, Bool) -> Void)?
+  let qso: Ft8QsoSession
+  let openQso: () -> Void
 
   @AppStorage("callsign") private var callsign = ""
   @AppStorage("decodeFilter") private var decodeFilterRaw = "ALL"
@@ -162,7 +163,8 @@ struct DecodeView: View {
       } else if !flatItems.isEmpty {
         DecodedMessageList(
           entries: flatItems, reception: reception, rig: rig, mode: activeMode.id.id,
-          compact: false, openDevice: state.connection == .connected ? nil : openDevice, reply: reply
+          compact: false, openDevice: state.connection == .connected ? nil : openDevice,
+          qso: qso, openQso: openQso
         )
       } else if hasAnyResults && !hasFilteredResults {
         FilteredEmptyState(

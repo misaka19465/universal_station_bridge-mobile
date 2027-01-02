@@ -65,7 +65,6 @@ import com.bg5geb.usbmobile.shared.bridge.Connection
 import com.bg5geb.usbmobile.shared.bridge.DeviceSession
 import com.bg5geb.usbmobile.shared.bridge.SessionState
 import com.bg5geb.usbmobile.shared.qso.Ft8QsoSession
-import com.bg5geb.usbmobile.shared.reception.MessageEntry
 import com.bg5geb.usbmobile.shared.radio.RadioFrequencySession
 import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 
@@ -108,14 +107,6 @@ internal fun StationBridgeApp(
         qso.stop()
         source = tab
         tab = Tab.DEVICE
-    }
-
-    fun reply(row: MessageEntry, start: Boolean) {
-        if (contact.armed) return
-        val next = qso.prepare(row.message ?: return, row.utcMillis, preferences.tuning)
-        if (next != null) preferences.tuning = next
-        if (start || next == null) select(Tab.QSO)
-        if (start && next != null) qso.start(next)
     }
 
     DisposableEffect(qso, preferences) {
@@ -194,11 +185,11 @@ internal fun StationBridgeApp(
                             )
                             Tab.DECODE -> DecodeScreen(
                                 state, receptionState, preferences, reception, ::openDevice,
-                                rig, radio::selectFrequency, logbook.workedIndex, if (contact.armed) null else ::reply,
+                                rig, radio::selectFrequency, logbook.workedIndex, qso, { select(Tab.QSO) },
                             )
                             Tab.QSO -> QsoScreen(
                                 state, receptionState, preferences, reception, rig, radio::selectFrequency,
-                                logbook.workedIndex, qso, contact, ::reply,
+                                logbook.workedIndex, qso, contact,
                             )
                             Tab.SETTINGS -> SettingsScreen(preferences, logbook)
                         }

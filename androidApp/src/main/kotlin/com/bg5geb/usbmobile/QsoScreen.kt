@@ -78,7 +78,6 @@ import com.bg5geb.usbmobile.shared.qso.Ft8Problem
 import com.bg5geb.usbmobile.shared.qso.Ft8QsoSession
 import com.bg5geb.usbmobile.shared.radio.RigFrequencyState
 import com.bg5geb.usbmobile.shared.reception.DecodeMath
-import com.bg5geb.usbmobile.shared.reception.MessageEntry
 import com.bg5geb.usbmobile.shared.reception.MessageFeed
 import com.bg5geb.usbmobile.shared.reception.ReceptionSession
 import com.bg5geb.usbmobile.shared.reception.ReceptionState
@@ -94,7 +93,6 @@ internal fun QsoScreen(
     workedIndex: QsoWorkedIndex?,
     qso: Ft8QsoSession,
     contact: Ft8Contact,
-    reply: (MessageEntry, Boolean) -> Unit,
 ) {
     Column(Modifier.widthIn(max = ReceptionContentMaxWidth).fillMaxSize()) {
         ReceptionHeader(state, rx, reception, rig, onSelectFrequency) {
@@ -131,7 +129,7 @@ internal fun QsoScreen(
                 } else {
                     DecodedMessageList(
                         entries, preferences, reception, rig, rx.activeMode.id.id, workedIndex, listSize,
-                        compact = true, onReply = reply.takeUnless { contact.armed },
+                        compact = true, qso = qso,
                     )
                 }
                 HorizontalDivider()

@@ -70,6 +70,28 @@ class DecodeHighlighter(
         )
     }
 
+    internal fun priority(message: Ft8Message, call: String, utc: Long, dx: String): TapPriority {
+        val kind = SpectrumMath.classifyMessage(message, ownCallsign)
+        if (kind == WaterfallMessageKind.TO_ME) return TapPriority.MINE
+        if (call == dx) return TapPriority.DX
+        val last = message.extraInfo.substringAfterLast(' ')
+        val signOff = last == "73" || last == "RR73"
+        val cq = kind == WaterfallMessageKind.CQ
+        val grid = message.maidenGrid.ifBlank { last }
+        // NOTE: B4 可以不画底色。新网格等已启用的判据仍优先，不能从最终的色值推断通联状态。
+        val rule = worked?.let { status(it, call, DxccResolver.lookup(call), grid, utc) }
+        val marked = rule != null && rule != WORKED &&
+            (cq || signOff && colors.signOffAsCq || colors.enabled(STANDARD) || colors.markStandard)
+        return when {
+            marked && cq -> TapPriority.MARKED_CQ
+            marked && signOff -> TapPriority.MARKED_SIGN_OFF
+            marked -> TapPriority.MARKED_OTHER
+            rule == WORKED -> if (cq || signOff) TapPriority.WORKED_CQ else TapPriority.WORKED_OTHER
+            cq -> TapPriority.CQ
+            else -> TapPriority.OTHER
+        }
+    }
+
     private fun highlight(
         kind: WaterfallMessageKind,
         sender: String,
